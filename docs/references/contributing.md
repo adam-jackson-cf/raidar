@@ -25,9 +25,11 @@ C["<b>Change</b><br/>Working tree"]:::human --> P{"<b>Policy valid?</b><br/>Whol
 ```
 
 ```bash
-uv run --project orchestrator --extra dev pre-commit install --hook-type pre-commit
+bash scripts/run-ci-quality-gates.sh --prepare-only
+bash scripts/setup/install-pre-commit.sh
+# Stage your changes before running the commit gate.
 make gate-commit
-# CI uses: make gate-ci
+make gate-ci
 ```
 
 | Change                 | Automated evidence                                                                                          | Contributor action                                                                                          |
@@ -35,7 +37,7 @@ make gate-commit
 | Tests and capabilities | Ownership and tier checks block changes that fail their requirements.                                       | Declare each new capability's owner and each test file's tier.                                              |
 | Python and analysis    | Ruff, strict mypy, import contracts, complexity, policy and I/O boundary checks block every finding.       | Use owning seams and fix each finding; there are no baselines or waivers.                                   |
 | Toolchain              | Exact tool-pin, installer/lock agreement and maintained Markdown/YAML formatting checks block changes that fail their requirements. | Use the locked formatter.                                                                                   |
-| Dependencies           | Every commit and CI run audits every lock file the git inventory holds outside fixture programs; every advisory blocks, fixable or not. | Upgrade and relock; a lock format without an auditor or a manifest without a lock is a finding.            |
+| Dependencies           | Online CI audits every lock file in the Git inventory outside fixture programs.                             | Use the [repository gates](../../README.md#repository-gates) to run the audit separately from offline CI.  |
 
 > [!IMPORTANT]
 > **Owning policies:** [ownership map](../../scripts/checks/repository-owners.json) defines owners, tiers and seams; Ruff, strict mypy, Prettier, the dependency audit and the analyzer I/O boundary check have no baselines and block on every finding. Unknown local ownership runs all T2 seams rather than skipping tests. Docker, performance and security checks are separate gates.
@@ -43,7 +45,7 @@ make gate-commit
 > [!NOTE]
 > **Dependency audit:** `uv.lock` goes through the pinned pip-audit, `package-lock.json` through `npm audit`. Every audit line starts with `SECURITY.dependency-audit`: an advisory line names lock, OSV ecosystem, package, exact version, advisory ID, aliases and fix versions; any other finding is a `failure=` line (`unknown-lock-format`, `manifest-without-lock`, `exception`, `auditor`). The [checker](../../scripts/checks/check-toolchain-parity.py) documents the exact format. Only an owner-approved entry in [dependency-audit-exceptions.json](../../scripts/checks/dependency-audit-exceptions.json) suppresses one advisory, and only while no fixed release exists; expired, stale or fixable entries are findings.
 
-Sources: [.pre-commit-config.yaml](../../.pre-commit-config.yaml); [Makefile](../../Makefile) (`gate-commit`, `gate-ci`, `quality`); [scripts/checks/repository-owners.json](../../scripts/checks/repository-owners.json); [scripts/checks/check-python-quality.py](../../scripts/checks/check-python-quality.py); [scripts/checks/check-analyzer-scope.py](../../scripts/checks/check-analyzer-scope.py); [scripts/checks/check-toolchain-parity.py](../../scripts/checks/check-toolchain-parity.py) (`audit_findings`).
+Sources: [pre-commit hook](../../.githooks/pre-commit); [Makefile](../../Makefile) (`gate-commit`, `gate-ci`, `quality`); [scripts/checks/repository-owners.json](../../scripts/checks/repository-owners.json); [scripts/checks/check-python-quality.py](../../scripts/checks/check-python-quality.py); [scripts/checks/check-analyzer-scope.py](../../scripts/checks/check-analyzer-scope.py); [scripts/checks/check-toolchain-parity.py](../../scripts/checks/check-toolchain-parity.py) (`audit_findings`).
 
 ## 2 · Find the owning source
 

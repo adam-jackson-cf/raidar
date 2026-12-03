@@ -1,5 +1,17 @@
 {
   "files": {
+    ".agents/skills/code-structure/SKILL.md": ".agents/skills/code-structure",
+    ".agents/skills/testing-approach/SKILL.md": ".agents/skills/testing-approach",
+    ".agents/skills/testing-approach/references/boundary-tests.md": ".agents/skills/testing-approach/references",
+    ".agents/skills/testing-approach/references/flaky-tests.md": ".agents/skills/testing-approach/references",
+    ".agents/skills/testing-approach/references/golden-files.md": ".agents/skills/testing-approach/references",
+    ".agents/skills/testing-approach/references/suite-maintenance.md": ".agents/skills/testing-approach/references",
+    ".agents/skills/testing-approach/references/writing-tests.md": ".agents/skills/testing-approach/references",
+    ".githooks/pre-commit": "repository commit gate",
+    "orchestrator/tests/test_isolation_guards.py": "pytest process and user-data isolation",
+    "orchestrator/tests/user_data_guard_support.py": "pytest user-data isolation",
+    "scripts/audit-dependencies.sh": "dependency audit policy",
+    "scripts/run-ci-quality-gates.sh": "repository tiered gates",
     "scripts/checks/git_inventory.py": "repository file inventory",
     "docs/reboot/evidence/decide-budget-opus.md": "test-time budget decision",
     "docs/reboot/evidence/decide-budget-astra.md": "test-time budget decision",
@@ -1306,6 +1318,8 @@
     "orchestrator/tests/fixtures/stages/acme/note-state/tool/src/note_state/": "orchestrator/tests/fixtures/stages/acme/note-state/tool/src/note_state"
   },
   "test_tiers": {
+    "orchestrator/tests/test_isolation_guards.py": [],
+    "orchestrator/tests/user_data_guard_support.py": [],
     "orchestrator/tests/test_toolchain_parity.py": [],
     "orchestrator/tests/test_dependency_audit.py": [],
     "orchestrator/tests/test_analyzer_scope_reports.py": ["quality"],

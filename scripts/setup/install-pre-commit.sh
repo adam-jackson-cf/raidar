@@ -10,10 +10,9 @@ require_cmd() {
     }
 }
 
-require_cmd uv
+require_cmd git
 
-uv tool install pre-commit
 cd "$ROOT_DIR"
-pre-commit install --hook-type pre-commit --hook-type pre-push
+git config --local core.hooksPath .githooks
 
-echo "Pre-commit and pre-push hooks installed."
+echo "Pre-commit hook installed via .githooks."

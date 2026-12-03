@@ -70,6 +70,25 @@ Output goes to `var/tmp/smoke/` (lock) and `var/jobs/` (job).
 
 `make help` lists every command.
 
+### Repository gates
+
+Install ShellCheck and shfmt on the host or in the CI runner image. The commit gate also needs GNU `timeout` (`gtimeout` from Homebrew coreutils on macOS). These checks run on the CI host, outside the trial image.
+
+```bash
+bash scripts/run-ci-quality-gates.sh --prepare-only
+bash scripts/setup/install-pre-commit.sh
+```
+
+Stage your changes before `make gate-commit` or `git commit`. The hook uses installed dependencies and runs whole-tree checks, T1, and affected local T2 seams without network access for dependency sync or audit. The `make quality` portion has a 300-second deadline, configurable with `RAIDAR_COMMIT_QUALITY_SECONDS`.
+
+`make gate-ci` runs the static checks and T1, then all local slow and quality tests and the online dependency audit. Provision a clean-room CI worker while it has network access, then run the offline gate from the prepared checkout.
+
+```bash
+CI_GATE_OFFLINE=1 UV_OFFLINE=1 bash scripts/run-ci-quality-gates.sh --tier ci --skip-audit
+```
+
+The offline gate uses the prepared Python environment and Node installs. Run `bash scripts/audit-dependencies.sh` separately when online. T3 Docker checks run separately, and the performance fixture runs on main, weekly, and on demand.
+
 ## Concepts
 
 | Term                    | Plain meaning                                                                                                              |

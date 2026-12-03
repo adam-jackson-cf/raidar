@@ -42,6 +42,7 @@ ROOT_DIRECTORIES = frozenset(
         ".agents",
         ".claude",
         ".github",
+        ".githooks",
         "var",
     }
 )
