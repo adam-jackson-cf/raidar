@@ -22,9 +22,6 @@ RAIDAR_DEV := $(REPO_RUNTIME_ENV) uv run --project orchestrator --extra dev raid
 # (else $RAIDAR_TARGET, then the file's `default`; none of these is an error).
 TARGET ?=
 TARGET_ENV := $(if $(TARGET),export RAIDAR_TARGET="$(TARGET)" &&,)
-# Explicit inputs for opt-in Docker tests whose pytest session uses a temporary HOME.
-DOCKER_TEST_ENV := export RAIDAR_TARGETS_FILE="$${RAIDAR_TARGETS_FILE:-$$HOME/.config/raidar/targets.toml}" \
-	DOCKER_CONFIG="$${DOCKER_CONFIG:-$$HOME/.docker}" &&
 
 # Secrets: targets that call model providers run under `infisical run` (project bound by
 # orchestrator/.infisical.json, env INFISICAL_ENV) when the infisical CLI is installed and
@@ -539,8 +536,7 @@ PERF_FIXTURE_DIR ?=
 PERF_FIXTURE_CONCURRENCY ?=
 
 perf-fixture:
-	@$(TARGET_ENV) $(RAIDAR) pack build python
-	@$(TARGET_ENV) $(DOCKER_TEST_ENV) export RAIDAR_EXECUTION_DOCKER=1 RAIDAR_REQUIRE_DOCKER=1 && \
+	@$(TARGET_ENV) export RAIDAR_EXECUTION_DOCKER=1 RAIDAR_REQUIRE_DOCKER=1 && \
 		$(if $(PERF_FIXTURE_DIR),export RAIDAR_PERF_FIXTURE_DIR="$(abspath $(PERF_FIXTURE_DIR))" &&,) \
 		$(if $(PERF_FIXTURE_CONCURRENCY),export RAIDAR_PERF_FIXTURE_CONCURRENCY="$(PERF_FIXTURE_CONCURRENCY)" &&,) \
 		cd orchestrator && $(REPO_RUNTIME_ENV) uv run --project . --extra dev \
@@ -551,7 +547,7 @@ perf-fixture:
 # check, not part of make quality (whose Docker tests are deselected).
 PERF_GATE_DIR ?= $(REPO_TMP_DIR)/perf-gate
 
-perf-gate: docker-check
+perf-gate:
 	@rm -rf "$(PERF_GATE_DIR)"
 	@$(MAKE) --no-print-directory perf-fixture PERF_FIXTURE_CONCURRENCY=1 PERF_FIXTURE_DIR="$(PERF_GATE_DIR)/concurrency-1"
 	@$(MAKE) --no-print-directory perf-fixture PERF_FIXTURE_CONCURRENCY=3 PERF_FIXTURE_DIR="$(PERF_GATE_DIR)/concurrency-3"
@@ -559,9 +555,8 @@ perf-gate: docker-check
 # The security regressions (no LLM): planted agent code against the verify gate and the
 # protected tool tree, in real containers. Needs Docker, so like perf-gate it is a phase-exit
 # check, not part of make quality; RAIDAR_REQUIRE_DOCKER=1 makes a missing target fail, not skip.
-security-gate: docker-check
-	@$(TARGET_ENV) $(RAIDAR) pack build python
-	@$(TARGET_ENV) $(DOCKER_TEST_ENV) export RAIDAR_REQUIRE_DOCKER=1 && \
+security-gate:
+	@$(TARGET_ENV) export RAIDAR_REQUIRE_DOCKER=1 && \
 		cd orchestrator && $(REPO_RUNTIME_ENV) uv run --project . --extra dev \
 		python -m pytest -m security -v -rs
 
@@ -577,9 +572,8 @@ test-quality:
 	@cd orchestrator && $(REPO_RUNTIME_ENV) uv run --project . --extra dev \
 		python -m pytest -m "quality and not docker" -q
 
-test-docker: docker-check
-	@$(TARGET_ENV) $(RAIDAR) pack build python
-	@$(TARGET_ENV) $(DOCKER_TEST_ENV) export RAIDAR_REQUIRE_DOCKER=1 && \
+test-docker:
+	@$(TARGET_ENV) export RAIDAR_REQUIRE_DOCKER=1 && \
 		cd orchestrator && $(REPO_RUNTIME_ENV) uv run --project . --extra dev \
 		python -m pytest -m "docker and not security and not perf" -v -rs
 
