@@ -9,6 +9,7 @@ usage() {
 }
 
 export UV_CACHE_DIR="${UV_CACHE_DIR:-$PWD/.cache/uv}"
+export REPO_UV_CACHE_DIR="${REPO_UV_CACHE_DIR:-$UV_CACHE_DIR}"
 skip_audit=0
 case "${1:-}" in
     --prepare-only)
@@ -18,6 +19,23 @@ case "${1:-}" in
         if [[ -f review-surface/package-lock.json ]]; then
             npm ci --prefix review-surface --no-audit --no-fund
         fi
+        make --no-print-directory pack-tool-provision TOOL=scb-python-quality
+
+        # The native catalog slow test creates this evaluator project and locks it.
+        # Warm the index metadata with the same pins and uv invocation.
+        uv run --project orchestrator --no-sync python - <<'PY'
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from raidar.design.problem.native import stage_catalog
+
+with TemporaryDirectory(prefix="raidar-ci-evaluator-") as temp:
+    root = Path(temp)
+    problem = root / "adder"
+    problem.mkdir()
+    (problem / "config.yaml").write_text("test_dependencies: [pyyaml==6.0.2]\n")
+    stage_catalog(problem, root / "catalog")
+PY
         exit
         ;;
     --tier)

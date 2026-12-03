@@ -12,19 +12,23 @@ from click.testing import CliRunner
 from raidar.cli import main
 from raidar.design.problem import direct
 from raidar.design.problem.models import ProblemId
+from raidar.grading.resolver import UvResolver
 from tests.problems_support import (
     NEGATIVE_REF,
     POSITIVE_REF,
     build_fake_scb_repo,
     build_fixture_store,
     fake_store,
+    scb_fixture_resolver_fixture as scb_fixture_resolver_fixture,
 )
 from tests.verifier_support import LocalProcessSandbox
 
 pytestmark = pytest.mark.slow
 
 
-def test_bulk_import_materializes_source_selected_problems(tmp_path: Path) -> None:
+def test_bulk_import_materializes_source_selected_problems(
+    tmp_path: Path, scb_fixture_resolver: UvResolver
+) -> None:
     checkout, commit = build_fake_scb_repo(tmp_path / "source")
     store = fake_store(tmp_path / "store", commit)
     runner = CliRunner()
@@ -36,10 +40,13 @@ def test_bulk_import_materializes_source_selected_problems(tmp_path: Path) -> No
     info = runner.invoke(main, ["problem", "info", ref, *options, "--source", source])
     assert info.exit_code == 0, info.output
     result = runner.invoke(
-        main, ["problem", "import", *options, "--source", source, "--problems", "all"]
+        main,
+        ["problem", "import", *options, "--source", source, "--problems", "all"],
+        obj=scb_fixture_resolver,
     )
     assert result.exit_code == 0, result.output
     imported = store.load(ProblemId.parse(ref))
+    assert imported.manifest.dependencies is not None
     assert tuple(step.name for step in imported.manifest.steps) == ("checkpoint_1", "checkpoint_2")
     assert imported.manifest.entry_command == "uv run --project /app app.py"
 

@@ -23,6 +23,7 @@ from collections.abc import Sequence
 from dataclasses import KW_ONLY, dataclass, field
 from pathlib import Path
 
+import pytest
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
@@ -48,7 +49,8 @@ from raidar.grading.bundle import (
 )
 from raidar.grading.dependency_pins import DependencyLocks, Unprovided
 from raidar.grading.records import grading_execution_digest
-from raidar.grading.resolver import Resolution, Resolver, resolve_pins
+from raidar.grading.resolver import GRADER_TOOLS, Resolution, Resolver, UvResolver, resolve_pins
+from tests.dependency_support import make_wheel
 from tests.verifier_support import LocalProcessSandbox, write_app, write_tests
 
 FIXTURE_COMMIT = "fe" * 20
@@ -389,6 +391,16 @@ def build_fake_scb_repo(root: Path) -> tuple[Path, str]:
     _git(repo, "add", "-A")
     _git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "fixture")
     return repo, _git(repo, "rev-parse", "HEAD")
+
+
+@pytest.fixture(name="scb_fixture_resolver")
+def scb_fixture_resolver_fixture(tmp_path: Path) -> UvResolver:
+    """Resolve the fake SCB problem's requirements with real uv and local wheels."""
+    wheels = tmp_path / "wheels"
+    for pin in (*GRADER_TOOLS, "pyyaml==6.0.2"):
+        name, version = pin.split("==")
+        make_wheel(wheels, name, version)
+    return UvResolver(compile_args=("--no-index", "--find-links", str(wheels)))
 
 
 def scripted_tree_id(path: str) -> str:
