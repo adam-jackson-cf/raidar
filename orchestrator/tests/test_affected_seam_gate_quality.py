@@ -14,6 +14,22 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 @pytest.fixture
+def gate_workspace(tmp_path: Path) -> Path:
+    """Stage the gate inputs in a fresh index so admission sees only fixture files."""
+    workspace = tmp_path / "repo"
+    (workspace / "scripts").mkdir(parents=True)
+    shutil.copy2(ROOT / "Makefile", workspace)
+    shutil.copy2(ROOT / "scripts/run-ci-quality-gates.sh", workspace / "scripts")
+    tsc = workspace / "review-surface/node_modules/.bin/tsc"
+    tsc.parent.mkdir(parents=True)
+    tsc.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    tsc.chmod(0o755)
+    for args in (["init", "--quiet"], ["add", "--force", "."]):
+        subprocess.run(["git", *args], cwd=workspace, check=True, timeout=10)
+    return workspace
+
+
+@pytest.fixture
 def gate_boundary(tmp_path: Path) -> tuple[Path, dict[str, str], Path]:
     """Keep real make, replacing expensive child tools with isolated executables."""
     make = shutil.which("make")
@@ -40,6 +56,7 @@ def gate_boundary(tmp_path: Path) -> tuple[Path, dict[str, str], Path]:
     environment.pop("AGENT", None)
     environment.update(
         PATH=f"{binaries}{os.pathsep}{environment.get('PATH', '')}",
+        CI_GATE_OFFLINE="1",
         U5_TRACE=str(trace),
         U5_SEAM_EXIT="0",
         U5_MAKE=make,
@@ -49,7 +66,7 @@ def gate_boundary(tmp_path: Path) -> tuple[Path, dict[str, str], Path]:
 
 @pytest.mark.parametrize("seam_exit", [0, 17])
 def test_commit_gate_runs_affected_t2_and_refuses_its_failure(
-    gate_boundary: tuple[Path, dict[str, str], Path], seam_exit: int
+    gate_workspace: Path, gate_boundary: tuple[Path, dict[str, str], Path], seam_exit: int
 ) -> None:
     """GATE.pre-commit: affected T2 success permits, failure blocks the commit gate."""
     recursive_make, environment, trace = gate_boundary
@@ -62,7 +79,7 @@ def test_commit_gate_runs_affected_t2_and_refuses_its_failure(
             f"MAKE={recursive_make}",
             "REPO_RUNTIME_ENV=env",
         ],
-        cwd=ROOT,
+        cwd=gate_workspace,
         env=environment,
         capture_output=True,
         text=True,
@@ -75,6 +92,7 @@ def test_commit_gate_runs_affected_t2_and_refuses_its_failure(
 
 
 def test_ci_gate_runs_full_slow_and_quality_tiers(
+    gate_workspace: Path,
     gate_boundary: tuple[Path, dict[str, str], Path],
 ) -> None:
     """TEST.tiers: CI cannot substitute affected-only selection for the full T2 set."""
@@ -87,7 +105,7 @@ def test_ci_gate_runs_full_slow_and_quality_tiers(
             f"MAKE={recursive_make}",
             "REPO_RUNTIME_ENV=env",
         ],
-        cwd=ROOT,
+        cwd=gate_workspace,
         env=environment,
         capture_output=True,
         text=True,

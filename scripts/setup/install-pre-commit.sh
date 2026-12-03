@@ -13,6 +13,9 @@ require_cmd() {
 require_cmd git
 
 cd "$ROOT_DIR"
-git config --local core.hooksPath .githooks
+if [[ $(git rev-parse --git-dir) != "$(git rev-parse --git-common-dir)" ]]; then
+    git config --local extensions.worktreeConfig true
+fi
+git config --worktree core.hooksPath .githooks
 
 echo "Pre-commit hook installed via .githooks."
