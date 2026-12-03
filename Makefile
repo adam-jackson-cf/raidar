@@ -22,6 +22,9 @@ RAIDAR_DEV := $(REPO_RUNTIME_ENV) uv run --project orchestrator --extra dev raid
 # (else $RAIDAR_TARGET, then the file's `default`; none of these is an error).
 TARGET ?=
 TARGET_ENV := $(if $(TARGET),export RAIDAR_TARGET="$(TARGET)" &&,)
+# Explicit inputs for opt-in Docker tests whose pytest session uses a temporary HOME.
+DOCKER_TEST_ENV := export RAIDAR_TARGETS_FILE="$${RAIDAR_TARGETS_FILE:-$$HOME/.config/raidar/targets.toml}" \
+	DOCKER_CONFIG="$${DOCKER_CONFIG:-$$HOME/.docker}" &&
 
 # Secrets: targets that call model providers run under `infisical run` (project bound by
 # orchestrator/.infisical.json, env INFISICAL_ENV) when the infisical CLI is installed and
@@ -141,7 +144,7 @@ help:
 	@echo "  make prettier-check                                    Check maintained Markdown/YAML outside docs/ and I2 byte-frozen scope"
 	@echo "  make dependency-audit-check                             Audit every discovered lock file; every advisory blocks (whole repo, every run)"
 	@echo "  make gate-commit                                       Whole-tree policy, static/T1 checks and affected local T2 seams"
-	@echo "  make gate-ci                                           Commit gate, slow tier, then quality tier (every push and pull request)"
+	@echo "  make gate-ci                                           Whole-tree policy, static checks, T1, full local T2 and online audit"
 	@echo "  make analyzer-scope-check                              Check analyzer I/O boundaries and CODEOWNERS; any finding blocks"
 	@echo "  make version-release                                   Prepare an on-demand release PR from HEAD at origin/main; refuses no-bump histories"
 	@echo "  make version-check                                     Check CLI, lock and CHANGELOG versions and release-entry history; part of make quality"
@@ -537,7 +540,7 @@ PERF_FIXTURE_CONCURRENCY ?=
 
 perf-fixture:
 	@$(TARGET_ENV) $(RAIDAR) pack build python
-	@$(TARGET_ENV) export RAIDAR_EXECUTION_DOCKER=1 RAIDAR_REQUIRE_DOCKER=1 && \
+	@$(TARGET_ENV) $(DOCKER_TEST_ENV) export RAIDAR_EXECUTION_DOCKER=1 RAIDAR_REQUIRE_DOCKER=1 && \
 		$(if $(PERF_FIXTURE_DIR),export RAIDAR_PERF_FIXTURE_DIR="$(abspath $(PERF_FIXTURE_DIR))" &&,) \
 		$(if $(PERF_FIXTURE_CONCURRENCY),export RAIDAR_PERF_FIXTURE_CONCURRENCY="$(PERF_FIXTURE_CONCURRENCY)" &&,) \
 		cd orchestrator && $(REPO_RUNTIME_ENV) uv run --project . --extra dev \
@@ -558,7 +561,7 @@ perf-gate: docker-check
 # check, not part of make quality; RAIDAR_REQUIRE_DOCKER=1 makes a missing target fail, not skip.
 security-gate: docker-check
 	@$(TARGET_ENV) $(RAIDAR) pack build python
-	@$(TARGET_ENV) export RAIDAR_REQUIRE_DOCKER=1 && \
+	@$(TARGET_ENV) $(DOCKER_TEST_ENV) export RAIDAR_REQUIRE_DOCKER=1 && \
 		cd orchestrator && $(REPO_RUNTIME_ENV) uv run --project . --extra dev \
 		python -m pytest -m security -v -rs
 
@@ -576,7 +579,7 @@ test-quality:
 
 test-docker: docker-check
 	@$(TARGET_ENV) $(RAIDAR) pack build python
-	@$(TARGET_ENV) export RAIDAR_REQUIRE_DOCKER=1 && \
+	@$(TARGET_ENV) $(DOCKER_TEST_ENV) export RAIDAR_REQUIRE_DOCKER=1 && \
 		cd orchestrator && $(REPO_RUNTIME_ENV) uv run --project . --extra dev \
 		python -m pytest -m "docker and not security and not perf" -v -rs
 
@@ -781,18 +784,13 @@ analyzer-scope-check:
 	@$(REPO_RUNTIME_ENV) uv run --project orchestrator --extra dev \
 		python scripts/checks/check-analyzer-scope.py
 
+gate-commit gate-ci: export RAIDAR_GATE_MAKE = $(MAKE)
+
 gate-commit:
-	@$(REPO_RUNTIME_ENV) uv run --project orchestrator --extra dev \
-		python scripts/checks/check-repository-paths.py
-	@$(MAKE) --no-print-directory quality
-	@$(MAKE) --no-print-directory dependency-audit-check
-	@$(REPO_RUNTIME_ENV) uv run --project orchestrator --extra dev \
-		python scripts/checks/run-affected-seams.py
+	@$(REPO_RUNTIME_ENV) bash scripts/run-ci-quality-gates.sh --tier commit
 
 gate-ci:
-	@$(MAKE) --no-print-directory gate-commit
-	@$(MAKE) --no-print-directory test-slow
-	@$(MAKE) --no-print-directory test-quality
+	@$(REPO_RUNTIME_ENV) bash scripts/run-ci-quality-gates.sh --tier ci
 
 version-release:
 	@$(REPO_RUNTIME_ENV) uv run --project orchestrator python scripts/release/bump-version.py

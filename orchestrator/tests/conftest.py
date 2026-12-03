@@ -8,7 +8,7 @@ import pytest
 
 from raidar.contract import paths
 
-pytest_plugins = ("tests.workflow_support", "tests.process_guard")
+pytest_plugins = ("tests.workflow_support", "tests.process_guard", "tests.user_data_guard_support")
 
 
 @pytest.fixture

@@ -1,4 +1,4 @@
-"""Test tiers: the fast-tier process guard and the Docker readiness probe.
+"""Test tiers: fast-tier process and network guards and the Docker readiness probe.
 
 Loaded as a pytest plugin by ``tests/conftest.py``. Tiers are applied at file level
 (``pytestmark``); a test with none of ``slow``/``quality``/``docker``/``security``/``perf`` is
@@ -11,6 +11,7 @@ selected docker test, never at import or collection.
 from __future__ import annotations
 
 import os
+import socket
 import sys
 from collections.abc import Iterator
 from typing import Any
@@ -30,6 +31,19 @@ PROCESS_EVENTS = frozenset(
         "pty.spawn",
     }
 )
+NETWORK_EVENTS = frozenset(
+    {
+        "socket.bind",
+        "socket.connect",
+        "socket.getaddrinfo",
+        "socket.gethostbyaddr",
+        "socket.gethostbyname",
+        "socket.gethostbyname_ex",
+        "socket.getnameinfo",
+        "socket.sendmsg",
+        "socket.sendto",
+    }
+)
 REQUIRE_DOCKER = "RAIDAR_REQUIRE_DOCKER"
 
 _state = {"deny": False, "test": ""}
@@ -39,12 +53,25 @@ class ProcessGuardError(RuntimeError):
     """A fast-tier test started a real process."""
 
 
+class NetworkGuardError(RuntimeError):
+    """A fast-tier test attempted real network I/O."""
+
+
 def _audit(event: str, args: tuple[Any, ...]) -> None:
-    if _state["deny"] and event in PROCESS_EVENTS:
+    if not _state["deny"]:
+        return
+    if event in PROCESS_EVENTS:
         raise ProcessGuardError(
             f"{_state['test']}: {event} starts a real process in the fast tier; "
             "inject a fake, or mark the file slow/quality/docker "
             "(pytest markers in orchestrator/pyproject.toml)"
+        )
+    if event in NETWORK_EVENTS or (
+        event == "socket.__new__" and args[1] in (socket.AF_INET, socket.AF_INET6)
+    ):
+        raise NetworkGuardError(
+            f"{_state['test']}: {event} uses the network in the fast tier; inject a fake "
+            "or move the integration test to a higher tier"
         )
 
 
@@ -57,7 +84,7 @@ def is_fast(item: pytest.Item) -> bool:
 
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None) -> Iterator[None]:
-    """Deny processes from before fixture setup until after teardown for fast tests."""
+    """Deny processes and network access through setup and teardown for fast tests."""
     _state["deny"] = is_fast(item)
     _state["test"] = item.nodeid
     try:

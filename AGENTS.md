@@ -11,3 +11,5 @@
 - Before completing repository changes, run `make quality` and report its result.
 - Tests use the tiers declared as pytest markers in `orchestrator/pyproject.toml` and per file in
   `scripts/checks/repository-owners.json`.
+- Use [code-structure](.agents/skills/code-structure/SKILL.md) for capability boundaries and repository gates.
+- Use [testing-approach](.agents/skills/testing-approach/SKILL.md) for test placement, tier selection, and maintenance.

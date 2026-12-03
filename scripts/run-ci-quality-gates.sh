@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+usage() {
+    echo "Usage: $0 --prepare-only | --tier commit | --tier ci [--skip-audit]" >&2
+    exit 2
+}
+
+export UV_CACHE_DIR="${UV_CACHE_DIR:-$PWD/.cache/uv}"
+skip_audit=0
+case "${1:-}" in
+    --prepare-only)
+        [[ $# == 1 ]] || usage
+        uv sync --project orchestrator --extra dev --locked
+        npm ci --no-audit --no-fund
+        if [[ -f review-surface/package-lock.json ]]; then
+            npm ci --prefix review-surface --no-audit --no-fund
+        fi
+        exit
+        ;;
+    --tier)
+        [[ $# -ge 2 ]] || usage
+        tier=$2
+        shift 2
+        if [[ $tier == ci && ${1:-} == --skip-audit ]]; then
+            skip_audit=1
+            shift
+        fi
+        [[ $# == 0 && ($tier == commit || $tier == ci) ]] || usage
+        ;;
+    *) usage ;;
+esac
+
+if [[ $tier == commit ]]; then
+    if ! git diff --quiet --ignore-submodules=none -- ||
+        [[ -n $(git ls-files --others --exclude-standard) ]]; then
+        echo "Stage all tracked edits and non-ignored files before running the commit gate." >&2
+        exit 1
+    fi
+fi
+
+# Git exports worktree-local variables to hooks. Child tests create their own
+# repositories, so resolve Git context from the working directory after admission.
+git_local_vars=$(git rev-parse --local-env-vars)
+while IFS= read -r variable; do
+    unset "$variable"
+done <<<"$git_local_vars"
+
+if [[ $tier == commit || ${CI_GATE_OFFLINE:-0} == 1 || ${UV_OFFLINE:-0} == 1 ]]; then
+    export UV_OFFLINE=1 UV_NO_SYNC=1
+fi
+
+make_command=${RAIDAR_GATE_MAKE:-make}
+repo_python=(uv run --project orchestrator --extra dev --locked python)
+
+"${repo_python[@]}" scripts/checks/check-repository-paths.py
+
+if [[ $tier == commit ]]; then
+    budget=${RAIDAR_COMMIT_QUALITY_SECONDS:-300}
+    if [[ ! $budget =~ ^[1-9][0-9]*$ ]]; then
+        echo "RAIDAR_COMMIT_QUALITY_SECONDS must be a positive integer." >&2
+        exit 2
+    fi
+    timer="timeout"
+    if command -v gtimeout >/dev/null; then
+        timer=gtimeout
+    fi
+    if "$timer" --kill-after=5s "${budget}s" "$make_command" --no-print-directory quality; then
+        :
+    else
+        status=$?
+        if [[ $status == 124 || $status == 137 ]]; then
+            echo "Commit quality checks exceeded the ${budget}s wall-clock budget." >&2
+        fi
+        exit "$status"
+    fi
+else
+    "$make_command" --no-print-directory quality
+fi
+
+# Only host scripts and hooks are standalone shell. step_reset.sh is an
+# inlined template with unresolved placeholders and locked runtime bytes.
+shell_inventory=$(git ls-files --cached --others --exclude-standard -- 'scripts/*.sh' '.githooks/*')
+shell_scripts=()
+while IFS= read -r script; do
+    [[ ! -f $script ]] || shell_scripts+=("$script")
+done <<<"$shell_inventory"
+shellcheck "${shell_scripts[@]}"
+shfmt -i 4 -ci -d "${shell_scripts[@]}"
+(cd review-surface && node_modules/.bin/tsc --noEmit)
+
+if [[ $tier == commit ]]; then
+    "${repo_python[@]}" scripts/checks/run-affected-seams.py
+else
+    "$make_command" --no-print-directory test-slow
+    "$make_command" --no-print-directory test-quality
+    if [[ $skip_audit == 0 && ${UV_OFFLINE:-0} != 1 && ${CI_GATE_OFFLINE:-0} != 1 ]]; then
+        bash scripts/audit-dependencies.sh
+    fi
+fi

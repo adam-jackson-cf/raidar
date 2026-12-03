@@ -1,26 +1,16 @@
 name: perf-fixture
 
-# N1 overhead gate (reboot plan D4): the no-LLM fixture experiment run through
+# T3 N1 overhead gate (reboot plan D4): the no-LLM fixture experiment run through
 # real Harbor trials, then `raidar perf check` against the accepted budgets.
 # `make perf-fixture` builds the Python pack image when absent and fails (never
 # skips) when Docker or the image is unavailable.
 
 on:
   workflow_dispatch:
-  pull_request:
-    branches: [main, master]
-    paths:
-      - "orchestrator/src/raidar/engine/**"
-      - "orchestrator/src/raidar/contract/**"
-      - "orchestrator/src/raidar/subject/workflow/**"
-      - "orchestrator/src/raidar/subject/environment/**"
-      - "lab/agents/**"
-      - "lab/workflows/**"
-      - "lab/environments/**"
-      - "orchestrator/tests/test_overhead_fixture_run.py"
-      - "orchestrator/tests/execution_support.py"
-      - "orchestrator/uv.lock"
-      - ".github/workflows/perf-fixture.yml"
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 4 * * 1"
 
 jobs:
   perf-fixture:
@@ -28,7 +18,7 @@ jobs:
     timeout-minutes: 90
     env:
       RAIDAR_TARGET: ci
-      RAIDAR_TARGETS_FILE: ${{ github.workspace }}/ci-targets.toml
+      RAIDAR_TARGETS_FILE: ${{ github.workspace }}/var/ci-targets.toml
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -44,6 +34,7 @@ jobs:
 
       - name: Name the runner's Docker daemon as the target
         run: |
+          mkdir -p "$(dirname "$RAIDAR_TARGETS_FILE")"
           printf '[targets.ci]\ndocker_context = "default"\ntrusted = true\n' > "$RAIDAR_TARGETS_FILE"
 
       - name: Install orchestrator dev dependencies
@@ -51,12 +42,12 @@ jobs:
           uv sync --project orchestrator --all-extras --frozen --python 3.13.7
 
       - name: Run the N1 fixture experiment and perf check
-        run: make perf-fixture PERF_FIXTURE_DIR=perf-fixture-out
+        run: make perf-fixture PERF_FIXTURE_DIR=var/perf-fixture-out
 
       - name: Upload fixture run
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: perf-fixture-run
-          path: perf-fixture-out/jobs
+          path: var/perf-fixture-out/jobs
           if-no-files-found: warn
