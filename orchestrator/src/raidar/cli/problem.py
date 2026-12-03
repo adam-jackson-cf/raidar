@@ -33,6 +33,7 @@ from raidar.design.problem.validator import (
     validate_problem,
     write_report,
 )
+from raidar.grading.resolver import UvResolver
 
 EXIT_EXCLUDED = 1
 EXIT_INFRA = 2
@@ -225,17 +226,23 @@ class _ImportOptions(TypedDict):
 @click.option("--update", is_flag=True, help="Accept content that differs from the manifest.")
 @_SOURCE_OPTION
 @_PROBLEMS_OPTION
-def import_command(**options: Unpack[_ImportOptions]) -> None:
+@click.pass_context
+def import_command(ctx: click.Context, **options: Unpack[_ImportOptions]) -> None:
     """Import REFS (<dataset>/<problem>[.<checkpoint>]@<version>) from the pinned dataset."""
     source_checkout = options["source_checkout"]
     store = _store(options["store_root"])
     selection = ProblemSelection(
         options["refs"], options["problems"], options["source"], source_checkout
     )
+    resolver = ctx.find_object(UvResolver)
     for problem_id in _selected(store, selection, importing=True):
         try:
             result = import_problem(
-                store, problem_id, source=ImportSource(source_checkout), update=options["update"]
+                store,
+                problem_id,
+                source=ImportSource(source_checkout),
+                update=options["update"],
+                resolver=resolver,
             )
         except (ProblemStoreError, RuntimeError, ValueError) as exc:
             raise click.ClickException(f"{problem_id}: {exc}") from exc

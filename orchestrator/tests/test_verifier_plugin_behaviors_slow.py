@@ -64,13 +64,13 @@ def test_ledger_run_records_markers_phases_outcomes_and_process_events(
         "phase": "call",
         "outcome": "failed",
     } in (ledger["ledger"])
-    assert ledger["process_events"] == [
-        {
-            "event": "subprocess.Popen",
-            "node_id": "test_checkpoint_1.py::test_spawns",
-            "phase": "call",
-        }
-    ]
+    events = ledger["process_events"]
+    assert [row["event"] for row in events].count("subprocess.Popen") == 1
+    # CPython can call os.posix_spawn underneath Popen.
+    for row in events:
+        assert row["event"] in {"subprocess.Popen", "os.posix_spawn"}
+        assert row["node_id"] == "test_checkpoint_1.py::test_spawns"
+        assert row["phase"] == "call"
     assert ledger["environment"]["grader_python"] == sys.executable
 
 

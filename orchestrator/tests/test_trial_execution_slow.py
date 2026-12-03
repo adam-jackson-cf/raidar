@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import os
 import tomllib
 from collections.abc import Sequence
 from dataclasses import dataclass, fields, replace
@@ -77,6 +78,16 @@ SELECTION = Selection.of(fake_engine_target("orbstack"))
 
 def _no_reap(trial_id: str, trials_dir: Path) -> dict[str, Any]:
     return {}
+
+
+def _stub_docker_image(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, present: bool) -> None:
+    docker = tmp_path / "docker"
+    response = """printf '%s\\n' '[{"Id":"sha256:fixture"}]'\n""" if present else "exit 1\n"
+    docker.write_text(
+        '#!/bin/sh\n[ "$#" -eq 3 ] && [ "$1 $2" = "image inspect" ] || exit 2\n' + response
+    )
+    docker.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path), prepend=os.pathsep)
 
 
 @pytest.fixture(scope="module")
@@ -180,7 +191,7 @@ def test_a_run_materialises_each_trial_and_writes_step_results(
     tmp_path: Path, fixture_problem: ImportedFixture, monkeypatch: pytest.MonkeyPatch, leaked: bool
 ) -> None:
     monkeypatch.setenv(ROOT_ENV, str(fixture_problem.store.root))
-    monkeypatch.setattr("raidar.engine.trial.materialise.image_present", lambda tag: True)
+    _stub_docker_image(tmp_path, monkeypatch, present=True)
     monkeypatch.setattr("raidar.engine.trial.config.with_host_auth", lambda config, harness: config)
     protocol = {"progression": "halt_on_failure", "min_reward": 1.0}
     plan = _plan(tmp_path, fixture_problem, protocol=protocol)
@@ -310,7 +321,7 @@ def test_a_lost_target_marks_the_trial_and_aborts_the_job_before_the_next_trial(
     tmp_path: Path, fixture_problem: ImportedFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv(ROOT_ENV, str(fixture_problem.store.root))
-    monkeypatch.setattr("raidar.engine.trial.materialise.image_present", lambda tag: True)
+    _stub_docker_image(tmp_path, monkeypatch, present=True)
     monkeypatch.setattr("raidar.engine.trial.config.with_host_auth", lambda config, harness: config)
     loaded, lock, _ = locked_experiment(
         tmp_path / "exp",
@@ -384,7 +395,7 @@ def test_a_trial_that_raises_is_recorded_as_infra_and_the_run_completes(
     tmp_path: Path, fixture_problem: ImportedFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv(ROOT_ENV, str(fixture_problem.store.root))
-    monkeypatch.setattr("raidar.engine.trial.materialise.image_present", lambda tag: True)
+    _stub_docker_image(tmp_path, monkeypatch, present=True)
     monkeypatch.setattr("raidar.engine.trial.config.with_host_auth", lambda config, harness: config)
     loaded, lock, _ = locked_experiment(
         tmp_path / "exp",
@@ -445,7 +456,7 @@ def test_verifier_override_carries_reference_solutions_only_then(
     tmp_path: Path, fixture_problem: ImportedFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv(ROOT_ENV, str(fixture_problem.store.root))
-    monkeypatch.setattr("raidar.engine.trial.materialise.image_present", lambda tag: False)
+    _stub_docker_image(tmp_path, monkeypatch, present=False)
     loaded, lock, _ = locked_experiment(
         tmp_path / "exp", fixture_problem.ref, kind="smoke", environment={"compose_init": False}
     )

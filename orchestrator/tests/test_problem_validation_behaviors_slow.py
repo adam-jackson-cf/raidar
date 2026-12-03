@@ -27,11 +27,14 @@ from raidar.design.problem.validation import (
     solvable_sets,
 )
 from raidar.design.problem.validator import ValidateOptions, write_report
+from raidar.grading.resolver import UvResolver
 from tests.problems_support import (
     NEGATIVE_REF,
     ONESHOT_REF,
     POSITIVE_REF,
     build_fake_scb_repo,
+    fake_store,
+    scb_fixture_resolver_fixture as scb_fixture_resolver_fixture,
 )
 from tests.test_problem_validation_behaviors import (
     DownSandbox as DownSandbox,
@@ -210,17 +213,17 @@ def test_validate_command_exit_codes_follow_the_verdict(
     assert "dataset" in bad.output
 
 
-def test_import_command_reports_manifest_and_drift_errors(tmp_path: Path) -> None:
-    from tests.problems_support import build_fake_scb_repo, fake_store  # noqa: PLC0415
-
+def test_import_command_reports_manifest_and_drift_errors(
+    tmp_path: Path, scb_fixture_resolver: UvResolver
+) -> None:
     repo, commit = build_fake_scb_repo(tmp_path / "src")
     store = fake_store(tmp_path / "problems", commit)
     runner = CliRunner()
     args = ["problem", "import", f"scb/adder@{commit[:12]}", "--store", str(store.root)]
-    first = runner.invoke(main, [*args, "--source-checkout", str(repo)])
+    first = runner.invoke(main, [*args, "--source-checkout", str(repo)], obj=scb_fixture_resolver)
     assert first.exit_code == 0, first.output
     assert "imported" in first.output
-    second = runner.invoke(main, [*args, "--source-checkout", str(repo)])
+    second = runner.invoke(main, [*args, "--source-checkout", str(repo)], obj=scb_fixture_resolver)
     assert "verified (matches manifest)" in second.output
     refused = runner.invoke(
         main, ["problem", "import", "scb/adder@000000000000", "--store", str(store.root)]
