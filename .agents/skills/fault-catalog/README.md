@@ -58,9 +58,7 @@ Still needs refining:
 
 - **Catalog location.** The tracked home is `lab/ledger/` (`lab/ledger/faults/`,
   `lab/ledger/remedies/`, generated `lab/ledger/README.md`), checked by
-  `make ledger-check`. Iteration 1's single-document catalog,
-  `docs/reboot/pilot-v2-fault-catalog.md`, predates it and is not migrated
-  except for the faults still open, which are seeded in the ledger.
+  `make ledger-check`.
 - **Tooling.** The failure classification and the per-arm counts were done with
   ad hoc scripts over `raidar-oracle/steps/*/record.json` and `grading.log`. A
   `make` target that emits a per-case failure matrix (case, origin checkpoint,

@@ -1,8 +1,9 @@
 # Repository guidance
 
-- `split-design.md` (repository root) is the binding design: read it before changing workflows,
-  stages, primitives, agents, problems, health, scoring or identity. Stages are packages under
-  `lab/stages/` on Raidar-owned primitives; never add a stage type in `orchestrator/src`.
+- `docs/roadmap.md` holds the binding architectural boundaries and active implementation roadmap:
+  read it before changing workflows, stages, primitives, agents, problems, health, scoring or
+  identity. Stages are packages under `lab/stages/` on Raidar-owned primitives; never add a stage
+  type in `orchestrator/src`.
 - Use repository-root `make` targets as the public interface; discover commands with `make help`.
 - Use Harbor vocabulary as defined in README's Concepts.
 - Keep generated artifacts under `var/` (or `RAIDAR_VAR`), outside tracked definitions.

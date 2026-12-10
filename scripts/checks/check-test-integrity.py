@@ -28,8 +28,8 @@ Rules:
   ``pyproject.toml``.
 
 ``test-integrity-exceptions.json`` waives a rule for a path (exact or ``fnmatch`` glob); each
-entry names the ADR section that justifies it. An entry that waives nothing, or names a missing
-ADR, is itself a finding (TEST.exceptions).
+entry records a non-empty reason that justifies it. An entry that waives nothing, or omits a
+reason, is itself a finding (TEST.exceptions).
 
 Paths are the tracked files plus untracked files that are not git-ignored, except fixture
 programs (``git_inventory.is_fixture_program``), which are tool inputs rather than sources.
@@ -108,11 +108,11 @@ class Finding:
 
 @dataclass(frozen=True)
 class Waiver:
-    """A waiver of one rule for a path, justified by an ADR section."""
+    """A waiver of one rule for a path, justified by an inline reason."""
 
     path: str
     rule: str
-    adr: str
+    reason: str
 
 
 def is_test_file(path: str) -> bool:
@@ -214,7 +214,7 @@ def self_mocking(path: str, tree: ast.Module, imports: dict[str, str]) -> Iterat
 
 
 def evasion(path: str, tree: ast.Module) -> Iterator[Finding]:
-    repair = "make the test pass, or waive the path with an ADR-backed exception"
+    repair = "make the test pass, or waive the path with a justified exception"
     problem = "test skips, expects failure or retries instead of passing"
     for node in ast.walk(tree):
         if isinstance(node, DEFINITIONS):
@@ -430,7 +430,10 @@ def rule_findings(root: Path, inventory: Sequence[str]) -> list[Finding]:
 
 def load_exceptions(root: Path) -> list[Waiver]:
     document = json.loads((root / EXCEPTIONS).read_text(encoding="utf-8"))
-    return [Waiver(item["path"], item["rule"], item["adr"]) for item in document["exceptions"]]
+    return [
+        Waiver(item["path"], item["rule"], item.get("reason", ""))
+        for item in document["exceptions"]
+    ]
 
 
 def waives(entry: Waiver, item: Finding) -> bool:
@@ -440,16 +443,15 @@ def waives(entry: Waiver, item: Finding) -> bool:
 
 
 def exception_findings(
-    root: Path, entries: Sequence[Waiver], found: Sequence[Finding]
+    entries: Sequence[Waiver], found: Sequence[Finding]
 ) -> list[Finding]:
-    """Entries with an unknown rule, a missing ADR, or nothing to waive."""
+    """Entries with an unknown rule, a missing reason, or nothing to waive."""
     problems = []
     for index, entry in enumerate(entries, start=1):
-        adr = entry.adr.split(" ", 1)[0]
         if entry.rule not in RULES:
             problem = f"exception for {entry.path} names unknown rule {entry.rule}"
-        elif not adr.startswith("docs/adr/") or not (root / adr).is_file():
-            problem = f"exception for {entry.path} names missing ADR {entry.adr}"
+        elif not entry.reason.strip():
+            problem = f"exception for {entry.path} is missing a reason"
         elif not any(waives(entry, item) for item in found):
             problem = f"exception for {entry.path} waives no {entry.rule} finding"
         else:
@@ -470,7 +472,7 @@ def findings(root: Path, inventory: Sequence[str]) -> list[Finding]:
     found = rule_findings(root, inventory)
     entries = load_exceptions(root)
     kept = [item for item in found if not any(waives(entry, item) for entry in entries)]
-    return [*kept, *exception_findings(root, entries, found)]
+    return [*kept, *exception_findings(entries, found)]
 
 
 def main(argv: Sequence[str] | None = None) -> int:

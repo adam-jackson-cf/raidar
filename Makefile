@@ -242,7 +242,7 @@ help:
 	@echo "  make perf-gate [PERF_GATE_DIR=var/tmp/perf-gate]       Enforced N1 overhead gate: perf-fixture at concurrency 1 and 3, strict; fails on any breach (Docker; release/gate check, not in make quality)"
 	@echo "  make security-gate [TARGET=<name>]                    Security regressions (-m security, no LLM): planted agent code vs the verify gate and tool tree, real containers; fails, never skips, without Docker (phase-exit check, not in make quality)"
 	@echo "  Jev targets below are DORMANT (Jev parked 2026-10-04: both policies off, out of scoring and analysis;"
-	@echo "  kept for history and a future decision; see docs/reboot/requirements.md change log, F7):"
+	@echo "  kept for history and a future decision; see docs/roadmap.md):"
 	@echo "  make jev-shadow-rubric SNAPSHOTS=<checkpoint-dirs> STORE=<assessment-store> [SPECS=<steps-dir>] [WITHIN=artifacts/app] [TRIAL=<id>] [REPLAY_ONLY=1] [OUT=report.json]"
 	@echo "                                                        [dormant] Run the SCB rubric Jev question set in shadow; report coverage and input sufficiency"
 	@echo "  make jev-export-labels POLICY=<policy> OUT=<labels.jsonl> [STORE=<assessment-store>] [LABELS=review-surface/data/jev-labels.json]"

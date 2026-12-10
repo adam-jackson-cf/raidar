@@ -46,8 +46,7 @@ Refined in the port:
 Still needs refining:
 
 - **Report location.** `var/analysis/<experiment-id>/` is gitignored, so reports are
-  local unless the user asks for a tracked copy (iteration 1's catalog went to
-  `docs/reboot/` with consent).
+  local unless the user asks for a tracked copy.
 - **No public target computes the per-case failure matrix**; Step 1 uses ad hoc
   reads of `record.json` and `grading.log`.
 - **Benchmark kind.** The template is written for ab-tests; the benchmark

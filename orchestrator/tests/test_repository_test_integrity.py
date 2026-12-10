@@ -14,7 +14,6 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 TEST = "orchestrator/tests/test_probe.py"
 PRODUCTION = "orchestrator/src/raidar/probe.py"
-ADR = "docs/adr/adr-001-probe.md"
 
 
 class Finding(Protocol):
@@ -46,7 +45,6 @@ def run(
 ) -> list[str]:
     tree = {
         "scripts/checks/test-integrity-exceptions.json": json.dumps({"exceptions": list(waivers)}),
-        ADR: "# ADR-001\n",
         **files,
     }
     for relative, text in tree.items():
@@ -232,17 +230,21 @@ def test_exceptions_waive_their_path_and_rule_and_stale_ones_are_rejected(
     tmp_path: Path, checker: Checker
 ) -> None:
     files = {TEST: "import pytest\npytest.skip('host')\n"}
-    waiver = {"path": "orchestrator/tests/test_*.py", "rule": "TEST.no-evasion", "adr": ADR}
+    waiver = {
+        "path": "orchestrator/tests/test_*.py",
+        "rule": "TEST.no-evasion",
+        "reason": "host capability required",
+    }
     assert run(tmp_path, checker, files, [waiver]) == []
     stale = {**waiver, "rule": "TEST.property-seed"}
-    missing = {**waiver, "adr": "docs/adr/adr-404.md §1"}
+    missing = {**waiver, "reason": "   "}
     found = run(tmp_path, checker, files, [waiver, stale, missing])
     assert found == [
         "scripts/checks/test-integrity-exceptions.json: TEST.exceptions: entry 2: exception for "
         "orchestrator/tests/test_*.py waives no TEST.property-seed finding; "
         "remove or correct the entry",
         "scripts/checks/test-integrity-exceptions.json: TEST.exceptions: entry 3: exception for "
-        "orchestrator/tests/test_*.py names missing ADR docs/adr/adr-404.md §1; "
+        "orchestrator/tests/test_*.py is missing a reason; "
         "remove or correct the entry",
     ]
 

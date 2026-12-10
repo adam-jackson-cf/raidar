@@ -16,7 +16,7 @@ description: "Use when checking Raidar execution overhead or proposing changes t
 - Check jobs together only when they share a target.
   Use the budget set selected from recorded execution_target; missing/unrecognised targets use the reference set.
 - Never rebaseline to pass a run. A budget structure or value change requires explicit user approval.
-  The accepted baseline is maintained in the overhead-baseline document; request docs access before reading it.
+  Accepted budgets are defined in `orchestrator/src/raidar/engine/perf/budgets.py`.
 
 ## Output
 

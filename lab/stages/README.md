@@ -1,6 +1,6 @@
 # Stage packages: `stage/1`
 
-A stage package contributes to a checkpoint's one primary agent session. It is not an agent, host plugin, separate step, scorer or judge. Raidar owns execution, limits, evidence, attribution and grading. Authors own their method's text, tools and rules. This page is the public contract; `split-design.md` is the binding design.
+A stage package contributes to a checkpoint's one primary agent session. It is not an agent, host plugin, separate step, scorer or judge. Raidar owns execution, limits, evidence, attribution and grading. Authors own their method's text, tools and rules. This page is the public contract; see `docs/roadmap.md` for active design and remaining roadmap work.
 
 The portable implementation is `contract/`, distribution `raidar-contract`, import
 `raidar_contract`; it depends only on pydantic and PyYAML. Raidar uses that same
@@ -133,7 +133,7 @@ Before the agent starts, the package's known-good `done` fixture runs inside the
 
 Before following or opening watched files, Raidar rejects symlinks, FIFOs, devices and other nonregular files. Caps: 64 MiB of regular-file bytes, 10,000 files, depth 32. The bounded state manifest/snapshot is retained for replay. An agent's test that exits 126 or exceeds its timeout after a passing gate canary is an agent outcome, never `gate_error` invalidity.
 
-Any agent-attributed tool failure is reported per arm and package digest and requires a replay disposition before publication: `agent_state` keeps the outcome; `tool_bug` removes that package version from every arm's comparison and requires a new release and full reruns. Individual failed trials must not be dropped or rerun selectively.
+Any agent-attributed tool failure is reported per arm and package digest and requires a replay disposition before publication: `agent_state` keeps the outcome; `tool_bug` removes that package digest from every arm's comparison and requires a fix, updated release digest, experiment relock and full reruns. Individual failed trials must not be dropped or rerun selectively.
 
 ### Fixtures
 

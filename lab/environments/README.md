@@ -3,7 +3,7 @@
 A runtime pack is Raidar's language toolchain and task binding, not an agent or a
 workflow. Python is the only supported pack today. An SCB problem needs no
 hand-written Raidar definition when its runtime pack provides all six capabilities
-below (`split-design.md` §3.2).
+below.
 
 1. **Toolchain image.** A pinned, reproducible image supplies the runtime and agent
    CLIs. Keep scorer tools and browsers out of the agent image. The recipe lives in
@@ -55,8 +55,9 @@ steps; an empty set is `excluded`, and missing evidence is not a zero solve rate
 
 A pack image release changes its content-addressed image tag. Task binding fields
 such as entry-file templates are separate contract inputs: do not claim
-that they change the image tag. Follow the `raidar-release` skill: preserve released
-bytes, reimport and revalidate affected pins with native parity, refresh optional
-errata bindings, then regenerate experiment locks with `make experiment-lock`.
+that they change the image tag. Follow the `raidar-release` skill: update the
+release digest in place, reimport and revalidate affected pins with native parity,
+refresh optional errata bindings, then regenerate experiment locks with
+`make experiment-lock`.
 New runtimes must supply all six capabilities before claiming this onboarding
 contract; listing a future runtime in the experiment schema does not provide them.

@@ -1,7 +1,7 @@
 # Runtime pack recipes
 
 - Keep agent images free of scorer tools; pin agent versions to the pack.
-- A new runtime pack must meet the pack contract in `split-design.md` §3.2 item 6 (Python is the
+- A new runtime pack must meet the six capabilities in `lab/environments/README.md` (Python is the
   only pack today).
 - An image release changes the image tag: image/ content bytes (excluding ignored editor/OS files),
   pack id/version/python or parsed image fields other than the context path.

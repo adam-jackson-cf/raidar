@@ -5,7 +5,7 @@ description: Use when placing or moving Raidar code, tests, repository tooling, 
 
 # Raidar repository structure
 
-Read the [binding design](../../../split-design.md) before changing workflow, stage, primitive, agent, problem, health, scoring, or identity behavior.
+Read the [implementation roadmap](../../../docs/roadmap.md) before changing workflow, stage, primitive, agent, problem, health, scoring, or identity behavior.
 
 | Location                   | Owns                                                                                              |
 | -------------------------- | ------------------------------------------------------------------------------------------------- |

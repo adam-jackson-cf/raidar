@@ -13,15 +13,13 @@ _Set the objective before collecting evidence._
 | Objective         | Collection rule                                                                                                                                                            | Interpretation                                                            |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
 | Explore (default) | Smallest case first; at most 4 attempts per arm, one problem, codex / `gpt-6-luna` / low; lock and pre-register; stop on process defects.                                  | Exploratory signals and cost; below `min_pairs` is `insufficient`.        |
-| Confirm           | Clean explore first; primary outcome in `rationale.md`; size attempts from J2 projection; all arms unchanged under one lock; at most one infrastructure exclusion per arm. | Only confirm is citable; report intervals, cost, gate effort and quality. |
+| Confirm           | Clean explore first; primary outcome in `rationale.md`; size attempts from power projection; all arms unchanged under one lock; at most one infrastructure exclusion per arm. | Only confirm is citable; report intervals, cost, gate effort and quality. |
 | Smoke             | Same engine; operational health only.                                                                                                                                      | Never citable.                                                            |
 
 > [!IMPORTANT]
 > **Change boundary:** a Raidar or workflow change starts a new confirm experiment. Objectives are separate from `ab-test` and `benchmark` kinds.
 
 Use [README](../../README.md) for installation, [problem onboarding](problem-onboarding.md) for bindings, and `make help` for options. Real-model runs require owner approval.
-
-Sources: `README.md@52441c363fb1a1f076df6b87bd455d925d783b0c (historical)`; [lab/stages/README.md](../../lab/stages/README.md) (`Contract history`).
 
 ## 2 · Author and pin
 
@@ -66,8 +64,6 @@ make experiment-plan EXPERIMENT=$E
 
 </details>
 
-Sources: [orchestrator/src/raidar/cli/experiment_init.py](../../orchestrator/src/raidar/cli/experiment_init.py) (`render_starter,_STARTER`); [Makefile](../../Makefile) (`experiment-init,experiment-validate,experiment-lock,experiment-plan,experiment-execute,experiment-assess,experiment-analyze,review-surface-quality-data,review-surface-serve`); [split-design.md](../../split-design.md) (`6 Health, attrition pre-registration`).
-
 ## 3 · Pass admission
 
 _A runnable lock and matching clean smoke evidence are separate gates._
@@ -94,14 +90,12 @@ J["<b>Non-smoke job</b>"]:::store --> L{"<b>Current lock?</b>"}:::det
 > [!IMPORTANT]
 > **Confirm safety:** never use `ALLOW_UNSMOKED=1` for confirm. It is an explicit admission override recorded in `job.json`, not clean smoke evidence.
 
-- **Match:** recorded `runner.execution_sha256` / `runner.toolchain_sha256`, pack recipe, target name and Docker facts, plus each arm’s agent/tool, model/reasoning, workflow and package/primitive pins must be covered.
+- **Match:** recorded runner and toolchain digests, pack recipe, target name and Docker facts, plus each arm’s agent/tool, model/reasoning, workflow and package/primitive pins must be covered.
 - **Clean:** a finished smoke must retain valid trials and violation-free `health.json`, and change `/app` at every executed checkpoint relative to its parent snapshot; checkpoint 1 compares with the seeded workspace.
 - **Refusal:** draft locks, agent overrides and no-work trials cannot clear admission. Grader-recipe matching belongs to pooling, not smoke identity; an admission override cannot lift capability incompatibility.
 - **Choose:** `make orchestrator-smoke` exercises the default agent; `make agent-smoke RELEASE=… MODEL=…` selects a release; `make smoke-agents` covers registered smoke arms. `make help` owns options.
 
 Use [health and pooling](health-and-pooling.md) after execution.
-
-Sources: [orchestrator/src/raidar/design/experiment/runtime_gate.py](../../orchestrator/src/raidar/design/experiment/runtime_gate.py) (`runtime_gate_issues`); [orchestrator/src/raidar/engine/health/admission.py](../../orchestrator/src/raidar/engine/health/admission.py) (`admit_jobs,identity`); `README.md@52441c363fb1a1f076df6b87bd455d925d783b0c (historical)`.
 
 ## 4 · Execute and retain
 
@@ -115,12 +109,10 @@ make experiment-status JOB=$J
 
 - **Supervisor:** `DETACH=1` survives the launching shell; pid, log and exit record live in `<job>/detach/`.
 - **Status:** reports `running`, `finished`, `failed` or `died` without changing the job.
-- **Job:** retains step results, validity, N1 phases and executed `job.lock.json`.
+- **Job:** retains step results, validity, phase timings and executed `job.lock.json`.
 - **Interrupted trials:** use `make harbor-cleanup JOB=$J` for leftover environments.
 
-For report-only `perf-check`, enforced `perf-gate` and accepted budgets, see [health and pooling](health-and-pooling.md).
-
-Sources: [Makefile](../../Makefile) (`experiment-execute,experiment-status`); `README.md@52441c363fb1a1f076df6b87bd455d925d783b0c (historical)`.
+For overhead checking and pooling rules, see [health and pooling](health-and-pooling.md).
 
 ## 5 · Assess, analyze and review
 
@@ -149,11 +141,9 @@ make review-surface-serve REVIEW_JOBS_ROOT="$J" REVIEW_STORE=$S
 
 - **Analysis:** thresholds come from the lock; overrides are labelled; unreadable trial inputs are refused, not treated as unassessed.
 - **Decision rule:** binary outcomes use exact McNemar; other outcomes use exact paired sign-flip tests, including equal-problem-weight aggregate effects.
-- **Intervals:** describe uncertainty, never decide the verdict; `EXACT_STATE_LIMIT` is an execution-safety bound, not an approximation.
+- **Intervals:** describe uncertainty, never decide the verdict.
 - **Excluded checkpoints:** under `halt_on_failure`, lock-pinned exclusions execute and retain workspace/budget, then advance without a fake pass or fail. Missing validation, infrastructure failures and unexplained missing rewards still halt.
 - **Review locks:** `REVIEW_LOCK=` (or projection’s `QUALITY_LOCK=`) selects explicit locks; otherwise each experiment’s current lock must match execution. Smoke locks under `var/tmp/smoke/` need an explicit path.
-- **Projection:** use the same jobs and stores for Quality and serving; rerun projection after `review-surface-test`, which rewrites fixture data.
+- **Projection:** use the same jobs and stores for Quality and serving.
 
 See [health and pooling](health-and-pooling.md) for pooling constraints and [scoring](scoring.md) for measurement meanings.
-
-Sources: [orchestrator/src/raidar/cli/assess.py](../../orchestrator/src/raidar/cli/assess.py) (`module contract`); [Makefile](../../Makefile) (`experiment-init,experiment-validate,experiment-lock,experiment-plan,experiment-execute,experiment-assess,experiment-analyze,review-surface-quality-data,review-surface-serve`); `README.md@52441c363fb1a1f076df6b87bd455d925d783b0c (historical)`; [split-design.md](../../split-design.md) (`7 Measurement and lab validation`).

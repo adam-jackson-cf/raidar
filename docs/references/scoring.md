@@ -24,8 +24,6 @@ T[("<b>Stored trials</b><br/>No agent rerun")]:::store --> R["<b>Resolve</b><br/
 - **Offline work:** deferred verifier coverage and pre-fix grading use retained snapshots and a Docker target, not a fresh agent run.
 - **Next step:** use the [experiment workflow](experiment-workflow.md) for the command sequence; `make help` owns assessment and regrade options.
 
-Sources: [orchestrator/src/raidar/scoring/framework/builtin_manifests.py](../../orchestrator/src/raidar/scoring/framework/builtin_manifests.py) (`CORRECTNESS, CODE_QUALITY, RESOURCE_USAGE`); [orchestrator/src/raidar/scoring/coverage_inputs/scorer.py](../../orchestrator/src/raidar/scoring/coverage_inputs/scorer.py) (`CoverageScorer, _readings_bytes`); [Makefile](../../Makefile) (`experiment-assess, assess-regrade`).
-
 ## 2 · Choose the reading
 
 _The experiment and lock select versions; this matrix is not a substitute for those pins._
@@ -40,8 +38,6 @@ _The experiment and lock select versions; this matrix is not a substitute for th
 | `definition-coverage@6` | Required issue units and citing sealed criteria             | Jev reads how fully the criteria capture each required unit; no define means not applicable.                               |
 | `test-coverage@6`       | Sealed criteria and final mapped tests                      | Jev reads whether tests detect wrong behaviour; includes regression criteria; no define means not applicable.              |
 
-Sources: [orchestrator/src/raidar/scoring/catalog/builtin.py](../../orchestrator/src/raidar/scoring/catalog/builtin.py) (`REGISTERED_MANIFESTS`); [orchestrator/src/raidar/scoring/framework/builtin_manifests.py](../../orchestrator/src/raidar/scoring/framework/builtin_manifests.py) (`CORRECTNESS, CODE_QUALITY, RESOURCE_USAGE`); [orchestrator/src/raidar/scoring/process_checks/manifest.py](../../orchestrator/src/raidar/scoring/process_checks/manifest.py) (`PROCESS_COMPLIANCE`); [orchestrator/src/raidar/scoring/verification_effort/manifest.py](../../orchestrator/src/raidar/scoring/verification_effort/manifest.py) (`VERIFICATION_EFFORT`); [orchestrator/src/raidar/scoring/definition_coverage/manifest.py](../../orchestrator/src/raidar/scoring/definition_coverage/manifest.py) (`DEFINITION_COVERAGE`); [orchestrator/src/raidar/scoring/test_coverage/manifest.py](../../orchestrator/src/raidar/scoring/test_coverage/manifest.py) (`TEST_COVERAGE`).
-
 ## 3 · Separate outcome from headline
 
 _A checkpoint solve rate and the canonical score answer different questions._
@@ -55,8 +51,6 @@ _A checkpoint solve rate and the canonical score answer different questions._
 > [!IMPORTANT]
 > **Version rule:** canonical `@2` metrics return `S = 0` for measured `C = 0` even when quality evidence is missing; `@1` does not.
 
-Sources: [orchestrator/src/raidar/scoring/framework/metrics.py](../../orchestrator/src/raidar/scoring/framework/metrics.py) (`Metric.score, SCB_CANONICAL, SCB_CANONICAL_ONESHOT`); [split-design.md](../../split-design.md) (`3.2 Onboarding any SCB problem`); [orchestrator/src/raidar/scoring/framework/builtin_manifests.py](../../orchestrator/src/raidar/scoring/framework/builtin_manifests.py) (`CORRECTNESS, CODE_QUALITY, RESOURCE_USAGE`).
-
 ## 4 · Diagnose coverage readings
 
 _Coverage scorers retain uncertainty rather than inventing a pass/fail threshold._
@@ -65,7 +59,5 @@ _Coverage scorers retain uncertainty rather than inventing a pass/fail threshold
 - **Test evidence:** retained test source plus one hop of helpers is read; skipped tests or tests without a real assertion are capped at level 1.
 - **Evidence:** inspect Assessment `readings.json` for probabilities, gaps and undecided questions, then `jev/<step>/call-NNNN.*` for raw request, response and interpretation; credentials are never retained.
 - **Provisional:** undecided questions leave `awaiting_answers`; a later rescore can complete the Assessment.
-- **Boundary:** active offline coverage judging is separate from parked policy/calibration machinery; a workflow’s `verified` judgement is treatment evidence, not hidden-grader correctness.
+- **Boundary:** a workflow’s `verified` judgement is treatment evidence, not hidden-grader correctness.
 - **Credentials:** `OPENROUTER_API_KEY` supplies host workflow judges and offline coverage scorers; it must never enter the agent sandbox.
-
-Sources: [orchestrator/src/raidar/scoring/coverage_inputs/scorer.py](../../orchestrator/src/raidar/scoring/coverage_inputs/scorer.py) (`CoverageScorer, _readings_bytes`); [orchestrator/src/raidar/scoring/definition_coverage/manifest.py](../../orchestrator/src/raidar/scoring/definition_coverage/manifest.py) (`DEFINITION_COVERAGE`); [orchestrator/src/raidar/scoring/test_coverage/manifest.py](../../orchestrator/src/raidar/scoring/test_coverage/manifest.py) (`TEST_COVERAGE`); [split-design.md](../../split-design.md) (`5.1 Judge validity`); `README.md@52441c363fb1a1f076df6b87bd455d925d783b0c (historical)`; [Makefile](../../Makefile) (`experiment-assess`); [orchestrator/src/raidar/judge/secrets.py](../../orchestrator/src/raidar/judge/secrets.py).

@@ -114,8 +114,7 @@ The offline gate uses the prepared Python environment and Node installs. Run `ba
 | Build or change a workflow               | [Workflows and stages](docs/references/workflows-and-stages.md)                     |
 | Choose or interpret measurements         | [Scoring](docs/references/scoring.md)                                               |
 | Check a run is valid or pool jobs        | [Health and pooling](docs/references/health-and-pooling.md)                         |
-| Contribute or release                    | [Contributing](docs/references/contributing.md)                                     |
 | Extend stages or runtime packs           | [Stage contract](lab/stages/README.md), [runtime packs](lab/environments/README.md) |
-| See the binding design                   | [`split-design.md`](split-design.md)                                                |
+| See the implementation roadmap           | [Roadmap](docs/roadmap.md)                                                          |
 
 Layout: `orchestrator/` (CLI), `lab/` (experiments, problems, stages), `contract/` (schemas), `review-surface/` (UI), `var/` (generated, git-ignored).

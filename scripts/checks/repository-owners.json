@@ -13,9 +13,6 @@
     "scripts/audit-dependencies.sh": "dependency audit policy",
     "scripts/run-ci-quality-gates.sh": "repository tiered gates",
     "scripts/checks/git_inventory.py": "repository file inventory",
-    "docs/reboot/evidence/decide-budget-opus.md": "test-time budget decision",
-    "docs/reboot/evidence/decide-budget-astra.md": "test-time budget decision",
-    "docs/reboot/evidence/decide-budget-sol.md": "test-time budget decision",
     "orchestrator/tests/test_toolchain_parity.py": "toolchain parity policy",
     "package-lock.json": "locked maintenance toolchain",
     "package.json": "maintenance toolchain",
@@ -1258,7 +1255,6 @@
     "scripts/release/verify-version-wiring.py": "scripts/release",
     "scripts/setup/install-pre-commit.sh": "scripts/setup",
     "skills-lock.json": "repository",
-    "split-design.md": "repository",
     "scripts/checks/repository-owners.json": "scripts/checks",
     "scripts/checks/run-affected-seams.py": "scripts/checks"
   },

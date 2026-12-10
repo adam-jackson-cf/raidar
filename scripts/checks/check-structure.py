@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fail when the repository layout breaks the structure rules.
 
-Rules (docs/reboot/repo-structure-design.md §3.5):
+Rules (enforced alongside ``orchestrator/.importlinter``):
 
 * no repository path carries a version token (``_v2``, ``-v2``, a ``v2`` segment) or a version
   suffix attached to a name (``parserv2.py``); the version is data (``name@N`` in a manifest);
@@ -61,7 +61,6 @@ ROOT_FILES = frozenset(
         "package.json",
         "package-lock.json",
         "skills-lock.json",
-        "split-design.md",
     }
 )
 # The data trees the code loads at run time, each at one explicit path (contract/paths.py).
@@ -82,8 +81,8 @@ LAB_DIRECTORIES = frozenset(
 LAB_FILES = frozenset({"releases.yaml", "imports.yaml"})
 RAIDAR_PACKAGE_DIR = "orchestrator/src/raidar"
 # Top-level packages (the stages of an evaluation, plus the CLI and the shared contracts), each with
-# the subpackages its group may hold (docs/reboot/repo-structure-design.md §8). Modules sit freely
-# at either level; a group's subpackage outside its set is refused.
+# the subpackages its group may hold. Modules sit freely at either level; a group's subpackage
+# outside its set is refused.
 RAIDAR_PACKAGES: dict[str, frozenset[str]] = {
     "cli": frozenset(),
     "contract": frozenset(),

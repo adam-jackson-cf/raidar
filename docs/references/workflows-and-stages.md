@@ -29,7 +29,7 @@ make workflow-new NAME=acme/my-workflow
 
 - **Safety:** creation refuses overwrites, traversal, symlinks and special files, including unsafe fixture trees; the source remains untouched.
 - **Frame:** include `%%%TASK%%%` and exactly one slot per enabled package; disabled packages leave no sandbox files.
-- **Release:** changed packages require a new package release, dependent workflow release, experiment relock and fresh runs; references use `ns/name@N`, not paths, branches or `latest`. Follow the [invalidating-change rule](contributing.md#3--preserve-released-bytes).
+- **Release:** references use `ns/name@N`, not paths, branches or `latest`. After editing a released package or workflow, update its recorded digest in `lab/releases.yaml`, relock affected experiments, and collect fresh runs.
 
 Use the [stage authoring contract](../../lab/stages/README.md) for manifest fields, fixtures, identity and imports; use `make help` for the full command catalogue.
 
@@ -41,8 +41,6 @@ Use the [stage authoring contract](../../lab/stages/README.md) for manifest fiel
 - **Docs check:** real codespell 2.4.1 checker over repository text, not a placeholder.
 
 </details>
-
-Sources: [lab/stages/README.md](../../lab/stages/README.md) (`Params, tokens and frame`).
 
 ## 2 · Run one checkpoint
 
@@ -81,8 +79,6 @@ I["<b>Install and setup</b><br/>Before agent starts"]:::det --> B["<b>Build turn
 
 </details>
 
-Sources: [lab/stages/README.md](../../lab/stages/README.md) (`Setup, gate and stop`); [split-design.md](../../split-design.md) (`5.1`); `README.md@52441c363fb1a1f076df6b87bd455d925d783b0c (historical)`.
-
 ## 3 · Separate trust and judgement
 
 _Authoritative evidence lives outside the agent-writable workspace._
@@ -95,17 +91,6 @@ _Authoritative evidence lives outside the agent-writable workspace._
 | Health       | Required primitive evidence, setup failure and independently measured integrity violations can invalidate trials.       | Hook-log-only conditions and `hook_log_*` findings are readings, never validity.                           |
 
 **Applicability:** host-written schema-2 configuration and locked primitive ids determine required evidence, not stage names. Missing or inconsistent package obligations fail closed.
-
-<details>
-<summary>Native session evidence</summary>
-
-- **Agent boundary:** isolation, process facts, accounting, final text, resume storage, session audit, credential preflight and reset state belong to the native-agent protocol.
-- **Accounting:** normalize Codex cumulative usage and Claude invocation usage into turn deltas and session totals; retain native session stores.
-- **P8:** checks adapter audits and source-record hashes; absent isolation evidence is `unmeasured`, not a pass. Claude’s recorded partial proof is not full isolation assurance.
-
-</details>
-
-Sources: [lab/stages/README.md](../../lab/stages/README.md) (`Call protocol and evidence`); [split-design.md](../../split-design.md) (`6 Health`); `README.md@52441c363fb1a1f076df6b87bd455d925d783b0c (historical)`.
 
 ## 4 · Attribute failures
 
@@ -132,7 +117,7 @@ S["<b>Setup or initial canary fails</b>"]:::det -->|Instrument failure| I["<b>In
 | Legitimate refusal, closed result or budget cut             | Valid when required evidence is complete | Do not confuse refusal with instrument failure. |
 
 > [!IMPORTANT]
-> **Publication:** replay every agent-attributed tool-failure count with `stage-check REPLAY=<trial>`. `agent_state` keeps the outcome; `tool_bug` removes that package version from every arm and requires a new release plus full reruns. Never selectively drop or rerun failed trials.
+> **Publication:** replay every agent-attributed tool-failure count with `stage-check REPLAY=<trial>`. `agent_state` keeps the outcome; `tool_bug` removes that package digest from every arm and requires a fix, updated release digest, experiment relock and full reruns. Never selectively drop or rerun failed trials.
 
 <details>
 <summary>Call and state bounds</summary>
@@ -143,18 +128,4 @@ S["<b>Setup or initial canary fails</b>"]:::det -->|Instrument failure| I["<b>In
 
 </details>
 
-See [health and pooling](health-and-pooling.md) for validity and pooling; see [scoring](scoring.md) for offline readings.
-
-Sources: [lab/stages/README.md](../../lab/stages/README.md) (`Canary attribution and bounds`); [split-design.md](../../split-design.md) (`6–7`).
-
-## 5 · Read retained evidence
-
-_Stable wire names are evidence identifiers, not alternate public vocabulary._
-
-- **Verifier:** `raidar-oracle/steps/<step>/record.json` and reward key `oracle_leak` remain wire names.
-- **Scorers:** retain observation subject `trajectory`, input `oracle.cases` and hashed descriptions.
-- **Problem store:** retains the pinned bundle’s `oracle/` directory.
-
-For the external design → lock → job → Assessment → review sequence, use [experiment workflow](experiment-workflow.md).
-
-Sources: `README.md@52441c363fb1a1f076df6b87bd455d925d783b0c (historical)`; [Makefile](../../Makefile) (`experiment-init,experiment-lock,experiment-execute,experiment-assess,experiment-analyze`).
+See [health and pooling](health-and-pooling.md) for validity and pooling, [scoring](scoring.md) for offline readings, and [experiment workflow](experiment-workflow.md) for the end-to-end command sequence.

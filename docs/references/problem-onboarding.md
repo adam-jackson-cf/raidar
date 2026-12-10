@@ -24,8 +24,6 @@ make pack-build
 
 Use [the runtime-pack contract](../../lab/environments/README.md) for another runtime; Python is the supported runtime today.
 
-Sources: [split-design.md](../../split-design.md) (`3.2`); [Makefile](../../Makefile) (`problem-list,problem-import,problem-validate,pack-build`); `README.md@52441c363fb1a1f076df6b87bd455d925d783b0c (historical)`.
-
 ## 2 · Select scoreable cases
 
 _Validation excludes unusable checkpoints without discarding their usable neighbours._
@@ -56,8 +54,6 @@ C["<b>Checkpoint</b>"]:::store --> G{"<b>Grade evidence?</b>"}:::det
 
 For outcome interpretation and audit coverage, see [scoring](scoring.md#3--separate-outcome-from-headline).
 
-Sources: [orchestrator/src/raidar/design/problem/validation.py](../../orchestrator/src/raidar/design/problem/validation.py) (`solvable_sets,varying_cases,check_reference_reading,run_checks,verdict`); [orchestrator/src/raidar/design/problem/validator.py](../../orchestrator/src/raidar/design/problem/validator.py) (`ValidateOptions`); [split-design.md](../../split-design.md) (`7.1`).
-
 ## 3 · Pin dependencies
 
 _Reference validation and agent grading use the same declared-wheels policy._
@@ -70,31 +66,23 @@ _Reference validation and agent grading use the same declared-wheels policy._
 | Regrades   | Reinstall the recorded dependency lock, never resolve again.                                                                         | Resolver / PyPI outages are infrastructure, never an agent score.                                                |
 
 <details>
-<summary>Provisioning and refusal detail</summary>
+<summary>Submission dependency refusals</summary>
 
-- **Acquisition:** trusted networked host work sees neither hidden tests nor reference code; verify hashes, install wheel-only offline with `--require-hashes --no-deps`, keyed by base image and lock digest.
-- **Grader:** offline, non-root and capability-dropped; its tools plus `test_dependencies` have a separate pin.
-- **Submission declarations:** reuse the pin when the set digest matches; otherwise resolve under the pinned policy and caps. Unsupported declarations report `no-wheel`, `after-cutoff`, `unresolvable`, `direct-reference`, `unparseable` or `cap-exceeded`.
-- **Infrastructure:** malformed resolver version output or lock data is not a dependency refusal.
-- **Dependency pins:** changed manifest dependency records must pass validation before relocking and rerunning affected experiments; the lock retains `dependencies_sha256`.
+- **Submission declarations:** reuse the pin when the declared package set matches; otherwise resolve under the pinned policy and caps. Unsupported declarations report `no-wheel`, `after-cutoff`, `unresolvable`, `direct-reference`, `unparseable` or `cap-exceeded`.
+- **Dependency updates:** changed manifest dependency records must pass validation before relocking and rerunning affected experiments.
 
 </details>
 
 **D1 / D2:** `unprovided` and `undeclared_import` are descriptive readings, not trial invalidity; the import reading is heuristic. Analysis reports affected-step shares per arm.
 
-Sources: [split-design.md](../../split-design.md) (`3.2 declared-wheels/1`); [orchestrator/src/raidar/design/problem/dependencies.py](../../orchestrator/src/raidar/design/problem/dependencies.py) (`resolve_dependencies`); `README.md@52441c363fb1a1f076df6b87bd455d925d783b0c (historical)`.
-
 ## 4 · Keep grader pins current
 
-_RT7 still refuses mismatched grader digests; an invalidating change requires fresh runs, not an identity-record ceremony._
+_If a Raidar upgrade changes the grader and triggers `RT7`, re-validate affected problems, relock with `make experiment-lock`, and rerun._
 
 > [!IMPORTANT]
-> **RT7:** validation still pins immutable grader image content and `implementation_sha256`; lock-time and grading checks refuse mismatches. Re-validate affected problems, regenerate experiment locks with `make experiment-lock`, then rerun. Never hand-edit pins or locks.
+> **RT7:** validation pins the grader image and implementation digest; lock-time and grading checks refuse mismatches. Never hand-edit problem pins or experiment locks.
 
-- **Implementation digest:** covers executable grading imports and package initializers, explicit subprocess/plugin roots, shipped runtime bytes and host Python / packaging / pydantic versions; static distribution version metadata is outside the closure.
-- **Crash attribution:** a grading crash or timeout runs a starter canary in the same sandbox; completion suffices. Passing canary attributes the failed grade to the submission; failed canary remains infrastructure.
-
-Sources: [runtime_gate.py](../../orchestrator/src/raidar/design/experiment/runtime_gate.py) (`_binding_validation_issues`); [grading/identity.py](../../orchestrator/src/raidar/grading/identity.py) (`grading_execution_inventory`); [split-design.md](../../split-design.md) (`9 · Rules for every phase`); `README.md@52441c363fb1a1f076df6b87bd455d925d783b0c (historical)`.
+- **Crash attribution:** a grading crash or timeout runs a starter canary in the same sandbox. A passing canary attributes the failure to the submission; a failed canary marks it as infrastructure.
 
 ## 5 · Bind the intended checkpoints
 
@@ -111,5 +99,3 @@ problems:
 - **Override:** `MAX_CHECKPOINTS` is smoke/dev-only; later planned checkpoints become `not_attempted`, not removed. Other kinds must bind their prefix.
 
 Continue with the [experiment workflow](experiment-workflow.md); consult [scoring](scoring.md) for outcome interpretation.
-
-Sources: [split-design.md](../../split-design.md) (`3.2 Checkpoint subsets`); `README.md@52441c363fb1a1f076df6b87bd455d925d783b0c (historical)`.
