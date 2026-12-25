@@ -1,8 +1,10 @@
 // Adapted from Raindrop Workshop (MIT) — app/src/components/SpanTree.tsx
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { ChevronsDownUp, ChevronsUpDown, CircleAlert } from 'lucide-react';
 import { buildRows, SpanRow, type FlatRow } from '@/components/SpanTreeRow';
 import { C } from '@/presentation/colors';
+import { toggleSetItem } from '@/presentation/format';
 import type { Annotation, Span } from '@/api/types';
 
 const TREE_NAV_KEYS = new Set(['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Escape']);
@@ -142,11 +144,21 @@ type SpanTreeProps = {
   onSelect: (spanId: string | null) => void;
 };
 
-function toggleCollapsedId(prev: Set<string>, id: string): Set<string> {
-  const next = new Set(prev);
-  if (next.has(id)) next.delete(id);
-  else next.add(id);
-  return next;
+export function useSelectedSpanParam() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selectedSpanId = searchParams.get('span');
+  const selectSpan = (spanId: string | null) => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (spanId) next.set('span', spanId);
+        else next.delete('span');
+        return next;
+      },
+      { replace: true },
+    );
+  };
+  return { selectedSpanId, selectSpan };
 }
 
 function useSpanTreeState(spans: Span[], annotations: Annotation[], selectedSpanId: string | null) {
@@ -174,7 +186,7 @@ function useSpanTreeState(spans: Span[], annotations: Annotation[], selectedSpan
     annotationsBySpan,
     minTime,
     totalDur,
-    toggle: (id: string) => setCollapsed((prev) => toggleCollapsedId(prev, id)),
+    toggle: (id: string) => setCollapsed((prev) => toggleSetItem(prev, id)),
     expandAll: () => setCollapsed(new Set()),
     collapseSections: () => setCollapsed(new Set(sectionIds)),
   };

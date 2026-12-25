@@ -92,7 +92,13 @@ export function QualityLinks({ targets, testId }: { targets: QualityTarget[]; te
   );
 }
 
-function ExperimentFindingsList({ findings }: { findings: ExperimentRecord['findings'] }) {
+export function ExperimentFindingsList({
+  findings,
+  rawCategory = false,
+}: {
+  findings: ExperimentRecord['findings'];
+  rawCategory?: boolean;
+}) {
   if (findings.length === 0) return null;
   return (
     <div>
@@ -121,7 +127,7 @@ function ExperimentFindingsList({ findings }: { findings: ExperimentRecord['find
                 </span>
                 {f.category && (
                   <span className="text-[10px] font-medium" style={{ color: C.fg1 }} title={f.category}>
-                    {categoryLabel(f.category)}
+                    {rawCategory ? f.category : categoryLabel(f.category)}
                   </span>
                 )}
                 <span className="text-xs font-medium" style={{ color: C.fg4 }}>

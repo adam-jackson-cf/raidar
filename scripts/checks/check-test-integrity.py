@@ -345,13 +345,6 @@ def click_registered(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
     )
 
 
-def _string_constants(production: dict[str, ast.Module]) -> Iterator[str]:
-    for tree in production.values():
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Constant) and isinstance(node.value, str):
-                yield node.value
-
-
 def _click_registered_symbols(production: dict[str, ast.Module]) -> set[tuple[str, str]]:
     loaded: set[tuple[str, str]] = set()
     for path, tree in production.items():
@@ -365,9 +358,9 @@ def externally_loaded(root: Path, production: dict[str, ast.Module]) -> set[tupl
     """``(path, symbol)`` pairs a third party loads by name, so no production code names them."""
     modules = {path: split for path in production if (split := source_split(path))}
     projects = {project for project, _ in modules.values()}
-    named = object_references(_string_constants(production)) | entry_point_references(
-        root, projects
-    )
+    named = object_references(
+        text for tree in production.values() for text in used_names(tree)
+    ) | entry_point_references(root, projects)
     loaded = _click_registered_symbols(production)
     for path, (_, module) in modules.items():
         loaded.update((path, symbol) for reference, symbol in named if reference == module)

@@ -4,7 +4,7 @@ import { ChevronRight, Eye, EyeOff, Info, Pin, PinOff, Trophy } from 'lucide-rea
 import { Link } from 'react-router-dom';
 import { WireframePatternsMap } from './wireframe-components/WireframePatternsMap';
 import { KIND_STYLES } from '@/components/AnnotationChip';
-import { EvidenceRefList } from '@/components/AnnotationCards';
+import { ExperimentFindingsList } from '@/pages/ExperimentExpansion';
 import { WireframeTradeoffScatter } from './wireframe-components/WireframeTradeoffScatter';
 import { compactSpec } from './wireframe-components/wireframeLabels';
 import { api } from '@/api/client';
@@ -222,56 +222,6 @@ function WireframeMetricOutcomesGrid({
   );
 }
 
-function WireframeExperimentFindings({ findings }: { findings: ExperimentRecord['findings'] }) {
-  if (findings.length === 0) return null;
-  return (
-    <div>
-      <div className="mb-1 text-[10px] font-medium uppercase tracking-wide" style={{ color: C.fg1 }}>
-        Findings
-      </div>
-      <div className="flex flex-col gap-1.5">
-        {findings.map((finding) => {
-          const style = KIND_STYLES[finding.kind];
-          return (
-            <div
-              key={finding.id}
-              className="rounded-lg px-2.5 py-2"
-              style={{
-                border: `1px solid ${style.border}`,
-                background: `linear-gradient(180deg, ${C.subtleStrong}, ${C.subtle}), ${style.bg}`,
-              }}
-            >
-              <div className="mb-0.5 flex flex-wrap items-center gap-2">
-                <span
-                  className="inline-flex h-[18px] items-center gap-1 rounded-full px-1.5 text-[10px] font-medium leading-[18px]"
-                  style={{ color: style.fg, background: style.bg, border: `1px solid ${style.border}` }}
-                >
-                  <span className="font-bold">{style.icon}</span>
-                  {style.label}
-                </span>
-                {finding.category && (
-                  <span className="text-[10px] font-medium" style={{ color: C.fg1 }} title={finding.category}>
-                    {finding.category}
-                  </span>
-                )}
-                <span className="text-xs font-medium" style={{ color: C.fg4 }}>
-                  {finding.title}
-                </span>
-              </div>
-              {finding.detail && (
-                <div className="text-xs leading-relaxed" style={{ color: C.fg3 }}>
-                  {finding.detail}
-                </div>
-              )}
-              <EvidenceRefList evidence={finding.evidence} />
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
 function WireframeExperimentExpansion({
   exp,
 }: {
@@ -296,7 +246,7 @@ function WireframeExperimentExpansion({
     >
       <WireframeRunStrip runIds={exp.run_ids} runsById={runsById} />
       {metricOutcomes.length > 0 && <WireframeMetricOutcomesGrid failing={failing} passing={passing} />}
-      <WireframeExperimentFindings findings={exp.findings} />
+      <ExperimentFindingsList findings={exp.findings} rawCategory />
     </div>
   );
 }

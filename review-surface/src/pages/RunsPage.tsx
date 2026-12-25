@@ -1,7 +1,7 @@
 // Adapted from Raindrop Workshop (MIT) — app/src/components/RunDetail.tsx (layout)
 import { useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { api } from '@/api/client';
 import { AnnotationCards } from '@/components/AnnotationCards';
@@ -14,7 +14,7 @@ import { ScorecardPanel } from '@/components/ScorecardPanel';
 import { RunListItem } from '@/components/RunListItem';
 import { SearchPanel } from '@/components/SearchPanel';
 import { SpanDetail } from '@/components/SpanDetail';
-import { SpanTree } from '@/components/SpanTree';
+import { SpanTree, useSelectedSpanParam } from '@/components/SpanTree';
 import { RunQualityPanel } from '@/quality/components/RunQualityPanel';
 import { C } from '@/presentation/colors';
 import type { Annotation, AnnotationKind, RunDetail as RunDetailData } from '@/api/types';
@@ -175,8 +175,7 @@ function RunTraceSection({
 
 function useRunDetailState(runId: string) {
   const queryClient = useQueryClient();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const selectedSpanId = searchParams.get('span');
+  const { selectedSpanId, selectSpan } = useSelectedSpanParam();
   const detail = useQuery({ queryKey: ['run-detail', runId], queryFn: () => api.runDetail(runId) });
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ['run-detail', runId] });
@@ -191,17 +190,6 @@ function useRunDetailState(runId: string) {
     mutationFn: (id: string) => api.deleteAnnotation(id),
     onSuccess: invalidate,
   });
-  const selectSpan = (spanId: string | null) => {
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        if (spanId) next.set('span', spanId);
-        else next.delete('span');
-        return next;
-      },
-      { replace: true },
-    );
-  };
   return { detail, selectedSpanId, createMutation, deleteMutation, selectSpan };
 }
 

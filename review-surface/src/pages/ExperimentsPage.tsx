@@ -12,7 +12,7 @@ import { ScoreVerdict, TierPill } from '@/components/Verdict';
 import { ExperimentExpansion, QualityLinks } from '@/pages/ExperimentExpansion';
 import { C } from '@/presentation/colors';
 import { useQualityIndex } from '@/quality/links';
-import { fmtTokens } from '@/presentation/format';
+import { fmtTokens, toggleSetItem } from '@/presentation/format';
 import { runLabel, sampleTrust, scoreTier, spreadTier } from '@/presentation/verdict';
 import type { AnnotationKind, ExperimentRecord, RunRecord, StatBlock } from '@/api/types';
 
@@ -346,13 +346,6 @@ function ExperimentTableHeader() {
   );
 }
 
-function toggleExpandedId(prev: Set<string>, id: string): Set<string> {
-  const next = new Set(prev);
-  if (next.has(id)) next.delete(id);
-  else next.add(id);
-  return next;
-}
-
 function ExperimentGroup({ groupKey, experiments }: { groupKey: string; experiments: ExperimentRecord[] }) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const runs = useQuery({ queryKey: ['runs'], queryFn: api.runs });
@@ -390,7 +383,7 @@ function ExperimentGroup({ groupKey, experiments }: { groupKey: string; experime
                 bestComposite={bestComposite}
                 armCount={sorted.length}
                 runsById={runsById}
-                onToggle={() => setExpanded((prev) => toggleExpandedId(prev, exp.experiment_id))}
+                onToggle={() => setExpanded((prev) => toggleSetItem(prev, exp.experiment_id))}
               />
             ))}
           </tbody>

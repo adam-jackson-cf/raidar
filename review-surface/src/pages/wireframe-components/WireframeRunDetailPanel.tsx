@@ -1,10 +1,9 @@
 import { useRef, useState, type RefObject } from 'react';
 import { ChevronDown, ChevronRight, MessageSquarePlus, X } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useSearchParams } from 'react-router-dom';
 import { GateChips } from '@/components/GateChips';
 import { SearchPanel } from '@/components/SearchPanel';
-import { SpanTree } from '@/components/SpanTree';
+import { SpanTree, useSelectedSpanParam } from '@/components/SpanTree';
 import { C } from '@/presentation/colors';
 import { api } from '@/api/client';
 import type { Annotation, AnnotationKind, RunDetail as RunDetailData, Span } from '@/api/types';
@@ -169,8 +168,7 @@ function WireframeRunTraceSection({
 
 function useWireframeRunDetail(runId: string) {
   const queryClient = useQueryClient();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const selectedSpanId = searchParams.get('span');
+  const { selectedSpanId, selectSpan } = useSelectedSpanParam();
   const detail = useQuery({ queryKey: ['run-detail', runId], queryFn: () => api.runDetail(runId) });
   const createMutation = useMutation({
     mutationFn: (input: { kind: AnnotationKind; note: string; span_id: string | null }) =>
@@ -180,17 +178,6 @@ function useWireframeRunDetail(runId: string) {
       void queryClient.invalidateQueries({ queryKey: ['annotations', runId] });
     },
   });
-  const selectSpan = (spanId: string | null) => {
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        if (spanId) next.set('span', spanId);
-        else next.delete('span');
-        return next;
-      },
-      { replace: true },
-    );
-  };
   return { detail, createMutation, selectedSpanId, selectSpan };
 }
 
