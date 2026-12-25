@@ -154,6 +154,19 @@ def _signature(path: Path) -> tuple[int, int]:
     return info.st_mtime_ns, info.st_size
 
 
+def _ensure_dir(path: Path) -> None:
+    path.mkdir(parents=True, exist_ok=True)
+
+
+def _open_binary_write(path: Path) -> Any:
+    return path.open("wb")
+
+
+def _extract_tar(archive: Path, target: Path) -> None:
+    with tarfile.open(archive, "r:") as bundle:
+        bundle.extractall(path=target, filter="data")
+
+
 async def warm_agent_imports() -> None:
     """Import the agents' lazy modules off the event loop (once per process)."""
     for name in LAZY_AGENT_IMPORTS:
@@ -291,8 +304,9 @@ class RunScopedDockerEnvironment(DockerEnvironment):
         on_output: OutputCallback | None = None,
     ) -> ExecResult:
         if command and command[0] == "exec":
-            require_key_absent(exec_env(command), "a sandbox command")
-            names = sorted(exec_env(command))
+            env = exec_env(command)
+            require_key_absent(env, "a sandbox command")
+            names = sorted(env)
             source = "exec:" + ",".join(names)
             self._record_sandbox_env(source, dict.fromkeys(names, ""))
         started = asyncio.get_running_loop().time()
@@ -375,7 +389,7 @@ class RunScopedDockerEnvironment(DockerEnvironment):
             )
             return
         target = Path(target_dir)
-        target.mkdir(parents=True, exist_ok=True)
+        await asyncio.to_thread(_ensure_dir, target)
         argv = self._engine_cmd(
             "exec",
             "-u",
@@ -389,9 +403,11 @@ class RunScopedDockerEnvironment(DockerEnvironment):
             source_dir,
             ".",
         )
-        with tempfile.TemporaryDirectory() as host_tmp:
-            archive = Path(host_tmp) / "transfer.tar"
-            with archive.open("wb") as sink:
+        host_tmp = Path(await asyncio.to_thread(tempfile.mkdtemp))
+        try:
+            archive = host_tmp / "transfer.tar"
+            sink = await asyncio.to_thread(_open_binary_write, archive)
+            try:
                 process = await asyncio.create_subprocess_exec(
                     *argv,
                     env=self._compose_env_vars(include_os_env=True),
@@ -408,21 +424,27 @@ class RunScopedDockerEnvironment(DockerEnvironment):
                     raise RuntimeError(
                         f"Transfer of {source_dir!r} timed out after {TRANSFER_TIMEOUT_S} s"
                     ) from None
+            finally:
+                await asyncio.to_thread(sink.close)
             if process.returncode != 0:
                 output = stderr.decode(errors="replace") if stderr else "no output"
                 raise RuntimeError(
                     f"Failed to stream {source_dir!r} with code {process.returncode}: {output}"
                 )
-            with tarfile.open(archive, "r:") as bundle:
-                bundle.extractall(path=target, filter="data")
+            await asyncio.to_thread(_extract_tar, archive, target)
+        finally:
+            await asyncio.to_thread(shutil.rmtree, host_tmp, True)
 
     async def download_dir(self, source_dir: str, target_dir: Path | str) -> None:
         """Harbor's directory download; the whole agent log directory keeps host edits."""
         target = Path(target_dir)
         if PurePosixPath(source_dir) == EnvironmentPaths.agent_dir:
-            with tempfile.TemporaryDirectory() as staging:
+            staging = Path(await asyncio.to_thread(tempfile.mkdtemp))
+            try:
                 await super().download_dir(source_dir, staging)
-                await asyncio.to_thread(self._merge_keeping_host_edits, Path(staging), target)
+                await asyncio.to_thread(self._merge_keeping_host_edits, staging, target)
+            finally:
+                await asyncio.to_thread(shutil.rmtree, staging, True)
             return
         await super().download_dir(source_dir, target)
         await asyncio.to_thread(self._record_synced, target)

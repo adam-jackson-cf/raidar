@@ -53,23 +53,7 @@ def _per_file_entries(patterns: Mapping[str, Sequence[str]]) -> list[tuple[str, 
     ]
 
 
-def _config_entries(path: str, source: str) -> list[tuple[str, int]]:
-    if Path(path).name not in {"pyproject.toml", "ruff.toml", ".ruff.toml"}:
-        return []
-    document = tomllib.loads(source)
-    config = (
-        document.get("tool", {}).get("ruff", {})
-        if Path(path).name == "pyproject.toml"
-        else document
-    )
-    entries: list[tuple[str, str]] = []
-    for section in (config, config.get("lint", {})):
-        entries.extend(
-            (f"extend-ignore:{code}", code) for code in section.get("extend-ignore", [])
-        )
-        entries.extend(_per_file_entries(section.get("per-file-ignores", {})))
-    # TOML strings retain their spelling-independent identity in the parsed document.
-    # Locate each rule in its setting, including multiline arrays and inline tables.
+def _config_rule_rows(source: str) -> list[tuple[str, str, int]]:
     rows: list[tuple[str, str, int]] = []
     section = ""
     setting = ""
@@ -82,16 +66,50 @@ def _config_entries(path: str, source: str) -> list[tuple[str, int]]:
             key = line.split("=", 1)[0].strip().strip("\"'")
             setting = "per-file-ignores" if section.endswith("per-file-ignores") else key
         if setting in {"extend-ignore", "per-file-ignores"}:
+            code_part = line.split("#", 1)[0]
             rows.extend(
                 (setting, match[1], row)
-                for match in re.finditer(r"[\"']([A-Z]+[0-9]*)[\"']", line.split("#", 1)[0])
+                for match in re.finditer(r"[\"']([A-Z]+[0-9]*)[\"']", code_part)
             )
-    result = []
-    for identity, code in entries:
-        setting = identity.split(":", 1)[0]
-        row = next((row for kind, value, row in rows if kind == setting and value == code), 1)
-        result.append((identity, row))
-    return result
+    return rows
+
+
+def _find_entry_row(rows: Sequence[tuple[str, str, int]], identity: str, code: str) -> int:
+    setting = identity.split(":", 1)[0]
+    for kind, value, row in rows:
+        if kind == setting and value == code:
+            return row
+    return 1
+
+
+def _config_entries(path: str, source: str) -> list[tuple[str, int]]:
+    name = Path(path).name
+    if name not in {"pyproject.toml", "ruff.toml", ".ruff.toml"}:
+        return []
+    document = tomllib.loads(source)
+    config = document.get("tool", {}).get("ruff", {}) if name == "pyproject.toml" else document
+    entries: list[tuple[str, str]] = []
+    for section in (config, config.get("lint", {})):
+        entries.extend(
+            (f"extend-ignore:{code}", code) for code in section.get("extend-ignore", [])
+        )
+        entries.extend(_per_file_entries(section.get("per-file-ignores", {})))
+    # TOML strings retain their spelling-independent identity in the parsed document.
+    # Locate each rule in its setting, including multiline arrays and inline tables.
+    rows = _config_rule_rows(source)
+    return [(identity, _find_entry_row(rows, identity, code)) for identity, code in entries]
+
+
+def _file_suppressions(path: str, source: str) -> list[tuple[str, int]]:
+    return _comments(source) if path.endswith(".py") else _config_entries(path, source)
+
+
+def _is_catalogue_per_file(identity: str) -> bool:
+    if not identity.startswith("per-file-ignores:"):
+        return False
+    pattern = identity.split(":", 2)[1]
+    code = identity.rsplit(":", 1)[1]
+    return code in CATALOGUE_PER_FILE.get(pattern, set())
 
 
 def added_suppression_findings(
@@ -102,23 +120,11 @@ def added_suppression_findings(
     for path in sorted(set(changed_paths)):
         if path not in head:
             continue
-        old = base.get(path, "")
-        new = head[path]
-        if path.endswith(".py"):
-            previous = Counter(identity for identity, _ in _comments(old))
-            current = _comments(new)
-        else:
-            previous = Counter(identity for identity, _ in _config_entries(path, old))
-            current = _config_entries(path, new)
-        for identity, row in current:
+        previous = Counter(identity for identity, _ in _file_suppressions(path, base.get(path, "")))
+        for identity, row in _file_suppressions(path, head[path]):
             if previous[identity]:
                 previous[identity] -= 1
-            elif identity.startswith("per-file-ignores:") and (
-                identity.rsplit(":", 1)[1]
-                in CATALOGUE_PER_FILE.get(identity.split(":", 2)[1], set())
-            ):
-                continue
-            else:
+            elif not _is_catalogue_per_file(identity):
                 findings.append(
                     f"{path}:{row}: RUFF.IGNORES added suppression; "
                     "remove the new suppression and fix the finding"

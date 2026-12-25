@@ -132,6 +132,173 @@ class PluginSettings(NamedTuple):
     runtime: str = ""
 
 
+class _SubprocessCoverage:
+    """Manage subprocess coverage startup, context switching, and path normalization."""
+
+    def __init__(self, root: Path, scratch: Path) -> None:
+        self._root = root
+        self._scratch = scratch
+
+    def startup_dir(self) -> Path:
+        return self._scratch / "coverage-startup"
+
+    def rcfile(self) -> Path:
+        return self._scratch / "subprocess.coveragerc"
+
+    def data_file(self) -> Path:
+        return self._scratch / "coverage-data" / "coverage"
+
+    def switch_context(self, context: str, *, enabled: bool) -> None:
+        current = _current_coverage() if enabled else None
+        if current is not None:
+            current.switch_context(context)
+
+    def prepare(self) -> None:
+        startup = self.startup_dir()
+        startup.mkdir(parents=True, exist_ok=True)
+        module = importlib.import_module("coverage")
+        shutil.copytree(
+            Path(str(module.__file__)).resolve().parent, startup / "coverage", dirs_exist_ok=True
+        )
+        (startup / "sitecustomize.py").write_text(_STARTUP)
+        self.data_file().parent.mkdir(parents=True, exist_ok=True)
+        self.rcfile().write_text(
+            "[run]\nbranch = true\nparallel = true\nsigterm = true\n"
+            f"source = {self._root}\ncontext = ${ENV_CONTEXT}\n"
+        )
+
+    def combine(self) -> None:
+        current = _current_coverage()
+        if current is not None:
+            current.combine(data_paths=[str(self.data_file().parent)])
+
+    def subprocess_kwargs(
+        self, kwargs: dict[str, Any], active: tuple[str, str] | None, *, enabled: bool
+    ) -> dict[str, Any]:
+        if not enabled or active is None:
+            return kwargs
+        supplied = kwargs.get("env")
+        environment = dict(os.environ if supplied is None else supplied)
+        startup = str(self.startup_dir().resolve())
+        existing = environment.get("PYTHONPATH", "")
+        environment["PYTHONPATH"] = f"{startup}:{existing}" if existing else startup
+        environment["COVERAGE_FILE"] = str(self.data_file().resolve())
+        environment["COVERAGE_PROCESS_START"] = str(self.rcfile().resolve())
+        environment[ENV_CONTEXT] = f"{active[0]}|{active[1]}"
+        return {**kwargs, "env": environment}
+
+    def contexts(self, run: RunState) -> list[dict[str, object]]:
+        current = _current_coverage()
+        if current is None:
+            return []
+        data = current.get_data()
+        root = self._root.resolve()
+        rows: list[dict[str, object]] = []
+        for measured in data.measured_files():
+            relative = self._relative_submission_path(Path(measured), root, run)
+            if relative is None:
+                continue
+            for line, contexts in data.contexts_by_lineno(measured).items():
+                rows.extend(_context_rows(relative, line, contexts))
+        return sorted(
+            rows,
+            key=lambda row: (row["node_id"], row["phase"], row["path"], row["executed_line"]),
+        )
+
+    def _relative_submission_path(self, candidate: Path, root: Path, run: RunState) -> str | None:
+        if not candidate.is_absolute():
+            candidate = root / candidate
+        try:
+            candidate.relative_to(root)
+        except ValueError:
+            return None
+        try:
+            return candidate.resolve().relative_to(root).as_posix()
+        except ValueError:
+            run.invalid_coverage_paths += 1
+            return None
+
+
+class _ProcessAuditor:
+    """Patch and restore process-spawning APIs for audit logging and coverage propagation."""
+
+    def __init__(self, run: RunState) -> None:
+        self._run = run
+        self._originals: list[tuple[object, str, Any]] = []
+
+    def install(
+        self,
+        get_active: Any,
+        decorate_popen: Any,
+    ) -> None:
+        self.patch(subprocess, "Popen", "subprocess.Popen", get_active, decorate_popen)
+        self.patch(os, "system", "os.system", get_active, decorate_popen)
+        if hasattr(os, "posix_spawn"):
+            self.patch(os, "posix_spawn", "os.posix_spawn", get_active, decorate_popen)
+        if hasattr(os, "fork"):
+            self.patch(os, "fork", "os.fork", get_active, decorate_popen)
+        self.patch(pty, "spawn", "pty.spawn", get_active, decorate_popen)
+
+    def patch(
+        self,
+        owner: object,
+        attribute: str,
+        api: str,
+        get_active: Any,
+        decorate_popen: Any,
+    ) -> None:
+        original = getattr(owner, attribute)
+
+        def audited(*args: Any, **kwargs: Any) -> Any:
+            active = get_active()
+            if active is not None:
+                node_id, phase = active
+                self._run.process_events.append({"event": api, "node_id": node_id, "phase": phase})
+            if api == "subprocess.Popen":
+                kwargs = decorate_popen(kwargs)
+            return original(*args, **kwargs)
+
+        self._originals.append((owner, attribute, original))
+        setattr(owner, attribute, audited)
+
+    def restore(self) -> None:
+        for owner, attribute, original in reversed(self._originals):
+            setattr(owner, attribute, original)
+        self._originals.clear()
+
+
+def _build_ledger_payload(
+    run: RunState, coverage_enabled: bool, coverage_rows: list[dict[str, object]]
+) -> dict[str, object]:
+    return {
+        "plugin_id": PLUGIN_ID,
+        "coverage_enabled": coverage_enabled,
+        "exit_status": run.exit_status,
+        "collect_errors": sorted(run.collect_errors),
+        "nodes": [
+            {
+                "node_id": node_id,
+                "markers": run.markers.get(node_id, []),
+                "status": _node_status(run.categories.get(node_id, [])),
+                "ran": node_id in run.categories,
+                "duration_s": round(run.durations.get(node_id, 0.0), 6),
+            }
+            for node_id in sorted(run.markers)
+        ],
+        "ledger": [
+            {"node_id": node_id, "phase": phase, "outcome": phases[phase]}
+            for node_id, phases in sorted(run.phases.items())
+            for phase in PHASES
+            if phase in phases
+        ],
+        "coverage": coverage_rows,
+        "process_events": run.process_events,
+        "budget_exhausted": sorted(run.budget_exhausted),
+        "invalid_coverage_paths": run.invalid_coverage_paths,
+        "environment": _environment_probe(),
+    }
+
+
 class OraclePlugin:
     """Record outcomes, group markers, ledger, process events and coverage."""
 
@@ -146,16 +313,16 @@ class OraclePlugin:
         self._config: Any = None
         self._run = RunState()
         self._active: tuple[str, str] | None = None
-        self._originals: list[tuple[object, str, Any]] = []
+        self._subproc_cov = _SubprocessCoverage(settings.root, settings.scratch)
+        self._auditor = _ProcessAuditor(self._run)
+        self._originals = self._auditor._originals
 
-    # ------------------------------------------------------------ lifecycle
     def pytest_configure(self, config: Any) -> None:
         self._config = config
         _strip_runtime_from_pythonpath(self._runtime)
-        # --basetemp and HOME live under the scratch dir; pytest will not create parents.
         (self._scratch / "home").mkdir(parents=True, exist_ok=True)
         if self._coverage:
-            self._prepare_subprocess_coverage()
+            self._subproc_cov.prepare()
         self._install_process_audit()
         self._switch_context("collection")
 
@@ -168,36 +335,9 @@ class OraclePlugin:
         if self._coverage:
             self._combine_subprocess_coverage()
             coverage_rows = self._coverage_contexts()
-        payload = {
-            "plugin_id": PLUGIN_ID,
-            "coverage_enabled": self._coverage,
-            "exit_status": self._run.exit_status,
-            "collect_errors": sorted(self._run.collect_errors),
-            "nodes": [
-                {
-                    "node_id": node_id,
-                    "markers": self._run.markers.get(node_id, []),
-                    "status": _node_status(self._run.categories.get(node_id, [])),
-                    "ran": node_id in self._run.categories,
-                    "duration_s": round(self._run.durations.get(node_id, 0.0), 6),
-                }
-                for node_id in sorted(self._run.markers)
-            ],
-            "ledger": [
-                {"node_id": node_id, "phase": phase, "outcome": phases[phase]}
-                for node_id, phases in sorted(self._run.phases.items())
-                for phase in PHASES
-                if phase in phases
-            ],
-            "coverage": coverage_rows,
-            "process_events": self._run.process_events,
-            "budget_exhausted": sorted(self._run.budget_exhausted),
-            "invalid_coverage_paths": self._run.invalid_coverage_paths,
-            "environment": _environment_probe(),
-        }
+        payload = _build_ledger_payload(self._run, self._coverage, coverage_rows)
         _write_ledger(self._ledger_path, json.dumps(payload, sort_keys=True, separators=(",", ":")))
 
-    # ----------------------------------------------------------- collection
     def pytest_collection_modifyitems(self, items: list[Any]) -> None:
         for item in items:
             names = {marker.name for marker in item.iter_markers()}
@@ -214,7 +354,6 @@ class OraclePlugin:
         self._active = None
         self._switch_context("collection")
 
-    # -------------------------------------------------------------- running
     @pytest.hookimpl(tryfirst=True)
     def pytest_runtest_setup(self, item: Any) -> None:
         self._activate(item.nodeid, "setup")
@@ -238,121 +377,30 @@ class OraclePlugin:
         )
         self._run.phases.setdefault(report.nodeid, {})[report.when] = report.outcome
 
-    # ------------------------------------------------------------- coverage
     def _activate(self, node_id: str, phase: str) -> None:
         self._active = (node_id, phase)
         self._switch_context(f"{node_id}|{phase}")
 
     def _switch_context(self, context: str) -> None:
-        current = _current_coverage() if self._coverage else None
-        if current is not None:
-            current.switch_context(context)
-
-    def _startup_dir(self) -> Path:
-        return self._scratch / "coverage-startup"
-
-    def _rcfile(self) -> Path:
-        return self._scratch / "subprocess.coveragerc"
-
-    def _data_file(self) -> Path:
-        return self._scratch / "coverage-data" / "coverage"
-
-    def _prepare_subprocess_coverage(self) -> None:
-        startup = self._startup_dir()
-        startup.mkdir(parents=True, exist_ok=True)
-        module = importlib.import_module("coverage")
-        shutil.copytree(
-            Path(str(module.__file__)).resolve().parent, startup / "coverage", dirs_exist_ok=True
-        )
-        (startup / "sitecustomize.py").write_text(_STARTUP)
-        self._data_file().parent.mkdir(parents=True, exist_ok=True)
-        self._rcfile().write_text(
-            "[run]\n"
-            "branch = true\n"
-            "parallel = true\n"
-            "sigterm = true\n"
-            f"source = {self._root}\n"
-            f"context = ${ENV_CONTEXT}\n"
-        )
+        self._subproc_cov.switch_context(context, enabled=self._coverage)
 
     def _combine_subprocess_coverage(self) -> None:
-        current = _current_coverage()
-        if current is not None:
-            current.combine(data_paths=[str(self._data_file().parent)])
+        self._subproc_cov.combine()
 
     def _coverage_contexts(self) -> list[dict[str, object]]:
-        current = _current_coverage()
-        if current is None:
-            return []
-        data = current.get_data()
-        root = self._root.resolve()
-        rows: list[dict[str, object]] = []
-        for measured in data.measured_files():
-            relative = self._relative_submission_path(Path(measured), root)
-            if relative is None:
-                continue
-            for line, contexts in data.contexts_by_lineno(measured).items():
-                rows.extend(_context_rows(relative, line, contexts))
-        return sorted(
-            rows,
-            key=lambda row: (row["node_id"], row["phase"], row["path"], row["executed_line"]),
-        )
+        return self._subproc_cov.contexts(self._run)
 
-    def _relative_submission_path(self, candidate: Path, root: Path) -> str | None:
-        if not candidate.is_absolute():
-            candidate = root / candidate
-        try:
-            candidate.relative_to(root)
-        except ValueError:
-            return None
-        try:
-            return candidate.resolve().relative_to(root).as_posix()
-        except ValueError:
-            # Inside the submission but resolving outside it: a symlink escape.
-            self._run.invalid_coverage_paths += 1
-            return None
-
-    # -------------------------------------------------------- process audit
     def _subprocess_kwargs(self, kwargs: dict[str, Any]) -> dict[str, Any]:
-        if not self._coverage or self._active is None:
-            return kwargs
-        supplied = kwargs.get("env")
-        environment = dict(os.environ if supplied is None else supplied)
-        startup = str(self._startup_dir().resolve())
-        existing = environment.get("PYTHONPATH", "")
-        environment["PYTHONPATH"] = f"{startup}:{existing}" if existing else startup
-        environment["COVERAGE_FILE"] = str(self._data_file().resolve())
-        environment["COVERAGE_PROCESS_START"] = str(self._rcfile().resolve())
-        environment[ENV_CONTEXT] = f"{self._active[0]}|{self._active[1]}"
-        return {**kwargs, "env": environment}
+        return self._subproc_cov.subprocess_kwargs(kwargs, self._active, enabled=self._coverage)
 
     def _install_process_audit(self) -> None:
-        self._patch(subprocess, "Popen", "subprocess.Popen")
-        self._patch(os, "system", "os.system")
-        if hasattr(os, "posix_spawn"):
-            self._patch(os, "posix_spawn", "os.posix_spawn")
-        if hasattr(os, "fork"):
-            self._patch(os, "fork", "os.fork")
-        self._patch(pty, "spawn", "pty.spawn")
-
-    def _patch(self, owner: object, attribute: str, api: str) -> None:
-        original = getattr(owner, attribute)
-
-        def audited(*args: Any, **kwargs: Any) -> Any:
-            if self._active is not None:
-                node_id, phase = self._active
-                self._run.process_events.append({"event": api, "node_id": node_id, "phase": phase})
-            if api == "subprocess.Popen":
-                kwargs = self._subprocess_kwargs(kwargs)
-            return original(*args, **kwargs)
-
-        self._originals.append((owner, attribute, original))
-        setattr(owner, attribute, audited)
+        self._auditor.install(lambda: self._active, self._subprocess_kwargs)
 
     def _restore_process_audit(self) -> None:
-        for owner, attribute, original in reversed(self._originals):
-            setattr(owner, attribute, original)
-        self._originals.clear()
+        self._auditor.restore()
+
+    def _patch(self, owner: object, attribute: str, api: str) -> None:
+        self._auditor.patch(owner, attribute, api, lambda: self._active, self._subprocess_kwargs)
 
 
 def _context_rows(relative: str, line: object, contexts: Any) -> list[dict[str, object]]:

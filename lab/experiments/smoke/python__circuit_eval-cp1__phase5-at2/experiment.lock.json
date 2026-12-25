@@ -668,7 +668,7 @@
     },
     "tools": {}
   },
-  "document_sha256": "9c630fc711509cd64dbb2066c6a7f04a79535ba7550f23888885fa18ab0d139e",
+  "document_sha256": "bb331c9417f0eba9c81186014a5bad7e6811902dbca79fdfbce4fefcec64b0e2",
   "execution": {
     "arms": {
       "define-build-verify": {
@@ -686,11 +686,11 @@
           "version_pin": "0.156.1",
           "workflow_skills": "placement.skills .agents/skills in the workspace /app"
         },
-        "digest": "3a0aa0e159acfc6e8671facad7063131a49f205ea789d45ab2294f34466a4581",
+        "digest": "f000b86d5f4c373d90346574817852007c7bbc1c13ee5fd76bee1f08f3b42bf7",
         "model": "gpt-6-luna",
         "packages": {
           "raidar/define": {
-            "check": "4a4f925af31c246b03646545a7b513a02842058d3d9a08e048613d6a21f21e7b",
+            "check": "74c9e2bdc742f5027bc7e653fcbec0998eb9dc737826da5a6b7e63efe8032b3e",
             "installed": {
               "arm64": "87a661324809e016ebe23ae0c1a77f3730cfd05a7d89246f0c471d602990cf2c"
             },
@@ -706,15 +706,15 @@
           }
         },
         "primitive_code": {
-          "acceptance-reply/1": "5e3754d524c6d9cc84d0be5849749c21856a1b700a590270b1414ab9ecf385b9",
-          "frame/1": "07826fa1e159794535b6f6c2db280cdc36d0e1004b2783e4c9198294c6e6fa3f",
-          "gate/1": "8e18bae64d0ad00bb095b7a2b6a9f6f6878251411e9fb04c457cf8857f4c26a9",
-          "install/1": "89862f354714787d2c52d7c287ccd658c4820d3125f26236c2eea09547a70afe",
-          "jev-judge/1": "0e6ac135ed7fc99b5c24240e9b8644bc9e4809cd241efa7fb6585274504c4c2a",
-          "outputs/1": "b6d0648d1ace0bc1233e4be6d76f4c161bc54c42f72ac0f615a34b951e7c16e1",
-          "runner/1": "aff17a4b8660fa4e10adab1ebb6ef191b0b08d23140bafc174b22c096d06724e",
-          "setup/1": "537b1ff71744f3e5a10f5d9a82ee39fcec06124b666f73d7c3b3cc3e1a9db412",
-          "stop/1": "59b5b97980a32ec81c9e42cdc7591a603d42a4a639702c588a695ac92cbe23d8"
+          "acceptance-reply/1": "c23e143d1cab84156fe18de9d81980db9eea69d797a212d1674c995e03b9092d",
+          "frame/1": "68c37e4a4d59a7602adbb9d4b884ecfa9a880f1fbf4d02a6cfb8743a69052ac5",
+          "gate/1": "96360f5f6cbba0943c2748afb7a5ad02a8be1e365d3814dde1efc81ed0d93d17",
+          "install/1": "9642d8b9f6f4fc3753581f4de4c7248b8c854fad6d1d5a62e558e37279646c2c",
+          "jev-judge/1": "f74e79502859ef5172706634efe95bdf6aeac4e3e8bad4a2e340e967bc5a5130",
+          "outputs/1": "95ec636048a777a264ae478dd4821a584589fb08b0a33af2db8c23c2e2958fcb",
+          "runner/1": "583f7ce96ef8bf86ccee94e85d2e8baf149375f29acad0e5a5b685ef1fb49a5d",
+          "setup/1": "240407fba85b607c51ef86d3e66e151122ca2c67c5591add0c4ac3c06b8a9f92",
+          "stop/1": "f5a14c1b29bf547716ceb542834eb69e26dc7074c47ad7952dfaf701c270ede0"
         },
         "provider": "openai",
         "reasoning": "low",
@@ -861,9 +861,9 @@
             "task_sha256": "0cdda12fb5a2c68270f63581682b7f7e94a0cc8be0641a0ab1b78142cf278938",
             "validation": {
               "grader": {
-                "environment_id": "sha256:e0044b07679a3b973081c381f8d3a64d6b0b32e84c0debb82069887ab984a8c1",
+                "environment_id": "sha256:7d5d77ef653e83b668356835beb31c6c551621cba33ff47562989a7eea770e1b",
                 "image": "raidar-oracle-grader:963c14e63ff5e15d",
-                "implementation_sha256": "07440ba8195613cde4fe29c79f76795314ae9a3566cec3bd3d7ff331e3a3eb26"
+                "implementation_sha256": "a918650bba118541ad111baf1e57d856506e4fa8b3050abc9703a708b1b10861"
               },
               "not_run": [
                 "native_parity_positive",
@@ -913,7 +913,7 @@
     "source_sha256": "696ee945a66e8b5f3a2f48deddaf768d66dcce2be503a867d8fa8eb51d9cdec8",
     "spec_sha256": "adb2e3e8535f4de6250f69daa8250a24f7d20808648ce74367c2e14cfd94a326"
   },
-  "lock_sha256": "f90946cefaf32146d526c61a608ddf000ae2b3c7ff01468932746ad21b9b85b2",
+  "lock_sha256": "18956efd5acf3f1d2c12a9d7a89f2851248ad08f14ab261375de2894696759e9",
   "lock_version": 5,
   "overrides": {
     "flags": {},
@@ -922,7 +922,7 @@
   "sections": {
     "analysis": "21588ee2b7c9012065b4b874f8e6323a59a870ccdec3ddfdd44dbcb87796da8f",
     "assessment": "5c76188269d60d6d6efe7e425a634104508a2bb05f84a0285a097385af0e537b",
-    "execution": "f90946cefaf32146d526c61a608ddf000ae2b3c7ff01468932746ad21b9b85b2",
+    "execution": "18956efd5acf3f1d2c12a9d7a89f2851248ad08f14ab261375de2894696759e9",
     "toolchain": "5e3520d40d1e68176ce0eef0d9b08ae5f12a86c806ce18504064b9be0e4600ff"
   },
   "spec": {

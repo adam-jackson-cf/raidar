@@ -7,7 +7,7 @@ import argparse
 import ast
 import json
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -114,31 +114,43 @@ class ProcessWaits(ast.NodeVisitor):
                 self._assign(item.optional_vars, item.context_expr)
         self.generic_visit(node)
 
+    def _mark_wait_for_bounded(self, node: ast.Call) -> None:
+        timeout = _timeout(node) or (node.args[1] if len(node.args) > 1 else None)
+        future = (
+            node.args[0]
+            if node.args
+            else next((item.value for item in node.keywords if item.arg == "fut"), None)
+        )
+        if _positive_timeout(timeout) and future is not None:
+            self.bounded.update(id(child) for child in ast.walk(future))
+
+    def _waited_process(self, node: ast.Call) -> str:
+        if not isinstance(node.func, ast.Attribute) or node.func.attr not in {
+            "wait",
+            "communicate",
+        }:
+            return ""
+        receiver = node.func.value
+        if isinstance(receiver, ast.Name | ast.Attribute):
+            return self.processes.get(ast.unparse(receiver), "")
+        if isinstance(receiver, ast.Call):
+            constructor = self.name(receiver.func)
+            return constructor if constructor == "subprocess.Popen" else ""
+        return ""
+
     def visit_Call(self, node: ast.Call) -> None:
         name = self.name(node.func)
         if name == "asyncio.wait_for":
-            timeout = _timeout(node) or (node.args[1] if len(node.args) > 1 else None)
-            future = (
-                node.args[0]
-                if node.args
-                else next((item.value for item in node.keywords if item.arg == "fut"), None)
-            )
-            if _positive_timeout(timeout) and future is not None:
-                self.bounded.update(id(child) for child in ast.walk(future))
+            self._mark_wait_for_bounded(node)
         synchronous = name in {
-            f"subprocess.{method}" for method in ("run", "call", "check_call", "check_output")
+            "subprocess.run",
+            "subprocess.call",
+            "subprocess.check_call",
+            "subprocess.check_output",
         }
-        process = ""
-        if isinstance(node.func, ast.Attribute) and node.func.attr in {"wait", "communicate"}:
-            if isinstance(node.func.value, ast.Name | ast.Attribute):
-                process = self.processes.get(ast.unparse(node.func.value), "")
-            elif isinstance(node.func.value, ast.Call):
-                constructor = self.name(node.func.value.func)
-                process = constructor if constructor == "subprocess.Popen" else ""
-        if synchronous or process:
-            bounded = self._bounded(node, process)
-            if not bounded:
-                self.lines.append(node.lineno)
+        process = self._waited_process(node)
+        if (synchronous or process) and not self._bounded(node, process):
+            self.lines.append(node.lineno)
         self.generic_visit(node)
 
     def _bounded(self, node: ast.Call, process: str) -> bool:
@@ -189,6 +201,36 @@ def subprocess_findings(root: Path, inventory: Sequence[str]) -> list[str]:
     return findings
 
 
+def _skill_frontmatter_valid(path: Path, text: str) -> bool:
+    frontmatter = re.match(r"\A---\s*\n(.*?)\n---(?:\s*\n|\Z)", text, re.DOTALL)
+    try:
+        metadata: object = yaml.safe_load(frontmatter.group(1)) if frontmatter else None
+    except yaml.YAMLError:
+        metadata = None
+    return (
+        isinstance(metadata, dict)
+        and metadata.get("name") == path.parent.name
+        and isinstance(metadata.get("description"), str)
+        and metadata["description"].lower().startswith("use when")
+    )
+
+
+def _missing_skill_links(path: Path, text: str) -> list[str]:
+    links = re.findall(r"!?\[[^\]]*\]\(\s*<?([^\s)>]+)>?(?:\s+[^)]*)?\)", text)
+    links.extend(re.findall(r"^\s*\[[^\]]+\]:\s*<?([^\s>]+)", text, re.MULTILINE))
+    missing: list[str] = []
+    for link in links:
+        target = urlsplit(link)
+        if (
+            not target.scheme
+            and not target.netloc
+            and target.path
+            and not (path.parent / unquote(target.path)).exists()
+        ):
+            missing.append(link)
+    return missing
+
+
 def skill_findings(root: Path, inventory: Sequence[str]) -> list[str]:
     findings: list[str] = []
     for relative in inventory:
@@ -196,17 +238,7 @@ def skill_findings(root: Path, inventory: Sequence[str]) -> list[str]:
             continue
         path = root / relative
         text = path.read_text(encoding="utf-8")
-        frontmatter = re.match(r"\A---\s*\n(.*?)\n---(?:\s*\n|\Z)", text, re.DOTALL)
-        try:
-            metadata: object = yaml.safe_load(frontmatter.group(1)) if frontmatter else None
-        except yaml.YAMLError:
-            metadata = None
-        if (
-            not isinstance(metadata, dict)
-            or metadata.get("name") != path.parent.name
-            or not isinstance(metadata.get("description"), str)
-            or not metadata["description"].lower().startswith("use when")
-        ):
+        if not _skill_frontmatter_valid(path, text):
             findings.append(
                 _finding(
                     path,
@@ -216,24 +248,15 @@ def skill_findings(root: Path, inventory: Sequence[str]) -> list[str]:
                     "a string description beginning 'Use when'",
                 )
             )
-        links = re.findall(r"!?\[[^\]]*\]\(\s*<?([^\s)>]+)>?(?:\s+[^)]*)?\)", text)
-        links.extend(re.findall(r"^\s*\[[^\]]+\]:\s*<?([^\s>]+)", text, re.MULTILINE))
-        for link in links:
-            target = urlsplit(link)
-            if (
-                not target.scheme
-                and not target.netloc
-                and target.path
-                and not (path.parent / unquote(target.path)).exists()
-            ):
-                findings.append(
-                    _finding(
-                        path,
-                        root,
-                        "SKILL.metadata",
-                        f"restore or correct missing local support link {link}",
-                    )
-                )
+        findings.extend(
+            _finding(
+                path,
+                root,
+                "SKILL.metadata",
+                f"restore or correct missing local support link {link}",
+            )
+            for link in _missing_skill_links(path, text)
+        )
     return findings
 
 
@@ -325,6 +348,54 @@ def _package_findings(root: Path, name: str, digest: str) -> list[str]:
     return findings
 
 
+def _parse_stage_releases(
+    root: Path, register: Path, stages: Mapping[object, object]
+) -> tuple[dict[str, tuple[int, str]], set[str], list[str]]:
+    latest: dict[str, tuple[int, str]] = {}
+    registered: set[str] = set()
+    findings: list[str] = []
+    for reference, digest in stages.items():
+        match = re.fullmatch(r"([^@]+)@([1-9][0-9]*)", str(reference))
+        if match is None or not _sha256(digest):
+            findings.append(
+                _finding(
+                    register,
+                    root,
+                    "SEAM.evidence",
+                    f"repair stage release {reference}; run make stage-check NAME=<namespace/name>",
+                )
+            )
+            continue
+        assert isinstance(digest, str)
+        registered.add(digest)
+        name, version = match.group(1), int(match.group(2))
+        if name not in latest or version > latest[name][0]:
+            latest[name] = version, digest
+    return latest, registered, findings
+
+
+def _orphan_stage_evidence(
+    root: Path, inventory: Sequence[str], registered: set[str]
+) -> list[str]:
+    findings: list[str] = []
+    for relative in inventory:
+        if not re.fullmatch(r"lab/stage-checks/[^/]+\.json", relative):
+            continue
+        path = root / relative
+        digest = path.name.removesuffix(".installed.json").removesuffix(".json")
+        if digest not in registered:
+            findings.append(
+                _finding(
+                    path,
+                    root,
+                    "SEAM.evidence",
+                    "remove evidence not belonging to any registered stage release; "
+                    "run make stage-check NAME=<namespace/name>",
+                )
+            )
+    return findings
+
+
 def seam_findings(root: Path, inventory: Sequence[str]) -> list[str]:
     register = root / "lab/releases.yaml"
     if not register.exists():
@@ -350,44 +421,10 @@ def seam_findings(root: Path, inventory: Sequence[str]) -> list[str]:
                 "restore the stages mapping; run make stage-check NAME=<namespace/name>",
             )
         ]
-    latest: dict[str, tuple[int, str]] = {}
-    registered: set[str] = set()
-    findings: list[str] = []
-    for reference, digest in stages.items():
-        match = re.fullmatch(r"([^@]+)@([1-9][0-9]*)", str(reference))
-        if match is None or not _sha256(digest):
-            findings.append(
-                _finding(
-                    register,
-                    root,
-                    "SEAM.evidence",
-                    f"repair stage release {reference}; run make stage-check NAME=<namespace/name>",
-                )
-            )
-            continue
-        registered.add(digest)
-        name, version = match.group(1), int(match.group(2))
-        if name not in latest or version > latest[name][0]:
-            latest[name] = version, digest
+    latest, registered, findings = _parse_stage_releases(root, register, stages)
     for name, (_, digest) in sorted(latest.items()):
         findings.extend(_package_findings(root, name, digest))
-    paths = (
-        root / relative
-        for relative in inventory
-        if re.fullmatch(r"lab/stage-checks/[^/]+\.json", relative)
-    )
-    for path in paths:
-        digest = path.name.removesuffix(".installed.json").removesuffix(".json")
-        if digest not in registered:
-            findings.append(
-                _finding(
-                    path,
-                    root,
-                    "SEAM.evidence",
-                    "remove evidence not belonging to any registered stage release; "
-                    "run make stage-check NAME=<namespace/name>",
-                )
-            )
+    findings.extend(_orphan_stage_evidence(root, inventory, registered))
     return findings
 
 

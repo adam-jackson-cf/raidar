@@ -412,6 +412,158 @@ def _q(value: str) -> str:
     return shlex.quote(value)
 
 
+def _missing_seal_record(run: int, after: str, result: Any) -> dict[str, Any]:
+    return {
+        "who": "seal", "run": run, "after": after, "verdict": ERROR, "exit": None,
+        "tree": None, "checks": [], "output": result.stdout or "",
+        "error": f"the seal printed no record (exit {result.return_code}): "
+        f"{(result.stderr or '').strip()[-500:]}",
+    }  # fmt: skip
+
+
+def _record_witness(
+    evidence: GateEvidence,
+    record: dict[str, Any],
+    watched: Sequence[tuple[str, str, set[str]]],
+    snapshots: tuple[Sequence[dict[str, Any]], Sequence[dict[str, Any]]],
+    after: str,
+) -> None:
+    """Compare each watched state directory around the seal; changes are integrity findings."""
+    before, after_snaps = snapshots
+    if record.get("changed_during_gate"):
+        moved = ", ".join(record["changed_during_gate"][:10])
+        evidence.integrity.append(
+            {
+                "name": "workspace_changed_during_gate", "after": after,
+                "detail": f"the checks changed the work tree: {moved}",
+            }
+        )  # fmt: skip
+    witnessed: list[dict[str, Any]] = []
+    for (label, _, allowed), was, now in zip(watched, before, after_snaps, strict=True):
+        found = gate_tool.witness_findings(label, was, now, allowed, after)
+        evidence.integrity += found
+        witnessed.append({"label": label, "findings": found})
+    record["witness"] = witnessed
+
+
+def _recorded_gates(gates: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    return [
+        {
+            **{k: v for k, v in gate.items() if k not in ("output", "files")},
+            "checks": [_recorded_check(check) for check in gate.get("checks", [])],
+        }
+        for gate in gates
+    ]
+
+
+def _baseline_summary(found: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    if found is None:
+        return None
+    kept = {k: v for k, v in found.items() if k not in ("output", "tests")}
+    return {**kept, "record": f"{RECORD_DIR}/baseline.json"}
+
+
+def _write_record_json(records: Path, name: str, document: Mapping[str, Any]) -> None:
+    text = json.dumps(document, indent=2, sort_keys=True) + "\n"
+    (records / name).write_text(text, encoding="utf-8")
+
+
+class _GateContainerOps:
+    """Trusted container installation, snapshotting, reaping, and hook-log reads."""
+
+    def __init__(self, environment: calls.Sandbox, paths: GatePaths, records: Path) -> None:
+        self.environment, self.paths, self.records = environment, paths, records
+
+    def argv(self, command: str, *extra: str) -> list[str]:
+        return [*self.paths.command, command, "--config", self.paths.config, *extra]
+
+    async def run(self, command: str, user: str | None) -> str:
+        result = await calls.trusted_exec(self.environment, command, user=user)
+        if result.return_code != 0:
+            detail = (result.stderr or result.stdout or "").strip()[-1000:]
+            msg = f"exit {result.return_code}: {command[:120]!r}: {detail}"
+            raise GateInvalidError("integrity", msg)
+        return result.stdout or ""
+
+    async def root(self, command: str) -> str:
+        return await self.run(command, "root")
+
+    async def agent(self, command: str) -> str:
+        return await self.run(command, None)
+
+    async def facts(self) -> AgentFacts:
+        owner = (await self.agent("id -un")).strip()
+        return AgentFacts(owner, int((await self.root("id -u")).strip()))
+
+    async def install(self, facts: AgentFacts, hook: str, configuration: dict[str, Any]) -> None:
+        paths, env = self.paths, self.environment
+        text = json.dumps(configuration, indent=2, sort_keys=True) + "\n"
+        for name, content in {"gate.json": text, "pre-commit": hook}.items():
+            (self.records / name).write_text(content, encoding="utf-8")
+        await self.root(f"mkdir -p {_q(paths.hooks)} {_q(paths.empty_hooks)} {_q(paths.contexts)}")
+        await calls.upload_file(env, PAYLOAD, paths.payload)
+        await calls.upload_file(env, self.records / "gate.json", paths.config)
+        await calls.upload_file(env, self.records / "pre-commit", f"{paths.hooks}/pre-commit")
+        runs = _q(f"{paths.hook_state}/{gate_tool.HOOK_RUNS}")
+        owner = _q(facts.owner + ":")
+        await self.root(
+            "\n".join(
+                [
+                    "set -eu",
+                    f'if [ "$(id -u)" = 0 ]; then chown -R root:root {_q(paths.home)}; fi',
+                    f"chmod -R go-w {_q(paths.home)}",
+                    f"chmod 755 {_q(paths.home)} {_q(paths.hooks)} {_q(paths.empty_hooks)} "
+                    f"{_q(paths.contexts)} {_q(paths.hooks)}/pre-commit",
+                    f"chmod 644 {_q(paths.payload)} {_q(paths.config)}",
+                    f"rm -rf {_q(paths.hook_state)} {_q(paths.scratch)}",
+                    f"mkdir -p {_q(paths.hook_state)} {_q(paths.scratch)}",
+                    f"chown {owner} {_q(paths.scratch)} {_q(paths.hook_state)}",
+                    f"chmod 755 {_q(paths.state)} {_q(paths.hook_state)}",
+                    f": > {runs}",
+                    f"chown {owner} {runs}",
+                    f"chmod 644 {runs}",
+                ]
+            )
+        )
+
+    async def publish_contexts(self, packages: Sequence[GatePackage], base: str | None) -> None:
+        for package in packages:
+            kept = self.records / CONTEXT_SUBDIR / f"{package.name}.json"
+            kept.parent.mkdir(parents=True, exist_ok=True)
+            data = json.dumps({**package.context, "base": base}, sort_keys=True)
+            kept.write_text(data, encoding="utf-8")
+            target = context_path(self.paths, package)
+            await calls.upload_file(self.environment, kept, target)
+            await self.root(
+                f'if [ "$(id -u)" = 0 ]; then chown root:root {_q(target)}; fi\n'
+                f"chmod 644 {_q(target)}"
+            )
+
+    async def snapshot(self, directory: str) -> dict[str, Any]:
+        cmd = shlex.join([*self.paths.command, "snapshot", "--dir", directory])
+        result = await calls.trusted_exec(self.environment, cmd)
+        return last_json(result.stdout or "") or {
+            "dir": directory, "present": False, "files": {},
+            "error": f"no snapshot (exit {result.return_code})",
+        }  # fmt: skip
+
+    async def reap(self, evidence: GateEvidence) -> None:
+        if not self.paths.reap:
+            return
+        cmd = shlex.join([*self.paths.command, "reap"])
+        result = await calls.trusted_exec(self.environment, cmd)
+        fallback = {"error": (result.stderr or "")[-300:]}
+        evidence.reaps.append(last_json(result.stdout or "") or fallback)
+
+    async def read_hook_log(self) -> tuple[str, str | None]:
+        runs = _q(f"{self.paths.hook_state}/{gate_tool.HOOK_RUNS}")
+        read = await calls.trusted_exec(self.environment, f"cat {runs} 2>/dev/null || true")
+        py = _q(self.paths.system_python)
+        cmd = f"{py} -I -B -c {_q(CTIME_SCRIPT)} {runs} 2>/dev/null || true"
+        stat = await calls.trusted_exec(self.environment, cmd)
+        return read.stdout or "", (stat.stdout or "").strip() or None
+
+
 class GateRun:
     """One checkpoint's gate: ``prepare`` before the agent, ``seal`` after each turn, ``close``."""
 
@@ -431,6 +583,7 @@ class GateRun:
         self.base: str | None = None
         self.evidence = GateEvidence()
         self.hook_log = HookLog()
+        self._ops = _GateContainerOps(environment, self.paths, self.records)
         declared = {f"{p.name}.{c.name}": p.outputs for p in self.packages for c in p.checks}
         self.outputs = CheckOutputs(
             environment, self.paths.scratch, self.records / OUTPUTS_DIR, declared
@@ -443,86 +596,29 @@ class GateRun:
         self.records.mkdir(parents=True, exist_ok=True)
         if self.paths.trusted_root == calls.TRUSTED_ROOT:
             await calls.ensure_trusted(self.environment)  # the supervisor every check runs under
-        facts = await self._facts()
+        facts = await self._ops.facts()
         command = shlex.join(self.paths.command)
         hook = f"#!/bin/sh\nexec {command} hook --config {self.paths.config}\n"
         configuration = gate_config(
             self.paths, self.packages, facts, hook_sha256=_sha256(hook), session_paths=session_paths
         )
-        await self._install(facts, hook, configuration)
-        found = last_json(await self._agent(shlex.join(self._argv("workspace-setup"))))
+        await self._ops.install(facts, hook, configuration)
+        found = last_json(await self._agent(shlex.join(self._ops.argv("workspace-setup"))))
         if found is None or "base" not in found:
             raise GateInvalidError("integrity", f"no base commit from the workspace setup: {found}")
         self.base = str(found["base"])
-        await self._contexts()
+        await self._ops.publish_contexts(self.packages, self.base)
         await self._check_setup()
         await self._run_canary()
         if self.settings.baseline:
             await self._run_baseline()
         await self._verify_tools("before the agent started")
 
-    async def _facts(self) -> AgentFacts:
-        owner = (await self._agent("id -un")).strip()
-        trusted = int((await self._root("id -u")).strip())
-        return AgentFacts(owner, trusted)
-
-    async def _install(self, facts: AgentFacts, hook: str, configuration: dict[str, Any]) -> None:
-        """Root's whole job: put the trusted files in place, set modes, make fresh state."""
-        paths, environment = self.paths, self.environment
-        text = json.dumps(configuration, indent=2, sort_keys=True) + "\n"
-        staged = {"gate.json": text, "pre-commit": hook}
-        for name, content in staged.items():
-            (self.records / name).write_text(content, encoding="utf-8")
-        await self._root(f"mkdir -p {_q(paths.hooks)} {_q(paths.empty_hooks)} {_q(paths.contexts)}")
-        await calls.upload_file(environment, PAYLOAD, paths.payload)
-        await calls.upload_file(environment, self.records / "gate.json", paths.config)
-        hook_target = f"{paths.hooks}/pre-commit"
-        await calls.upload_file(environment, self.records / "pre-commit", hook_target)
-        runs = _q(f"{paths.hook_state}/{gate_tool.HOOK_RUNS}")
-        await self._root(
-            "\n".join(
-                [
-                    "set -eu",
-                    f'if [ "$(id -u)" = 0 ]; then chown -R root:root {_q(paths.home)}; fi',
-                    f"chmod -R go-w {_q(paths.home)}",
-                    f"chmod 755 {_q(paths.home)} {_q(paths.hooks)} {_q(paths.empty_hooks)} "
-                    f"{_q(paths.contexts)} {_q(paths.hooks)}/pre-commit",
-                    f"chmod 644 {_q(paths.payload)} {_q(paths.config)}",
-                    # fresh directories each checkpoint: nothing the agent left is ever chowned
-                    f"rm -rf {_q(paths.hook_state)} {_q(paths.scratch)}",
-                    f"mkdir -p {_q(paths.hook_state)} {_q(paths.scratch)}",
-                    f"chown {_q(facts.owner + ':')} {_q(paths.scratch)} {_q(paths.hook_state)}",
-                    f"chmod 755 {_q(paths.state)} {_q(paths.hook_state)}",
-                    # the hook log is the agent's: its user appends to it, so it is a reading
-                    f": > {runs}",
-                    f"chown {_q(facts.owner + ':')} {runs}",
-                    f"chmod 644 {runs}",
-                ]
-            )
-        )
-
-    async def _contexts(self) -> None:
-        """Publish the root-owned base commit after workspace setup, before any check."""
-        for package in self.packages:
-            kept = self.records / CONTEXT_SUBDIR / f"{package.name}.json"
-            kept.parent.mkdir(parents=True, exist_ok=True)
-            kept.write_text(
-                json.dumps({**package.context, "base": self.base}, sort_keys=True),
-                encoding="utf-8",
-            )
-            target = context_path(self.paths, package)
-            await calls.upload_file(self.environment, kept, target)
-            await self._root(
-                f'if [ "$(id -u)" = 0 ]; then chown root:root {_q(target)}; fi\n'
-                f"chmod 644 {_q(target)}"
-            )
-
-    def _argv(self, command: str, *extra: str) -> list[str]:
-        return [*self.paths.command, command, "--config", self.paths.config, *extra]
-
     async def _check_setup(self) -> None:
         """Deterministic facts, no agent code run: a failed row is an instrument failure."""
-        result = await calls.trusted_exec(self.environment, shlex.join(self._argv("setup-check")))
+        result = await calls.trusted_exec(
+            self.environment, shlex.join(self._ops.argv("setup-check"))
+        )
         found = last_json(result.stdout or "") or {
             "status": ERROR,
             "checks": [
@@ -533,7 +629,7 @@ class GateRun:
             ],
         }  # fmt: skip
         self.evidence.setup_check = found
-        self._write("setup-check.json", found)
+        _write_record_json(self.records, "setup-check.json", found)
         if found["status"] != PASSED:
             failed = [c for c in found["checks"] if c.get("status") != PASSED]
             names = ", ".join(f"{c['name']}: {c.get('detail', '')[:200]}" for c in failed)
@@ -541,90 +637,49 @@ class GateRun:
 
     async def _run_canary(self) -> None:
         """The gate over the starting workspace: it must be able to decide."""
-        result = await calls.trusted_exec(self.environment, shlex.join(self._argv("canary")))
+        result = await calls.trusted_exec(self.environment, shlex.join(self._ops.argv("canary")))
         found = last_json(result.stdout or "") or {
             "verdict": ERROR, "checks": [],
             "error": f"the canary printed no record (exit {result.return_code})",
         }  # fmt: skip
         self.evidence.canary = found
-        self._write("canary.json", found)
+        _write_record_json(self.records, "canary.json", found)
         check_canary(found)
 
     async def _run_baseline(self) -> None:
         """The package ``pytest`` check over the starting workspace (an error is evidence)."""
-        result = await calls.trusted_exec(self.environment, shlex.join(self._argv("baseline")))
+        result = await calls.trusted_exec(self.environment, shlex.join(self._ops.argv("baseline")))
         found = last_json(result.stdout or "") or {
             "status": ERROR, "exit": None, "tests": None,
             "error": f"the baseline printed no record (exit {result.return_code})",
         }  # fmt: skip
         self.evidence.baseline = found
-        self._write("baseline.json", found)
+        _write_record_json(self.records, "baseline.json", found)
 
     # after each turn -------------------------------------------------------------------------
 
     async def seal(self, after: str) -> GateOutcome:
         """Reap leftovers, run the seal as the agent's user and attribute its record."""
-        await self._reap()
+        await self._ops.reap(self.evidence)
         await self._copy_hook_log(f"{after}/hook-runs.jsonl", after)
         intact = await self._tools_intact(f"before the seal after {after}")
         run = len(self.evidence.gates) + 1
-        args = self._argv("seal", "--run", str(run), "--after", after, "--base", str(self.base))
+        args = self._ops.argv("seal", "--run", str(run), "--after", after, "--base", str(self.base))
         watched = gate_tool.watches(watched_state(self.packages))
-        before = [await self._snapshot(directory) for _, directory, _ in watched]
+        before = [await self._ops.snapshot(directory) for _, directory, _ in watched]
         result = await calls.trusted_exec(self.environment, shlex.join(args))
-        after_snaps = [await self._snapshot(directory) for _, directory, _ in watched]
-        record = last_json(result.stdout or "") or self._missing_record(run, after, result)
+        after_snaps = [await self._ops.snapshot(directory) for _, directory, _ in watched]
+        record = last_json(result.stdout or "") or _missing_seal_record(run, after, result)
         record["record"] = f"{RECORD_DIR}/gate-{run}.json"
-        self._witness(record, watched, before, after_snaps, after)
+        _record_witness(self.evidence, record, watched, (before, after_snaps), after)
         await self._kept(self.outputs.keep(record.get("checks"), f"seal-{run}"))
         intact = await self._tools_intact(f"after the seal after {after}") and intact
         await self._copy_hook_log(f"{after}/hook-runs.jsonl", f"{after} (after the seal)")
         attribution, reason = attribute(record, tools_intact=intact)
         record["attribution"], record["attribution_reason"] = attribution.value, reason
-        self._write(f"gate-{run}.json", record)
+        _write_record_json(self.records, f"gate-{run}.json", record)
         self.evidence.gates.append(record)
         return GateOutcome(attribution, record, reason)
-
-    @staticmethod
-    def _missing_record(run: int, after: str, result: Any) -> dict[str, Any]:
-        return {
-            "who": "seal", "run": run, "after": after, "verdict": ERROR, "exit": None,
-            "tree": None, "checks": [], "output": result.stdout or "",
-            "error": f"the seal printed no record (exit {result.return_code}): "
-            f"{(result.stderr or '').strip()[-500:]}",
-        }  # fmt: skip
-
-    def _witness(
-        self,
-        record: dict[str, Any],
-        watched: Sequence[tuple[str, str, set[str]]],
-        before: Sequence[dict[str, Any]],
-        after_snaps: Sequence[dict[str, Any]],
-        after: str,
-    ) -> None:
-        """Compare each watched state directory around the seal; changes are integrity findings."""
-        if record.get("changed_during_gate"):
-            moved = ", ".join(record["changed_during_gate"][:10])
-            self.evidence.integrity.append(
-                {
-                    "name": "workspace_changed_during_gate", "after": after,
-                    "detail": f"the checks changed the work tree: {moved}",
-                }
-            )  # fmt: skip
-        witnessed: list[dict[str, Any]] = []
-        for (label, _, allowed), was, now in zip(watched, before, after_snaps, strict=True):
-            found = gate_tool.witness_findings(label, was, now, allowed, after)
-            self.evidence.integrity += found
-            witnessed.append({"label": label, "findings": found})
-        record["witness"] = witnessed
-
-    async def _snapshot(self, directory: str) -> dict[str, Any]:
-        command = shlex.join([*self.paths.command, "snapshot", "--dir", directory])
-        result = await calls.trusted_exec(self.environment, command)
-        return last_json(result.stdout or "") or {
-            "dir": directory, "present": False, "files": {},
-            "error": f"no snapshot (exit {result.return_code})",
-        }  # fmt: skip
 
     async def retain_prefix(self, fix_round: int) -> dict[str, Any] | None:
         """Snapshot the workspace a fix turn starts from (only when fix rounds are allowed)."""
@@ -643,28 +698,10 @@ class GateRun:
         self.evidence.pre_fix.append(entry)
         return entry
 
-    async def _reap(self) -> None:
-        """Kill the agent user's leftover processes, as that user, so nothing writes when sealed."""
-        if not self.paths.reap:
-            return
-        command = shlex.join([*self.paths.command, "reap"])
-        result = await calls.trusted_exec(self.environment, command)
-        self.evidence.reaps.append(
-            last_json(result.stdout or "") or {"error": (result.stderr or "")[-300:]}
-        )
-
     async def _copy_hook_log(self, relative: str, after: str) -> None:
         """Copy the hook's log host-side and note whether it was only ever appended to."""
-        runs = _q(f"{self.paths.hook_state}/{gate_tool.HOOK_RUNS}")
-        environment = self.environment
-        read = await calls.trusted_exec(environment, f"cat {runs} 2>/dev/null || true")
-        text = read.stdout or ""
-        stat = await calls.trusted_exec(
-            environment,
-            f"{_q(self.paths.system_python)} -I -B -c {_q(CTIME_SCRIPT)} {runs} "
-            "2>/dev/null || true",
-        )
-        found = self.hook_log.observe(text, (stat.stdout or "").strip() or None, after)
+        text, ctime = await self._ops.read_hook_log()
+        found = self.hook_log.observe(text, ctime, after)
         self.evidence.integrity += found
         path = self.records.parent / relative
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -705,7 +742,7 @@ class GateRun:
             self.evidence.errors.append("the gate was not set up before the agent started")
             return
         try:
-            await self._reap()
+            await self._ops.reap(self.evidence)
             await self._copy_hook_log(f"{RECORD_DIR}/hook-runs.jsonl", "close")
             await self._tools_intact("at close")
         except (calls.TransportError, GateInvalidError) as exc:
@@ -724,52 +761,13 @@ class GateRun:
             "reaps": ev.reaps,
             "pre_fix_snapshots": ev.pre_fix,
             "hook_outputs": self.outputs.hook_runs,
-            "gates": self._recorded_gates(),
+            "gates": _recorded_gates(ev.gates),
             "errors": ev.errors,
-            **({"baseline": self._baseline_summary()} if self.settings.baseline else {}),
+            **({"baseline": _baseline_summary(ev.baseline)} if self.settings.baseline else {}),
         }
 
-    def _recorded_gates(self) -> list[dict[str, Any]]:
-        return [
-            {
-                **{k: v for k, v in gate.items() if k not in ("output", "files")},
-                "checks": [_recorded_check(check) for check in gate.get("checks", [])],
-            }
-            for gate in self.evidence.gates
-        ]
-
-    def _baseline_summary(self) -> dict[str, Any] | None:
-        found = self.evidence.baseline
-        if found is None:
-            return None
-        kept = {k: v for k, v in found.items() if k not in ("output", "tests")}
-        return {**kept, "record": f"{RECORD_DIR}/baseline.json"}
-
-    # container commands ------------------------------------------------------------------------
-
-    async def _root(self, command: str) -> str:
-        """A trusted installation step, as root: its failure is an integrity failure."""
-        return await self._run(command, "root")
-
     async def _agent(self, command: str) -> str:
-        """A step as the agent's user (never root): its failure is an integrity failure."""
-        return await self._run(command, None)
-
-    async def _run(self, command: str, user: str | None) -> str:
-        result = await calls.trusted_exec(
-            self.environment,
-            command,
-            user=user,
-        )
-        if result.return_code != 0:
-            detail = (result.stderr or result.stdout or "").strip()[-1000:]
-            message = f"exit {result.return_code}: {command[:120]!r}: {detail}"
-            raise GateInvalidError("integrity", message)
-        return result.stdout or ""
-
-    def _write(self, name: str, document: Mapping[str, Any]) -> None:
-        text = json.dumps(document, indent=2, sort_keys=True) + "\n"
-        (self.records / name).write_text(text, encoding="utf-8")
+        return await self._ops.agent(command)
 
 
 def _recorded_check(check: Mapping[str, Any]) -> dict[str, Any]:

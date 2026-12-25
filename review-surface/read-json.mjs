@@ -1,7 +1,9 @@
-// Reads a JSON data file. A missing or unparseable file is an explicit error
+// Reads and atomically writes JSON data files. A missing or unparseable file is an explicit error
 // (`DataFileError`, carrying the HTTP status the API answers with): 404 when the
 // data build has not written it, 500 when it is corrupt. Never empty data.
 import fs from 'node:fs';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 
 export class DataFileError extends Error {
   constructor(status, message) {
@@ -33,6 +35,37 @@ export function readUserState(filePath) {
   return fs.existsSync(filePath) ? readJson(filePath) : [];
 }
 
+// Atomically persists JSON via temp file + rename so crashes never truncate the file.
+export async function writeJsonAtomic(filePath, value) {
+  const dir = path.dirname(filePath);
+  await fs.promises.mkdir(dir, { recursive: true });
+  const tmpPath = path.join(dir, `.${path.basename(filePath)}.${process.pid}.${randomUUID()}.tmp`);
+  try {
+    await fs.promises.writeFile(tmpPath, JSON.stringify(value, null, 2), 'utf8');
+    await fs.promises.rename(tmpPath, filePath);
+  } catch (error) {
+    await fs.promises.rm(tmpPath, { force: true }).catch(() => {});
+    throw error;
+  }
+}
+
+// Serializes read-modify-write mutations per user-state file with atomic writes.
+export function createUserStateStore(filePath) {
+  let pending = Promise.resolve();
+  return {
+    read: () => readUserState(filePath),
+    update: (mutator) => {
+      const run = pending.then(async () => {
+        const current = readUserState(filePath);
+        const { next, result } = await mutator(current);
+        await writeJsonAtomic(filePath, next);
+        return result;
+      });
+      pending = run.catch(() => {});
+      return run;
+    },
+  };
+}
 
 // A run-scoped file that is absent means "no such run" (null); a corrupt one still throws.
 export function readRunJson(filePath) {

@@ -378,54 +378,68 @@ def structure_diagnostics_for_relpath(relpath: str) -> list[Diagnostic]:
     return diagnostics
 
 
-def _policy_path_diagnostics(relpath: str) -> list[Diagnostic]:
-    findings: list[Diagnostic] = []
+def _script_name_diagnostic(relpath: str) -> Diagnostic | None:
+    if not any(path_matches_prefix(relpath, root) for root in SCRIPT_ROOTS):
+        return None
+    if relpath in SCRIPT_NAME_EXCEPTIONS:
+        return None
     name = Path(relpath).name
-    if (
-        any(path_matches_prefix(relpath, root) for root in SCRIPT_ROOTS)
-        and relpath not in SCRIPT_NAME_EXCEPTIONS
-        and (
-            name not in SCRIPT_NAME_ALLOWLIST
-            or re.fullmatch(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*\.py", name) is None
-        )
-    ):
-        findings.append(
-            Diagnostic(
-                "PYQ101",
-                relpath,
-                1,
-                "command is not approved kebab-case; rename it and register its command basename",
-            )
-        )
-    if any(path_matches_prefix(relpath, root) for root in TEST_ROOTS) and not any(
-        fnmatchcase(relpath, pattern)
-        and ("**" in pattern or relpath.count("/") == pattern.count("/"))
+    if name in SCRIPT_NAME_ALLOWLIST and re.fullmatch(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*\.py", name):
+        return None
+    msg = "command is not approved kebab-case; rename it and register its command basename"
+    return Diagnostic("PYQ101", relpath, 1, msg)
+
+
+def _matches_canonical_test_group(relpath: str) -> bool:
+    return any(
+        fnmatchcase(relpath, pat) and ("**" in pat or relpath.count("/") == pat.count("/"))
         for patterns in CANONICAL_TEST_GROUPS.values()
-        for pattern in patterns
-    ):
-        findings.append(
-            Diagnostic(
-                "PYQ102",
-                relpath,
-                1,
-                "test path has no canonical group; "
-                "move it into an owned group or map its behaviour",
-            )
-        )
+        for pat in patterns
+    )
+
+
+def _skill_path_diagnostics(relpath: str) -> list[Diagnostic]:
+    findings: list[Diagnostic] = []
     for root in SKILL_ROOTS:
         if not path_matches_prefix(relpath, root):
             continue
         skill = relpath.removeprefix(root.rstrip("/") + "/").split("/")[0]
         if re.fullmatch(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*", skill) is None:
-            findings.append(
-                Diagnostic(
-                    "PYQ106",
-                    relpath,
-                    1,
-                    f"skill directory '{skill}' is not kebab-case; rename the skill directory",
-                )
-            )
+            msg = f"skill directory '{skill}' is not kebab-case; rename the skill directory"
+            findings.append(Diagnostic("PYQ106", relpath, 1, msg))
     return findings
+
+
+def _policy_path_diagnostics(relpath: str) -> list[Diagnostic]:
+    script_finding = _script_name_diagnostic(relpath)
+    findings = [script_finding] if script_finding is not None else []
+    in_tests = any(path_matches_prefix(relpath, root) for root in TEST_ROOTS)
+    if in_tests and not _matches_canonical_test_group(relpath):
+        msg = "test path has no canonical group; move it into an owned group or map its behaviour"
+        findings.append(Diagnostic("PYQ102", relpath, 1, msg))
+    return findings + _skill_path_diagnostics(relpath)
+
+
+def _is_owned_test_path(relpath: str) -> bool:
+    return relpath.startswith(("orchestrator/tests/", "contract/conformance/")) or bool(
+        re.match(r"^lab/stages/[^/]+/[^/]+/tests/", relpath)
+    )
+
+
+def _decorated_tier_problems(
+    functions: Sequence[ast.FunctionDef | ast.AsyncFunctionDef],
+) -> list[str]:
+    tier_markers = {
+        f"pytest.mark.{tier}" for tier in ("slow", "quality", "docker", "security", "perf")
+    }
+    problems: list[str] = []
+    for node in functions:
+        for decorator in node.decorator_list:
+            marker = decorator.func if isinstance(decorator, ast.Call) else decorator
+            rendered = ast.unparse(marker)
+            if rendered in tier_markers:
+                problems.append(f"{rendered} decorates {node.name}")
+    return problems
 
 
 def placement_problems(relpath: str, tree: ast.Module) -> list[str]:
@@ -433,21 +447,13 @@ def placement_problems(relpath: str, tree: ast.Module) -> list[str]:
     functions = [
         node for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
     ]
-    problems = []
-    if any(node.name.startswith("test_") for node in functions) and not (
-        relpath.startswith(("orchestrator/tests/", "contract/conformance/"))
-        or re.match(r"^lab/stages/[^/]+/[^/]+/tests/", relpath)
+    problems: list[str] = []
+    if any(node.name.startswith("test_") for node in functions) and not _is_owned_test_path(
+        relpath
     ):
         problems.append("test functions live outside an owned test directory")
-    tier_markers = {
-        f"pytest.mark.{tier}" for tier in ("slow", "quality", "docker", "security", "perf")
-    }
     if relpath.startswith("orchestrator/tests/"):
-        for node in functions:
-            for decorator in node.decorator_list:
-                marker = decorator.func if isinstance(decorator, ast.Call) else decorator
-                if ast.unparse(marker) in tier_markers:
-                    problems.append(f"{ast.unparse(marker)} decorates {node.name}")
+        problems.extend(_decorated_tier_problems(functions))
     return problems
 
 
@@ -514,42 +520,25 @@ def _self_attributes(class_node: ast.ClassDef) -> set[str]:
 
 def _class_shape_diagnostics(class_node: ast.ClassDef, relpath: str) -> list[Diagnostic]:
     diagnostics: list[Diagnostic] = []
-    line_count = (
-        (getattr(class_node, "end_lineno", class_node.lineno) or class_node.lineno)
-        - class_node.lineno
-        + 1
-    )
+    end = getattr(class_node, "end_lineno", class_node.lineno) or class_node.lineno
+    line_count = end - class_node.lineno + 1
     if line_count > CLASS_MAX_LINES:
-        diagnostics.append(
-            Diagnostic(
-                "PYQ200",
-                relpath,
-                class_node.lineno,
-                f"class '{class_node.name}' has {line_count} lines > {CLASS_MAX_LINES}",
-            )
-        )
+        msg = f"class '{class_node.name}' has {line_count} lines > {CLASS_MAX_LINES}"
+        diagnostics.append(Diagnostic("PYQ200", relpath, class_node.lineno, msg))
     public_methods = _public_methods(class_node)
     if len(public_methods) > CLASS_MAX_PUBLIC_METHODS:
-        diagnostics.append(
-            Diagnostic(
-                "PYQ201",
-                relpath,
-                class_node.lineno,
-                f"class '{class_node.name}' has {len(public_methods)} public methods "
-                f"> {CLASS_MAX_PUBLIC_METHODS}",
-            )
+        msg = (
+            f"class '{class_node.name}' has {len(public_methods)} public methods "
+            f"> {CLASS_MAX_PUBLIC_METHODS}"
         )
+        diagnostics.append(Diagnostic("PYQ201", relpath, class_node.lineno, msg))
     attributes = _self_attributes(class_node)
     if len(attributes) > CLASS_MAX_INSTANCE_ATTRIBUTES:
-        diagnostics.append(
-            Diagnostic(
-                "PYQ203",
-                relpath,
-                class_node.lineno,
-                f"class '{class_node.name}' assigns {len(attributes)} instance attributes "
-                f"> {CLASS_MAX_INSTANCE_ATTRIBUTES}",
-            )
+        msg = (
+            f"class '{class_node.name}' assigns {len(attributes)} instance attributes "
+            f"> {CLASS_MAX_INSTANCE_ATTRIBUTES}"
         )
+        diagnostics.append(Diagnostic("PYQ203", relpath, class_node.lineno, msg))
     return diagnostics
 
 
@@ -558,19 +547,14 @@ def _constructor_diagnostics(class_node: ast.ClassDef, relpath: str) -> list[Dia
     for method in class_node.body:
         if not isinstance(method, ast.FunctionDef | ast.AsyncFunctionDef):
             continue
-        if method.name != "__init__":
-            continue
-        arg_count = _init_arg_count(method)
-        if arg_count > CLASS_MAX_INIT_ARGS:
-            diagnostics.append(
-                Diagnostic(
-                    "PYQ202",
-                    relpath,
-                    method.lineno,
+        if method.name == "__init__":
+            arg_count = _init_arg_count(method)
+            if arg_count > CLASS_MAX_INIT_ARGS:
+                msg = (
                     f"constructor for '{class_node.name}' has {arg_count} parameters "
-                    f"> {CLASS_MAX_INIT_ARGS}",
+                    f"> {CLASS_MAX_INIT_ARGS}"
                 )
-            )
+                diagnostics.append(Diagnostic("PYQ202", relpath, method.lineno, msg))
     return diagnostics
 
 
@@ -584,39 +568,42 @@ def _base_names(class_node: ast.ClassDef) -> set[str]:
     return names
 
 
+def _analyzer_base_diagnostic(
+    class_node: ast.ClassDef, relpath: str, bases: set[str]
+) -> Diagnostic | None:
+    in_analyzer_root = any(path_matches_prefix(relpath, root) for root in ANALYZER_ROOTS)
+    missing_base = not (ANALYZER_BASES & bases)
+    if not (in_analyzer_root and class_node.name.endswith("Analyzer") and missing_base):
+        return None
+    return Diagnostic(
+        "PYQ210",
+        relpath,
+        class_node.lineno,
+        f"analyzer class '{class_node.name}' inherits no approved analyzer base; "
+        "inherit a base listed in ANALYZER_BASES",
+    )
+
+
 def _analyzer_diagnostics(class_node: ast.ClassDef, relpath: str) -> list[Diagnostic]:
-    diagnostics: list[Diagnostic] = []
     bases = _base_names(class_node)
-    if (
-        any(path_matches_prefix(relpath, root) for root in ANALYZER_ROOTS)
-        and class_node.name.endswith("Analyzer")
-        and not ANALYZER_BASES & bases
-    ):
-        diagnostics.append(
-            Diagnostic(
-                "PYQ210",
-                relpath,
-                class_node.lineno,
-                f"analyzer class '{class_node.name}' inherits no approved analyzer base; "
-                "inherit a base listed in ANALYZER_BASES",
-            )
-        )
+    base_finding = _analyzer_base_diagnostic(class_node, relpath, bases)
+    diagnostics = [base_finding] if base_finding is not None else []
     defined = {
         node.name
         for node in class_node.body
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
     }
-    for base, entrypoint in ANALYZER_ENTRYPOINTS.items():
-        if base in bases and entrypoint not in defined:
-            diagnostics.append(
-                Diagnostic(
-                    "PYQ211",
-                    relpath,
-                    class_node.lineno,
-                    f"analyzer class '{class_node.name}' does not define {entrypoint}; "
-                    f"implement {entrypoint} on the class",
-                )
-            )
+    diagnostics.extend(
+        Diagnostic(
+            "PYQ211",
+            relpath,
+            class_node.lineno,
+            f"analyzer class '{class_node.name}' does not define {entrypoint}; "
+            f"implement {entrypoint} on the class",
+        )
+        for base, entrypoint in ANALYZER_ENTRYPOINTS.items()
+        if base in bases and entrypoint not in defined
+    )
     return diagnostics
 
 
@@ -634,6 +621,16 @@ def class_interface_diagnostics_for_source(source: str, relpath: str) -> list[Di
     return diagnostics
 
 
+def _record_import_aliases(node: ast.AST, names: dict[str, str]) -> None:
+    if isinstance(node, ast.Import):
+        for alias in node.names:
+            root = alias.name.split(".")[0]
+            names[alias.asname or root] = alias.name if alias.asname else root
+    elif isinstance(node, ast.ImportFrom) and node.module:
+        for alias in node.names:
+            names[alias.asname or alias.name] = f"{node.module}.{alias.name}"
+
+
 def _import_names(tree: ast.AST) -> dict[str, str]:
     """Resolve aliases without mistaking unrelated .run methods for processes."""
     names: dict[str, str] = {}
@@ -643,14 +640,7 @@ def _import_names(tree: ast.AST) -> dict[str, str]:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
             continue
         pending.extend(ast.iter_child_nodes(node))
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                names[alias.asname or alias.name.split(".")[0]] = (
-                    alias.name if alias.asname else alias.name.split(".")[0]
-                )
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            for alias in node.names:
-                names[alias.asname or alias.name] = f"{node.module}.{alias.name}"
+        _record_import_aliases(node, names)
     return names
 
 
@@ -662,13 +652,8 @@ def _qualified_name(node: ast.AST, names: dict[str, str]) -> str:
     return ""
 
 
-def _seam_diagnostics(tree: ast.AST, relpath: str) -> list[Diagnostic]:
-    findings: list[Diagnostic] = []
-    imported = _import_names(tree)
-    process_scope = any(path_matches_prefix(relpath, root) for root in SOURCE_ROOTS + SCRIPT_ROOTS)
-    dynamic_scope = any(path_matches_prefix(relpath, root) for root in DYNAMIC_IMPORT_ROOTS)
-    allowed = SEAM_SUBPROCESS_WRAPPERS.get(relpath, set())
-    process_calls = {
+_PROCESS_CALLS = frozenset(
+    {
         "subprocess.run",
         "subprocess.Popen",
         "subprocess.call",
@@ -681,6 +666,51 @@ def _seam_diagnostics(tree: ast.AST, relpath: str) -> list[Diagnostic]:
         "os.system",
         "os.popen",
     }
+)
+_DYNAMIC_IMPORT_CALLS = frozenset({"importlib.import_module", "__import__", "builtins.__import__"})
+
+
+def _call_seam_diagnostics(
+    node: ast.Call,
+    names: dict[str, str],
+    owner: str,
+    relpath: str,
+    scopes: tuple[bool, bool, set[str]],
+) -> list[Diagnostic]:
+    process_scope, dynamic_scope, allowed = scopes
+    name = _qualified_name(node.func, names)
+    findings: list[Diagnostic] = []
+    if process_scope and name in _PROCESS_CALLS and owner not in allowed:
+        findings.append(
+            Diagnostic(
+                "PYQ220",
+                relpath,
+                node.lineno,
+                f"{name} is outside an approved process wrapper; "
+                "move the call into an exact mapped seam function",
+            )
+        )
+    if dynamic_scope and relpath not in ADAPTER_IMPORT_ALLOWLIST and name in _DYNAMIC_IMPORT_CALLS:
+        findings.append(
+            Diagnostic(
+                "PYQ221",
+                relpath,
+                node.lineno,
+                "dynamic import is outside an approved adapter; "
+                "use a static import or register the exact adapter module",
+            )
+        )
+    return findings
+
+
+def _seam_diagnostics(tree: ast.AST, relpath: str) -> list[Diagnostic]:
+    findings: list[Diagnostic] = []
+    imported = _import_names(tree)
+    scopes = (
+        any(path_matches_prefix(relpath, root) for root in SOURCE_ROOTS + SCRIPT_ROOTS),
+        any(path_matches_prefix(relpath, root) for root in DYNAMIC_IMPORT_ROOTS),
+        SEAM_SUBPROCESS_WRAPPERS.get(relpath, set()),
+    )
 
     def visit(node: ast.AST, names: dict[str, str], owner: str = "") -> None:
         if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -689,36 +719,7 @@ def _seam_diagnostics(tree: ast.AST, relpath: str) -> list[Diagnostic]:
         elif isinstance(node, ast.Lambda):
             owner = f"{owner}.<lambda>"
         if isinstance(node, ast.Call):
-            name = _qualified_name(node.func, names)
-            if process_scope and name in process_calls and owner not in allowed:
-                findings.append(
-                    Diagnostic(
-                        "PYQ220",
-                        relpath,
-                        node.lineno,
-                        f"{name} is outside an approved process wrapper; "
-                        "move the call into an exact mapped seam function",
-                    )
-                )
-            if (
-                dynamic_scope
-                and relpath not in ADAPTER_IMPORT_ALLOWLIST
-                and name
-                in {
-                    "importlib.import_module",
-                    "__import__",
-                    "builtins.__import__",
-                }
-            ):
-                findings.append(
-                    Diagnostic(
-                        "PYQ221",
-                        relpath,
-                        node.lineno,
-                        "dynamic import is outside an approved adapter; "
-                        "use a static import or register the exact adapter module",
-                    )
-                )
+            findings.extend(_call_seam_diagnostics(node, names, owner, relpath, scopes))
         for child in ast.iter_child_nodes(node):
             visit(child, names, owner)
 
@@ -735,18 +736,44 @@ def _annotation_tree(annotation: ast.AST) -> ast.AST:
     return annotation
 
 
+def _contract_alias_entry(node: ast.stmt) -> tuple[str, ast.AST] | None:
+    if isinstance(node, ast.Assign) and len(node.targets) == 1:
+        target = node.targets[0]
+        return (target.id, node.value) if isinstance(target, ast.Name) else None
+    if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.value:
+        return node.target.id, node.value
+    if isinstance(node, ast.TypeAlias) and isinstance(node.name, ast.Name):
+        return node.name.id, node.value
+    return None
+
+
 def _contract_aliases(tree: ast.Module) -> dict[str, ast.AST]:
     aliases: dict[str, ast.AST] = {}
     for node in tree.body:
-        if isinstance(node, ast.Assign) and len(node.targets) == 1:
-            target = node.targets[0]
-            if isinstance(target, ast.Name):
-                aliases[target.id] = node.value
-        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.value:
-            aliases[node.target.id] = node.value
-        elif isinstance(node, ast.TypeAlias) and isinstance(node.name, ast.Name):
-            aliases[node.name.id] = node.value
+        entry = _contract_alias_entry(node)
+        if entry is not None:
+            aliases[entry[0]] = entry[1]
     return aliases
+
+
+def _annotation_part_matches(
+    part: ast.AST,
+    names: dict[str, str],
+    aliases: dict[str, ast.AST],
+    wanted: set[str],
+    seen: frozenset[str],
+) -> bool:
+    if _qualified_name(part, names) in wanted:
+        return True
+    if isinstance(part, ast.Constant) and isinstance(part.value, str):
+        parsed = _annotation_tree(part)
+        return parsed is not part and _annotation_contains(parsed, names, aliases, wanted, seen)
+    return (
+        isinstance(part, ast.Name)
+        and part.id in aliases
+        and part.id not in seen
+        and _annotation_contains(aliases[part.id], names, aliases, wanted, seen | {part.id})
+    )
 
 
 def _annotation_contains(
@@ -757,21 +784,10 @@ def _annotation_contains(
     seen: frozenset[str] = frozenset(),
 ) -> bool:
     annotation = _annotation_tree(annotation)
-    for part in ast.walk(annotation):
-        if _qualified_name(part, names) in wanted:
-            return True
-        if isinstance(part, ast.Constant) and isinstance(part.value, str):
-            parsed = _annotation_tree(part)
-            if parsed is not part and _annotation_contains(parsed, names, aliases, wanted, seen):
-                return True
-        if (
-            isinstance(part, ast.Name)
-            and part.id in aliases
-            and part.id not in seen
-            and _annotation_contains(aliases[part.id], names, aliases, wanted, seen | {part.id})
-        ):
-            return True
-    return False
+    return any(
+        _annotation_part_matches(part, names, aliases, wanted, seen)
+        for part in ast.walk(annotation)
+    )
 
 
 def _callable_arguments(node: ast.FunctionDef | ast.AsyncFunctionDef) -> list[ast.arg]:
@@ -792,38 +808,26 @@ def _collaborator_diagnostics(
     aliases: dict[str, ast.AST],
 ) -> list[Diagnostic]:
     findings: list[Diagnostic] = []
-    if _annotation_contains(
-        annotation, names, {}, {"typing.Callable", "collections.abc.Callable", "Callable"}
-    ):
-        findings.append(
-            Diagnostic(
-                "PYQ230",
-                relpath,
-                getattr(annotation, "lineno", 1),
-                "collaborator annotation uses an inline Callable; "
-                "define and use a named callable alias",
-            )
+    line = getattr(annotation, "lineno", 1)
+    callables = {"typing.Callable", "collections.abc.Callable", "Callable"}
+    if _annotation_contains(annotation, names, {}, callables):
+        msg = (
+            "collaborator annotation uses an inline Callable; "
+            "define and use a named callable alias"
         )
+        findings.append(Diagnostic("PYQ230", relpath, line, msg))
     data_annotation = CONTRACT_DATA_ANNOTATIONS.get(relpath, {}).get(binding)
     is_json_data = data_annotation == ast.unparse(_annotation_tree(annotation))
     if not is_json_data and _annotation_contains(annotation, names, aliases, {"typing.Any", "Any"}):
-        findings.append(
-            Diagnostic(
-                "PYQ231",
-                relpath,
-                getattr(annotation, "lineno", 1),
-                "collaborator annotation contains Any; "
-                "use a concrete type or a capability protocol",
-            )
-        )
+        msg = "collaborator annotation contains Any; use a concrete type or a capability protocol"
+        findings.append(Diagnostic("PYQ231", relpath, line, msg))
     return findings
 
 
 def _contract_diagnostics(tree: ast.Module, relpath: str) -> list[Diagnostic]:
     if relpath not in CONTRACT_FILES:
         return []
-    names = _import_names(tree)
-    aliases = _contract_aliases(tree)
+    names, aliases = _import_names(tree), _contract_aliases(tree)
     findings: list[Diagnostic] = []
 
     def visit(node: ast.AST, owner: str = "") -> None:
@@ -839,11 +843,9 @@ def _contract_diagnostics(tree: ast.Module, relpath: str) -> list[Diagnostic]:
                     )
             return
         if isinstance(node, ast.AnnAssign) and owner:
-            findings.extend(
-                _collaborator_diagnostics(
-                    node.annotation, f"{owner}.{ast.unparse(node.target)}", relpath, names, aliases
-                )
-            )
+            target = f"{owner}.{ast.unparse(node.target)}"
+            found = _collaborator_diagnostics(node.annotation, target, relpath, names, aliases)
+            findings.extend(found)
         for child in ast.iter_child_nodes(node):
             visit(child, owner)
 
@@ -867,20 +869,31 @@ def scalability_diagnostics_for_source(source: str, relpath: str) -> list[Diagno
             increment = len(node.generators)
         nested = depth + increment
         if depth <= 2 < nested:
-            findings.append(
-                Diagnostic(
-                    "PYS250",
-                    relpath,
-                    getattr(node, "lineno", 1),
-                    f"loop/comprehension depth {nested} exceeds 2; "
-                    "extract an independently named computation",
-                )
+            msg = (
+                f"loop/comprehension depth {nested} exceeds 2; "
+                "extract an independently named computation"
             )
+            findings.append(Diagnostic("PYS250", relpath, getattr(node, "lineno", 1), msg))
         for child in ast.iter_child_nodes(node):
             visit(child, nested)
 
     visit(ast.parse(source, filename=relpath), 0)
     return findings
+
+
+def _sequence_command_literal(node: ast.List | ast.Tuple) -> str | None:
+    values = [item.value for item in node.elts if isinstance(item, ast.Constant)]
+    words = [value for value in values if isinstance(value, str)]
+    return " ".join(words) if len(words) == len(values) else None
+
+
+def _node_command_literal(node: ast.AST, docstrings: set[int]) -> tuple[int, str] | None:
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return (node.lineno, node.value) if id(node) not in docstrings else None
+    if isinstance(node, ast.List | ast.Tuple):
+        joined = _sequence_command_literal(node)
+        return (node.lineno, joined) if joined is not None else None
+    return None
 
 
 def _command_literals(tree: ast.AST) -> list[tuple[int, str]]:
@@ -892,14 +905,9 @@ def _command_literals(tree: ast.AST) -> list[tuple[int, str]]:
     }
     found: list[tuple[int, str]] = []
     for node in ast.walk(tree):
-        if isinstance(node, ast.Constant) and isinstance(node.value, str):
-            if id(node) not in docstrings:
-                found.append((node.lineno, node.value))
-        elif isinstance(node, ast.List | ast.Tuple):
-            values = [item.value for item in node.elts if isinstance(item, ast.Constant)]
-            words = [value for value in values if isinstance(value, str)]
-            if len(words) == len(values):
-                found.append((node.lineno, " ".join(words)))
+        literal = _node_command_literal(node, docstrings)
+        if literal is not None:
+            found.append(literal)
     return found
 
 
@@ -931,14 +939,8 @@ def _transport_diagnostics(tree: ast.AST, relpath: str) -> list[Diagnostic]:
         receiver = node.func.value
         if isinstance(receiver, ast.Name) and receiver.id == "calls":
             continue
-        found.append(
-            Diagnostic(
-                "PYQ301",
-                relpath,
-                node.lineno,
-                "container calls must use primitive/calls.py",
-            )
-        )
+        msg = "container calls must use primitive/calls.py"
+        found.append(Diagnostic("PYQ301", relpath, node.lineno, msg))
     return found
 
 
@@ -993,19 +995,14 @@ def _selected_paths(repo_root: Path, raw_paths: Sequence[str]) -> list[Path]:
 
 def _filter_checks(checks: Sequence[str]) -> set[str]:
     requested = set(checks)
-    if "all" in requested:
-        return {"structure", "class-interface"}
-    return requested
+    return {"structure", "class-interface"} if "all" in requested else requested
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo-root", type=Path, default=Path.cwd())
     parser.add_argument(
-        "--check",
-        action="append",
-        choices=("all", "structure", "class-interface"),
-        default=None,
+        "--check", action="append", choices=("all", "structure", "class-interface"), default=None
     )
     parser.add_argument("paths", nargs="*")
     args = parser.parse_args(argv)

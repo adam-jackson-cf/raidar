@@ -81,6 +81,38 @@ def test_bounds_admit_exactly_the_limit_and_refuse_one_beyond(
     assert (found["violation"] is not None) is refused
 
 
+def test_sparse_file_exceeding_max_bytes_is_refused_before_reading(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "tree"
+    root.mkdir()
+    sparse = root / "sparse.bin"
+    with sparse.open("wb") as handle:
+        handle.truncate(1024 * 1024)
+
+    opened: list[str] = []
+    real_open = os.open
+
+    def spy_open(path: str, *args: Any, **kwargs: Any) -> int:
+        opened.append(path)
+        return real_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "open", spy_open)
+    found = walk.scan(str(root), walk.Limits(max_bytes=128))
+
+    assert found["violation"] == "too many bytes (> 128) at sparse.bin"
+    assert opened == []
+
+
+def test_file_growing_past_budget_during_read_is_refused(tmp_path: Path) -> None:
+    target = tmp_path / "growing.bin"
+    target.write_bytes(b"0123456789")
+    info = os.lstat(target)
+
+    with pytest.raises(walk.Violation, match="byte limit exceeded while reading"):
+        walk._hash_file(str(target), info, max_bytes=4)
+
+
 def test_a_foreign_owner_is_refused(tmp_path: Path) -> None:
     root = _lay(tmp_path / "tree")
 

@@ -65,13 +65,17 @@ def _open_regular(path: str, before: os.stat_result) -> int:
     return fd
 
 
-def _hash_file(path: str, before: os.stat_result) -> tuple[str, int]:
+def _hash_file(
+    path: str, before: os.stat_result, *, max_bytes: int | None = None
+) -> tuple[str, int]:
     digest = hashlib.sha256()
     size = 0
     with os.fdopen(_open_regular(path, before), "rb") as handle:
         while chunk := handle.read(_CHUNK):
-            digest.update(chunk)
             size += len(chunk)
+            if max_bytes is not None and size > max_bytes:
+                raise Violation("byte limit exceeded while reading")
+            digest.update(chunk)
     return digest.hexdigest(), size
 
 
@@ -89,20 +93,23 @@ class _Walk:
         if limits.owner is not None and info.st_uid != limits.owner:
             raise Violation(f"owner: {rel} is owned by uid {info.st_uid}")
 
-    def _count(self, rel: str, size: int) -> None:
-        self.files += 1
-        self.bytes += size
-        if self.limits.max_files is not None and self.files > self.limits.max_files:
+    def _check_file_budget(self, rel: str, reported_size: int) -> int | None:
+        if self.limits.max_files is not None and self.files + 1 > self.limits.max_files:
             raise Violation(f"too many files (> {self.limits.max_files})")
-        if self.limits.max_bytes is not None and self.bytes > self.limits.max_bytes:
+        if self.limits.max_bytes is None:
+            return None
+        if self.bytes + reported_size > self.limits.max_bytes:
             raise Violation(f"too many bytes (> {self.limits.max_bytes}) at {rel}")
+        return self.limits.max_bytes - self.bytes
 
     def _file(self, path: str, rel: str, info: os.stat_result) -> None:
+        remaining = self._check_file_budget(rel, info.st_size)
         try:
-            sha256, size = _hash_file(path, info)
+            sha256, size = _hash_file(path, info, max_bytes=remaining)
         except OSError as error:
             raise Violation(f"unreadable: {rel}: {error.strerror}") from error
-        self._count(rel, size)
+        self.files += 1
+        self.bytes += size
         self.entries.append(_entry(rel, "file", info, size, sha256))
 
     def _link(self, path: str, rel: str, info: os.stat_result) -> None:

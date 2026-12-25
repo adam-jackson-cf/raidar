@@ -184,6 +184,34 @@ def test_key_is_refused_by_name_and_by_value() -> None:
         "A": "1",
         "B": TEST_KEY,
     }
+    assert exec_env(
+        [
+            "exec",
+            "-u",
+            "root",
+            "-w",
+            "/app",
+            "--env=C=3",
+            "-eD=4",
+            "--env",
+            "E=5",
+            "-e",
+            "F",
+            "main",
+            "find",
+            ".",
+            "-empty",
+        ]
+    ) == {"C": "3", "D": "4", "E": "5", "F": ""}
+    assert exec_env(["exec", "-T", "-e"]) == {}
+    assert exec_env(["exec", "--", "-e", "A=1"]) == {}
+    assert exec_env(["-eA=1", "-", "-eB=2"]) == {"A": "1"}
+    for env_file_cmd in (
+        ["exec", "--env-file", "/tmp/secrets.env", "main", "ls"],
+        ["exec", "--env-file=/tmp/secrets.env", "main", "ls"],
+    ):
+        with pytest.raises(SecretIsolationError, match="--env-file"):
+            exec_env(env_file_cmd)
 
 
 def test_absence_evidence_lists_names_only() -> None:
@@ -210,6 +238,9 @@ def test_sandbox_commands_never_carry_the_key(monkeypatch: pytest.MonkeyPatch) -
     for leaked in (
         ["exec", "-e", f"{JUDGE_KEY_ENV}=x", "main", "ls"],
         ["exec", "-e", f"HELPER={TEST_KEY}", "main", "ls"],
+        ["exec", f"--env={JUDGE_KEY_ENV}=x", "main", "ls"],
+        ["exec", f"-e{JUDGE_KEY_ENV}=x", "main", "ls"],
+        ["exec", "--env-file=/tmp/env", "main", "ls"],
     ):
         with pytest.raises(SecretIsolationError):
             asyncio.run(environment._run_docker_compose_command(leaked))

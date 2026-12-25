@@ -15,6 +15,27 @@ CLI_PATH = REPO_ROOT / "orchestrator" / "src" / "raidar" / "cli" / "__init__.py"
 RELEASE_HEADING = re.compile(r"(?m)^## (\d+\.\d+\.\d+)(?:[^\n]*)$")
 
 
+def _is_version_option_decorator(node: ast.expr) -> bool:
+    return (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and isinstance(node.func.value, ast.Name)
+        and node.func.value.id == "click"
+        and node.func.attr == "version_option"
+    )
+
+
+def _uses_raidar_package_version(decorator: ast.Call) -> bool:
+    keywords = {keyword.arg: keyword.value for keyword in decorator.keywords}
+    package = keywords.get("package_name")
+    return (
+        not decorator.args
+        and "version" not in keywords
+        and isinstance(package, ast.Constant)
+        and package.value == "raidar"
+    )
+
+
 def check_cli_version_wiring(cli_text: str) -> str | None:
     try:
         module = ast.parse(cli_text)
@@ -26,20 +47,9 @@ def check_cli_version_wiring(cli_text: str) -> str | None:
         decorator = next(
             node
             for node in main_fn.decorator_list
-            if isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and isinstance(node.func.value, ast.Name)
-            and node.func.value.id == "click"
-            and node.func.attr == "version_option"
+            if isinstance(node, ast.Call) and _is_version_option_decorator(node)
         )
-        keywords = {keyword.arg: keyword.value for keyword in decorator.keywords}
-        package = keywords.get("package_name")
-        if (
-            not decorator.args
-            and "version" not in keywords
-            and isinstance(package, ast.Constant)
-            and package.value == "raidar"
-        ):
+        if _uses_raidar_package_version(decorator):
             return None
     except (SyntaxError, StopIteration):
         pass

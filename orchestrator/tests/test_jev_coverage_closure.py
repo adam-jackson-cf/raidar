@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import threading
+import time
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -21,6 +22,7 @@ from raidar.judge.client import (
     JevClient,
     JevSuccess,
     RequestsTransport,
+    TransportError,
     TransportResponse,
     state_text,
 )
@@ -107,9 +109,9 @@ def test_a_body_that_arrives_after_the_deadline_is_a_timeout(
 ) -> None:
     # The worker stops reading once its own deadline has passed, whatever arrives.
     monkeypatch.setattr(requests, "post", lambda *_a, **_k: _Response([b"late"]))
-    deadline = -1.0  # monotonic clock values are never negative
+    request = client_module._PostRequest("http://x", {}, b"{}", 5.0, -1.0)
     with pytest.raises(TransportTimeoutError):
-        RequestsTransport()._send("http://x", {}, b"{}", 5.0, deadline)
+        RequestsTransport()._send(request, client_module._ActiveResponse())
 
 
 def test_a_request_still_pending_at_the_deadline_times_out_at_the_caller(
@@ -131,6 +133,98 @@ def test_a_request_still_pending_at_the_deadline_times_out_at_the_caller(
             RequestsTransport().post("http://x", headers={}, body=b"{}", timeout_s=30.0)
     finally:
         release.set()
+
+
+def test_transport_cancels_and_closes_active_response_on_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    entered = threading.Event()
+    closed = threading.Event()
+
+    class _SlowResponse:
+        status_code = 200
+
+        def __enter__(self) -> _SlowResponse:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def close(self) -> None:
+            closed.set()
+
+        def iter_content(self, _size: int) -> list[bytes]:
+            entered.set()
+            closed.wait(5)
+            return [b"late"]
+
+    monkeypatch.setattr(requests, "post", lambda *_a, **_k: _SlowResponse())
+    with pytest.raises(TransportTimeoutError):
+        RequestsTransport().post("http://x", headers={}, body=b"{}", timeout_s=0.05)
+    assert entered.is_set()
+    assert closed.is_set()
+
+
+def test_transport_caps_buffered_response_bytes(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(requests, "post", lambda *_a, **_k: _Response([b"1234", b"5678"]))
+    with pytest.raises(TransportError, match="byte limit"):
+        RequestsTransport(max_response_bytes=5).post(
+            "http://x/decisions", headers={}, body=b"{}", timeout_s=5
+        )
+
+
+def test_transport_maps_request_exception_after_cancel_to_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class _AbortedResponse:
+        status_code = 200
+
+        def __enter__(self) -> _AbortedResponse:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def iter_content(self, _size: int) -> list[bytes]:
+            raise requests.ConnectionError("socket closed on cancel")
+
+    active = client_module._ActiveResponse()
+    monkeypatch.setattr(requests, "post", lambda *_a, **_k: _AbortedResponse())
+
+    class _CancelOnRead(_AbortedResponse):
+        def iter_content(self, _size: int) -> list[bytes]:
+            active.cancel()
+            raise requests.ConnectionError("socket closed on cancel")
+
+    monkeypatch.setattr(requests, "post", lambda *_a, **_k: _CancelOnRead())
+    request = client_module._PostRequest("http://x", {}, b"{}", 5.0, time.monotonic() + 5.0)
+    with pytest.raises(TransportTimeoutError):
+        RequestsTransport()._send(request, active)
+
+
+def test_active_response_rejects_attach_after_cancel_and_handles_non_closable() -> None:
+    active = client_module._ActiveResponse()
+    active.attach(object())
+    active.cancel()
+    assert active.attach(object()) is False
+    active2 = client_module._ActiveResponse()
+    active2.cancel()
+    events: list[str] = []
+
+    class _FakeSock:
+        def shutdown(self, _how: int) -> None:
+            events.append("shutdown")
+
+        def close(self) -> None:
+            events.append("close")
+
+    raw_sock = SimpleNamespace(_sock=_FakeSock())
+    inner_fp = SimpleNamespace(raw=raw_sock)
+    fake_resp = SimpleNamespace(raw=SimpleNamespace(_fp=SimpleNamespace(fp=inner_fp)))
+    active3 = client_module._ActiveResponse()
+    assert active3.attach(fake_resp) is True
+    active3.cancel()
+    assert events == ["shutdown", "close"]
 
 
 # --- cache --------------------------------------------------------------------------------

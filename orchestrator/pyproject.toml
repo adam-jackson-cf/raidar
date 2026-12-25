@@ -62,6 +62,7 @@ scorer = "raidar.scoring.catalog.builtin:scorer_resolver"
 
 [tool.uv]
 required-version = ">=0.13.7"
+exclude-newer = "7 days"
 
 [tool.uv.sources]
 raidar-contract = { path = "../contract", editable = true }

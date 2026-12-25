@@ -841,7 +841,7 @@
       "tree-sitter-language-pack": "0.13.0"
     }
   },
-  "document_sha256": "ca9ef33a847103ad22b8e441de45f7196ad08e285b40c7154340f73fd05dd589",
+  "document_sha256": "4151d97864c86b5fad285d086954b40d71ff344c237f86156e808711e5ba15de",
   "execution": {
     "arms": {
       "verify": {
@@ -859,7 +859,7 @@
           "version_pin": "2.1.285",
           "workflow_skills": "placement.skills .claude/skills in the workspace /app"
         },
-        "digest": "112fd68148fce3d148ab03c940f157c2455a79a7aaf9817fcaa30afdf3203ac9",
+        "digest": "1125cb5f8a8eafbe8c44776d844f530fd508ced2d55e82e9cf01d3bdb541daff",
         "model": "claude-sonnet-4-6",
         "packages": {
           "raidar/verify": {
@@ -871,10 +871,10 @@
           }
         },
         "primitive_code": {
-          "frame/1": "4195e28cf89fd2af1a2b1595ecffa5c08e356bd2c846e4a058008b98be49e52a",
-          "gate/1": "9f0886380ffb761f96635c60dcd234756bbf1542baa2c37b67898de35ac3f617",
-          "install/1": "42ac49f9af386424aecc7cb1c1d4ce63e72478b855493cd04cef7d67ec84fa04",
-          "runner/1": "fd91220664ca8d0e7f878a5a6a92bdf9e013414e02aeb97c47ad391e7dc0e58a"
+          "frame/1": "8f526ff9dbe8cbc5b2d72470446e886bcd6d500de380abefd1bf54a17297906f",
+          "gate/1": "cb69adc00ba1eb4424574314ef29c4209639d6c531204a159fff52bbe456ab12",
+          "install/1": "2b9dd004ede8a75519fd4e3ae13851cda46142a17761988adb366026b44bb037",
+          "runner/1": "301e47f467b7e3af442301f4877579dc6483d336e4c3bf82c5582f01fcfe8e26"
         },
         "provider": "anthropic",
         "reasoning": "low",
@@ -1624,9 +1624,9 @@
             "task_sha256": "70e93e9882fd776df49d4ae9fe3d9f9cef30c5dba69916db6b398cb942ad55c2",
             "validation": {
               "grader": {
-                "environment_id": "sha256:e0044b07679a3b973081c381f8d3a64d6b0b32e84c0debb82069887ab984a8c1",
+                "environment_id": "sha256:7d5d77ef653e83b668356835beb31c6c551621cba33ff47562989a7eea770e1b",
                 "image": "raidar-oracle-grader:963c14e63ff5e15d",
-                "implementation_sha256": "07440ba8195613cde4fe29c79f76795314ae9a3566cec3bd3d7ff331e3a3eb26"
+                "implementation_sha256": "a918650bba118541ad111baf1e57d856506e4fa8b3050abc9703a708b1b10861"
               },
               "not_run": [
                 "native_parity_positive",
@@ -1701,7 +1701,7 @@
     "source_sha256": "505c472339c85d15efec49caaff07326cf4eb36bbd93500a653e01ded048d3d5",
     "spec_sha256": "7d9d7b969cdec469737ba4a3f729040793b1b5845d251585afd7ad997ee999ca"
   },
-  "lock_sha256": "9688a83f4fec01de4dd8df3aba29ca3d969cfd9c5ea903b35f9a150bd4c639bd",
+  "lock_sha256": "d82a6f3600acf5eceb61ec8bea5833052c3cb5ed9a86abb6f308fe909ef93168",
   "lock_version": 5,
   "overrides": {
     "flags": {},
@@ -1710,7 +1710,7 @@
   "sections": {
     "analysis": "81cdc2d12aacc031bb70595c13973ff647ab49a68bebda4be7a9b65ba3127a78",
     "assessment": "096fb437aed9f1da96bab538cb7e56cfdf9cdb122c8ba975229e98e4090c4260",
-    "execution": "9688a83f4fec01de4dd8df3aba29ca3d969cfd9c5ea903b35f9a150bd4c639bd",
+    "execution": "d82a6f3600acf5eceb61ec8bea5833052c3cb5ed9a86abb6f308fe909ef93168",
     "toolchain": "5e3520d40d1e68176ce0eef0d9b08ae5f12a86c806ce18504064b9be0e4600ff"
   },
   "spec": {

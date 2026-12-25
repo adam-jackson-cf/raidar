@@ -43,13 +43,44 @@ def require_key_absent(
         )
 
 
+_EXEC_VALUE_FLAGS = frozenset({"-u", "--user", "-w", "--workdir", "--index"})
+
+
+def _record_env_spec(pairs: dict[str, str], spec: str) -> None:
+    name, _, value = spec.partition("=")
+    pairs[name] = value
+
+
+def _consume_exec_flag(args: Sequence[str], index: int, pairs: dict[str, str]) -> int:
+    arg = args[index]
+    if arg == "--env-file" or arg.startswith("--env-file="):
+        raise SecretIsolationError(
+            "the judge key must not enter the sandbox: --env-file is not allowed in exec commands"
+        )
+    if arg in ("-e", "--env"):
+        if index + 1 < len(args):
+            _record_env_spec(pairs, args[index + 1])
+        return index + 2
+    if arg.startswith("--env="):
+        _record_env_spec(pairs, arg.removeprefix("--env="))
+        return index + 1
+    if arg.startswith("-e"):
+        _record_env_spec(pairs, arg[2:])
+        return index + 1
+    if arg in _EXEC_VALUE_FLAGS:
+        return index + 2
+    return index + 1
+
+
 def exec_env(args: Sequence[str]) -> dict[str, str]:
-    """The ``-e NAME=VALUE`` pairs of a compose ``exec`` argument list."""
+    """The environment pairs of a compose ``exec`` argument list."""
     pairs: dict[str, str] = {}
-    for index, arg in enumerate(args[:-1]):
-        if arg in ("-e", "--env"):
-            name, _, value = args[index + 1].partition("=")
-            pairs[name] = value
+    index = 1 if args and args[0] == "exec" else 0
+    while index < len(args):
+        arg = args[index]
+        if arg == "--" or not arg.startswith("-") or arg == "-":
+            break
+        index = _consume_exec_flag(args, index, pairs)
     return pairs
 
 

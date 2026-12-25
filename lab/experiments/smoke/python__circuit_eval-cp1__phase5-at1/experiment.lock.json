@@ -668,7 +668,7 @@
     },
     "tools": {}
   },
-  "document_sha256": "92c43bb8fc2a421e9881dfefc3dba74b687f18e44a6418c04d29b5fc28b3e73f",
+  "document_sha256": "b2c3918fcc0702e3242c5fb7d6eca1b40039607f9e3053cb2b2d75c6e74b7603",
   "execution": {
     "arms": {
       "docs-fix": {
@@ -686,7 +686,7 @@
           "version_pin": "0.156.1",
           "workflow_skills": "placement.skills .agents/skills in the workspace /app"
         },
-        "digest": "3e5faae256b57da1f6bf88fb52726c7d440feddbe81ae5ade171cdff81813c5f",
+        "digest": "d606d876595796e57c028e68daf751d0fd58dca3c6a2a823cad499e58086007d",
         "model": "gpt-6-luna",
         "packages": {
           "raidar/docs-check": {
@@ -705,10 +705,10 @@
           }
         },
         "primitive_code": {
-          "frame/1": "07826fa1e159794535b6f6c2db280cdc36d0e1004b2783e4c9198294c6e6fa3f",
-          "gate/1": "8e18bae64d0ad00bb095b7a2b6a9f6f6878251411e9fb04c457cf8857f4c26a9",
-          "install/1": "89862f354714787d2c52d7c287ccd658c4820d3125f26236c2eea09547a70afe",
-          "runner/1": "aff17a4b8660fa4e10adab1ebb6ef191b0b08d23140bafc174b22c096d06724e"
+          "frame/1": "68c37e4a4d59a7602adbb9d4b884ecfa9a880f1fbf4d02a6cfb8743a69052ac5",
+          "gate/1": "96360f5f6cbba0943c2748afb7a5ad02a8be1e365d3814dde1efc81ed0d93d17",
+          "install/1": "9642d8b9f6f4fc3753581f4de4c7248b8c854fad6d1d5a62e558e37279646c2c",
+          "runner/1": "583f7ce96ef8bf86ccee94e85d2e8baf149375f29acad0e5a5b685ef1fb49a5d"
         },
         "provider": "openai",
         "reasoning": "low",
@@ -855,9 +855,9 @@
             "task_sha256": "0cdda12fb5a2c68270f63581682b7f7e94a0cc8be0641a0ab1b78142cf278938",
             "validation": {
               "grader": {
-                "environment_id": "sha256:e0044b07679a3b973081c381f8d3a64d6b0b32e84c0debb82069887ab984a8c1",
+                "environment_id": "sha256:7d5d77ef653e83b668356835beb31c6c551621cba33ff47562989a7eea770e1b",
                 "image": "raidar-oracle-grader:963c14e63ff5e15d",
-                "implementation_sha256": "07440ba8195613cde4fe29c79f76795314ae9a3566cec3bd3d7ff331e3a3eb26"
+                "implementation_sha256": "a918650bba118541ad111baf1e57d856506e4fa8b3050abc9703a708b1b10861"
               },
               "not_run": [
                 "native_parity_positive",
@@ -907,7 +907,7 @@
     "source_sha256": "ee4771b997a090438d3611fe5cd2fc09fb6e1a6cc7b9b6e4feb44db1c2656736",
     "spec_sha256": "0e03d713fd6942f8f1fb6f91b6e8106f1d270d3d6fd4cca7edf65bcfe66e4ba8"
   },
-  "lock_sha256": "6bb334edb334be9f838e246022fd8c0d16b7cd0a10ecb4b0de4569b2b72d379c",
+  "lock_sha256": "8ecbbe08e68ff59c8b83783c856e3376567d1489f37864fa5d7047f85da678e5",
   "lock_version": 5,
   "overrides": {
     "flags": {},
@@ -916,7 +916,7 @@
   "sections": {
     "analysis": "2165078bb3edf1fd89313bb7b0fdb121366bd76e9a351568321984d79da72faa",
     "assessment": "5c76188269d60d6d6efe7e425a634104508a2bb05f84a0285a097385af0e537b",
-    "execution": "6bb334edb334be9f838e246022fd8c0d16b7cd0a10ecb4b0de4569b2b72d379c",
+    "execution": "8ecbbe08e68ff59c8b83783c856e3376567d1489f37864fa5d7047f85da678e5",
     "toolchain": "5e3520d40d1e68176ce0eef0d9b08ae5f12a86c806ce18504064b9be0e4600ff"
   },
   "spec": {

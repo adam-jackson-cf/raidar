@@ -1,24 +1,34 @@
 import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes, useLocation } from 'react-router-dom';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Crosshair, Moon, Sun } from 'lucide-react';
 import { ExperimentsPage } from '@/pages/ExperimentsPage';
 import { RunsPage } from '@/pages/RunsPage';
-import { WireframeExperimentsPage } from '@/pages/WireframeExperimentsPage';
-import { WireframeRunsPage } from '@/pages/WireframeRunsPage';
 import { QualityPage } from '@/quality/QualityPage';
 import { QualityRunPage } from '@/quality/QualityRunPage';
 import { C } from '@/presentation/colors';
+
+const WireframeExperimentsPage = lazy(() =>
+  import('@/pages/WireframeExperimentsPage').then((mod) => ({ default: mod.WireframeExperimentsPage })),
+);
+const WireframeRunsPage = lazy(() =>
+  import('@/pages/WireframeRunsPage').then((mod) => ({ default: mod.WireframeRunsPage })),
+);
+const THEME_STORAGE_KEY = 'raidar-theme';
+const LEGACY_THEME_STORAGE_KEY = 'raidar-wireframe-theme';
 
 function Layout() {
   const location = useLocation();
   const documentScroll = location.pathname === '/wireframe';
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     if (typeof window === 'undefined') return 'dark';
-    return window.localStorage.getItem('raidar-wireframe-theme') === 'light' ? 'light' : 'dark';
+    const stored =
+      window.localStorage.getItem(THEME_STORAGE_KEY) ??
+      window.localStorage.getItem(LEGACY_THEME_STORAGE_KEY);
+    return stored === 'light' ? 'light' : 'dark';
   });
 
   useEffect(() => {
-    window.localStorage.setItem('raidar-wireframe-theme', theme);
+    window.localStorage.setItem(THEME_STORAGE_KEY, theme);
     document.documentElement.dataset.theme = theme;
   }, [theme]);
 
@@ -89,9 +99,30 @@ export function AppRouter() {
           <Route path="/runs/:runId" element={<RunsPage />} />
           <Route path="/quality" element={<QualityPage />} />
           <Route path="/quality/runs/:runId" element={<QualityRunPage />} />
-          <Route path="wireframe" element={<WireframeExperimentsPage />} />
-          <Route path="wireframe/runs" element={<WireframeRunsPage />} />
-          <Route path="wireframe/runs/:runId" element={<WireframeRunsPage />} />
+          <Route
+            path="wireframe"
+            element={
+              <Suspense fallback={null}>
+                <WireframeExperimentsPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="wireframe/runs"
+            element={
+              <Suspense fallback={null}>
+                <WireframeRunsPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="wireframe/runs/:runId"
+            element={
+              <Suspense fallback={null}>
+                <WireframeRunsPage />
+              </Suspense>
+            }
+          />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

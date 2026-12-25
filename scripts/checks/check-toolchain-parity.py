@@ -58,7 +58,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path, PurePosixPath
-from typing import Protocol
+from typing import Any, Protocol
 
 from git_inventory import is_fixture_program, repo_paths
 from packaging.requirements import Requirement
@@ -148,6 +148,18 @@ def guidance_commands(text: str) -> list[str]:
     return commands
 
 
+def _resolve_guidance_command(command: str, make_targets: Mapping[str, str]) -> str | None:
+    tokens = shlex.split(command, comments=True)
+    if "make" in tokens:
+        target = tokens[tokens.index("make") + 1 :]
+        if not target:
+            return None
+        if target[0] in make_targets:
+            return make_targets[target[0]]
+        return "" if ("setup" in target[0] or "install" in target[0]) else None
+    return command if re.search(r"\buv\s+sync\b", command) else None
+
+
 def install_guidance_findings(
     guidance: Mapping[str, str],
     install_commands: Mapping[str, str],
@@ -156,21 +168,11 @@ def install_guidance_findings(
     expected = {sync_signature(command) for command in install_commands.values()}
     findings = []
     for path, text in guidance.items():
-        for command in guidance_commands(text):
-            tokens = shlex.split(command, comments=True)
-            if "make" in tokens:
-                target = tokens[tokens.index("make") + 1 :]
-                if not target:
-                    continue
-                if target[0] in make_targets:
-                    command = make_targets[target[0]]
-                elif "setup" in target[0] or "install" in target[0]:
-                    command = ""
-                else:
-                    continue
-            elif not re.search(r"\buv\s+sync\b", command):
+        for raw_command in guidance_commands(text):
+            resolved = _resolve_guidance_command(raw_command, make_targets)
+            if resolved is None:
                 continue
-            if not command or sync_signature(command) not in expected:
+            if not resolved or sync_signature(resolved) not in expected:
                 findings.append(
                     finding(
                         path,
@@ -218,141 +220,113 @@ def lock_version_findings(projects: Mapping[str, str], lock_toml: str) -> list[s
     return findings
 
 
+def _prettier_manifest_valid(path: str, raw: str) -> bool:
+    try:
+        metadata = json.loads(raw)
+        if path == "package.json":
+            return bool(metadata.get("devDependencies", {}).get("prettier") == PRETTIER)
+        packages = metadata.get("packages", {})
+        locked = packages.get("node_modules/prettier", {})
+        return (
+            packages.get("", {}).get("devDependencies", {}).get("prettier") == PRETTIER
+            and locked.get("version") == PRETTIER
+            and bool(locked.get("integrity"))
+            and bool(locked.get("resolved"))
+        )
+    except (ValueError, AttributeError):
+        return False
+
+
 def prettier_version_findings(sources: Mapping[str, str]) -> list[str]:
-    findings = []
-    for path in ("package.json", "package-lock.json"):
-        try:
-            metadata = json.loads(sources.get(path, "{}"))
-            if path == "package.json":
-                valid = metadata.get("devDependencies", {}).get("prettier") == PRETTIER
-            else:
-                packages = metadata.get("packages", {})
-                locked = packages.get("node_modules/prettier", {})
-                valid = (
-                    packages.get("", {}).get("devDependencies", {}).get("prettier") == PRETTIER
-                    and locked.get("version") == PRETTIER
-                    and bool(locked.get("integrity"))
-                    and bool(locked.get("resolved"))
-                )
-        except (ValueError, AttributeError):
-            valid = False
-        if not valid:
-            findings.append(
-                finding(
-                    path,
-                    "PRETTIER.version",
-                    "Prettier is not exactly locked at 3.6.2",
-                    "pin prettier 3.6.2 and commit its npm lock record",
-                )
-            )
-    for path, text in sources.items():
-        if re.search(r"\bnpx\b[^\n]*\bprettier(?:@[^\s]+)?", text):
-            findings.append(
-                finding(
-                    path,
-                    "PRETTIER.version",
-                    "npx formatter invocation can fetch outside the locked toolchain",
-                    "use node_modules/.bin/prettier from npm ci",
-                )
-            )
+    findings = [
+        finding(
+            path,
+            "PRETTIER.version",
+            "Prettier is not exactly locked at 3.6.2",
+            "pin prettier 3.6.2 and commit its npm lock record",
+        )
+        for path in ("package.json", "package-lock.json")
+        if not _prettier_manifest_valid(path, sources.get(path, "{}"))
+    ]
+    findings.extend(
+        finding(
+            path,
+            "PRETTIER.version",
+            "npx formatter invocation can fetch outside the locked toolchain",
+            "use node_modules/.bin/prettier from npm ci",
+        )
+        for path, text in sources.items()
+        if re.search(r"\bnpx\b[^\n]*\bprettier(?:@[^\s]+)?", text)
+    )
     return findings
 
 
 def prettier_paths(tracked_paths: Sequence[str]) -> list[str]:
-    excluded = {
-        "node_modules",
-        ".venv",
-        "venv",
-        "dist",
-        "build",
-        "vendor",
-        "__pycache__",
-    }
+    excluded = {"node_modules", ".venv", "venv", "dist", "build", "vendor", "__pycache__"}
     return sorted(
         path
         for path in tracked_paths
         if Path(path).suffix in {".md", ".yaml", ".yml"}
         and Path(path).parts[0] not in {"docs", "var"}
         and not excluded.intersection(Path(path).parts)
-        # Fixture inputs are digested package bytes a stage's tool reads, not maintained prose.
         and not is_fixture_program(path)
-        # This index is generated by make ledger-index; ledger-check owns its bytes.
         and path != "lab/ledger/README.md"
     )
 
 
-def audit_pin_findings(project_toml: str, lock_toml: str) -> list[str]:
+def _pip_audit_pins(project_toml: str) -> list[Requirement]:
     project = tomllib.loads(project_toml)["project"]
-    pins = [
+    return [
         Requirement(item)
         for item in project.get("optional-dependencies", {}).get("dev", [])
         if canonicalize_name(Requirement(item).name) == "pip-audit"
     ]
-    if len(pins) != 1 or not re.fullmatch(r"==[^*,]+", str(pins[0].specifier)):
-        return [
-            failure(
-                "auditor",
-                "orchestrator/pyproject.toml",
-                "pip-audit lacks an exact dev pin: add pip-audit==VERSION to the dev extra "
-                "and regenerate uv.lock",
-            )
-        ]
-    versions = [
+
+
+def _locked_pip_audit_versions(lock_toml: str) -> list[str]:
+    return [
         package["version"]
         for package in tomllib.loads(lock_toml).get("package", [])
         if canonicalize_name(package["name"]) == "pip-audit"
     ]
+
+
+def audit_pin_findings(project_toml: str, lock_toml: str) -> list[str]:
+    pins = _pip_audit_pins(project_toml)
+    if len(pins) != 1 or not re.fullmatch(r"==[^*,]+", str(pins[0].specifier)):
+        msg = (
+            "pip-audit lacks an exact dev pin: add pip-audit==VERSION to the dev extra "
+            "and regenerate uv.lock"
+        )
+        return [failure("auditor", "orchestrator/pyproject.toml", msg)]
+    versions = _locked_pip_audit_versions(lock_toml)
     if not versions or any(version not in pins[0].specifier for version in versions):
-        return [
-            failure(
-                "auditor",
-                LOCK,
-                "locked pip-audit differs from the dev pin: regenerate uv.lock to match it",
-            )
-        ]
+        msg = "locked pip-audit differs from the dev pin: regenerate uv.lock to match it"
+        return [failure("auditor", LOCK, msg)]
     return []
 
 
 LOCAL_SOURCES = frozenset({"editable", "directory", "virtual"})
 LOCK_ECOSYSTEMS = {
-    "uv.lock": "PyPI",
-    "poetry.lock": "PyPI",
-    "Pipfile.lock": "PyPI",
-    "package-lock.json": "npm",
-    "npm-shrinkwrap.json": "npm",
-    "pnpm-lock.yaml": "npm",
-    "yarn.lock": "npm",
-    "bun.lock": "npm",
-    "bun.lockb": "npm",
-    "Cargo.lock": "crates.io",
-    "go.sum": "Go",
-    "Gemfile.lock": "RubyGems",
+    "uv.lock": "PyPI", "poetry.lock": "PyPI", "Pipfile.lock": "PyPI",
+    "package-lock.json": "npm", "npm-shrinkwrap.json": "npm", "pnpm-lock.yaml": "npm",
+    "yarn.lock": "npm", "bun.lock": "npm", "bun.lockb": "npm",
+    "Cargo.lock": "crates.io", "go.sum": "Go", "Gemfile.lock": "RubyGems",
     "composer.lock": "Packagist",
 }
 MANIFESTS = {
-    "pyproject.toml": "PyPI",
-    "package.json": "npm",
-    "Cargo.toml": "crates.io",
-    "go.mod": "Go",
-    "Gemfile": "RubyGems",
-    "composer.json": "Packagist",
+    "pyproject.toml": "PyPI", "package.json": "npm", "Cargo.toml": "crates.io",
+    "go.mod": "Go", "Gemfile": "RubyGems", "composer.json": "Packagist",
 }
 NPM_LOCKS = frozenset({"package-lock.json", "npm-shrinkwrap.json"})
 NPM_DEPENDENCY_KEYS = (
-    "dependencies",
-    "devDependencies",
-    "optionalDependencies",
-    "peerDependencies",
+    "dependencies", "devDependencies", "optionalDependencies", "peerDependencies",
 )
 TOKEN = re.compile(r"[^\s;,]+")
 SEMVER = re.compile(r"v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?")
 COMPARATOR = re.compile(r"(<=|>=|<|>|=)?(.+)")
 COMPARISONS = {
-    "<": operator.lt,
-    "<=": operator.le,
-    ">": operator.gt,
-    ">=": operator.ge,
-    "=": operator.eq,
+    "<": operator.lt, "<=": operator.le, ">": operator.gt, ">=": operator.ge, "=": operator.eq,
 }
 GHSA = re.compile(r"GHSA(?:-[23456789cfghjmpqrvwx]{4}){3}")
 SemVer = tuple[int, int, int, bool, str]
@@ -394,15 +368,7 @@ def parent(path: str) -> str:
     return PurePosixPath(path).parent.as_posix()
 
 
-def declares_dependencies(name: str, text: str) -> bool:
-    if name in {"package.json", "composer.json"}:
-        data = json.loads(text)
-        keys = ("require", "require-dev") if name == "composer.json" else NPM_DEPENDENCY_KEYS
-        return any(data.get(key) for key in keys)
-    if name == "go.mod":
-        return re.search(r"^\s*require\b", text, re.MULTILINE) is not None
-    if name == "Gemfile":
-        return re.search(r"^\s*gem\s", text, re.MULTILINE) is not None
+def _toml_declares_dependencies(name: str, text: str) -> bool:
     data = tomllib.loads(text)
     if name == "Cargo.toml":
         tables = [data, data.get("workspace", {}), *data.get("target", {}).values()]
@@ -420,19 +386,38 @@ def declares_dependencies(name: str, text: str) -> bool:
     )
 
 
+def declares_dependencies(name: str, text: str) -> bool:
+    if name in {"package.json", "composer.json"}:
+        data = json.loads(text)
+        keys = ("require", "require-dev") if name == "composer.json" else NPM_DEPENDENCY_KEYS
+        return any(data.get(key) for key in keys)
+    if name == "go.mod":
+        return re.search(r"^\s*require\b", text, re.MULTILINE) is not None
+    if name == "Gemfile":
+        return re.search(r"^\s*gem\s", text, re.MULTILINE) is not None
+    return _toml_declares_dependencies(name, text)
+
+
 def local_paths(source: Mapping[str, str]) -> list[str]:
     return [source[kind] for kind in sorted(LOCAL_SOURCES.intersection(source))]
+
+
+def _uv_lock_members(text: str) -> list[str]:
+    packages = tomllib.loads(text).get("package", [])
+    return [path for package in packages for path in local_paths(package.get("source", {}))]
 
 
 def lock_members(lock: str, text: str) -> set[str]:
     """Other directories whose manifests a lock pins: uv path sources and npm workspaces."""
     name = PurePosixPath(lock).name
     if name == "uv.lock":
-        sources = [package.get("source", {}) for package in tomllib.loads(text).get("package", [])]
-        relative = [path for source in sources for path in local_paths(source)]
+        relative = _uv_lock_members(text)
     elif name in NPM_LOCKS:
-        relative = [key for key in json.loads(text).get("packages", {}) if key]
-        relative = [key for key in relative if "node_modules/" not in key]
+        relative = [
+            key
+            for key in json.loads(text).get("packages", {})
+            if key and "node_modules/" not in key
+        ]
     else:
         return set()
     return {posixpath.normpath(posixpath.join(parent(lock), path)) for path in relative}
@@ -482,6 +467,29 @@ def checked(item: Advisory) -> Advisory:
     return replace(item, aliases=tuple(sorted(set(item.aliases) - {item.advisory})))
 
 
+def _valid_vuln_record(vulnerability: object) -> bool:
+    return (
+        isinstance(vulnerability, dict)
+        and bool(vulnerability.get("id"))
+        and isinstance(vulnerability.get("fix_versions"), list)
+        and isinstance(vulnerability.get("aliases", []), list)
+    )
+
+
+def _dependency_record_problem(dependency: object) -> str:
+    if (
+        not isinstance(dependency, dict)
+        or not dependency.get("name")
+        or not dependency.get("version")
+        or not isinstance(dependency.get("vulns"), list)
+        or dependency.get("skip_reason")
+    ):
+        return "auditor skipped or could not resolve a dependency"
+    if not all(_valid_vuln_record(vuln) for vuln in dependency["vulns"]):
+        return "auditor returned a malformed vulnerability"
+    return ""
+
+
 def audit_report_problem(text: str) -> str:
     try:
         report = json.loads(text)
@@ -494,22 +502,9 @@ def audit_report_problem(text: str) -> str:
     ):
         return "auditor returned no usable dependency inventory"
     for dependency in report["dependencies"]:
-        if (
-            not isinstance(dependency, dict)
-            or not dependency.get("name")
-            or not dependency.get("version")
-            or not isinstance(dependency.get("vulns"), list)
-            or dependency.get("skip_reason")
-        ):
-            return "auditor skipped or could not resolve a dependency"
-        for vulnerability in dependency["vulns"]:
-            if (
-                not isinstance(vulnerability, dict)
-                or not vulnerability.get("id")
-                or not isinstance(vulnerability.get("fix_versions"), list)
-                or not isinstance(vulnerability.get("aliases", []), list)
-            ):
-                return "auditor returned a malformed vulnerability"
+        problem = _dependency_record_problem(dependency)
+        if problem:
+            return problem
     return ""
 
 
@@ -522,27 +517,12 @@ def checked_exit(result: subprocess.CompletedProcess[str], advisories: list[Advi
 
 
 def pip_audit(lock: str, requirements: str, run: AuditRunner) -> LockReport:
-    audited = run(
-        [
-            "uv",
-            "run",
-            "--project",
-            "orchestrator",
-            "--extra",
-            "dev",
-            "--locked",
-            "pip-audit",
-            "--strict",
-            "--disable-pip",
-            "--no-deps",
-            "--format",
-            "json",
-            "--requirement",
-            "/dev/stdin",
-        ],
-        stdin=requirements,
-        timeout=300,
-    )
+    cmd = [
+        "uv", "run", "--project", "orchestrator", "--extra", "dev", "--locked",
+        "pip-audit", "--strict", "--disable-pip", "--no-deps", "--format", "json",
+        "--requirement", "/dev/stdin",
+    ]
+    audited = run(cmd, stdin=requirements, timeout=300)
     problem = audit_report_problem(audited.stdout)
     if problem:
         raise AuditError(problem)
@@ -550,23 +530,17 @@ def pip_audit(lock: str, requirements: str, run: AuditRunner) -> LockReport:
     advisories = [
         checked(
             Advisory(
-                lock,
-                "PyPI",
-                dependency["name"],
-                dependency["version"],
-                vulnerability["id"],
-                tuple(vulnerability.get("aliases", [])),
-                tuple(vulnerability["fix_versions"]),
+                lock, "PyPI", dep["name"], dep["version"], vuln["id"],
+                tuple(vuln.get("aliases", [])), tuple(vuln["fix_versions"]),
             )
         )
-        for dependency in dependencies
-        for vulnerability in dependency["vulns"]
+        for dep in dependencies
+        for vuln in dep["vulns"]
     ]
     checked_exit(audited, advisories)
     inventory: dict[str, set[str]] = {}
-    for dependency in dependencies:
-        key = package_key("PyPI", dependency["name"])
-        inventory.setdefault(key, set()).add(dependency["version"])
+    for dep in dependencies:
+        inventory.setdefault(package_key("PyPI", dep["name"]), set()).add(dep["version"])
     return LockReport(inventory, advisories)
 
 
@@ -574,22 +548,11 @@ def audit_uv(root: Path, lock: str, run: AuditRunner) -> LockReport:
     packages = tomllib.loads((root / lock).read_text()).get("package", [])
     if all(LOCAL_SOURCES.intersection(package.get("source", {})) for package in packages):
         return LockReport({}, [])
-    exported = run(
-        [
-            "uv",
-            "export",
-            "--project",
-            parent(lock),
-            "--locked",
-            "--all-extras",
-            "--all-groups",
-            "--all-packages",
-            "--format",
-            "requirements-txt",
-            "--no-emit-local",
-        ],
-        timeout=120,
-    )
+    cmd = [
+        "uv", "export", "--project", parent(lock), "--locked", "--all-extras",
+        "--all-groups", "--all-packages", "--format", "requirements-txt", "--no-emit-local",
+    ]
+    exported = run(cmd, timeout=120)
     if exported.returncode or not exported.stdout.strip():
         raise AuditError("locked requirements export failed or was empty")
     return pip_audit(lock, exported.stdout, run)
@@ -667,34 +630,46 @@ def npm_marks_malicious(via: Mapping[str, object]) -> bool:
     return (isinstance(cwe, list) and MALICIOUS_CWE in cwe) or title.lower().startswith("malicious")
 
 
-def npm_sources(text: str) -> list[NpmSource]:
-    """Validated (package, lock nodes, [(GHSA ID, vulnerable range, aliases)]) per source."""
+def _parse_npm_advisories(entry: Mapping[str, Any]) -> list[tuple[str, str, tuple[str, ...]]]:
+    advisories: list[tuple[str, str, tuple[str, ...]]] = []
+    for via in entry["via"]:
+        if isinstance(via, str):
+            continue  # Vulnerable through a dependency, which carries its own advisory.
+        ghsa = GHSA.search(str(via.get("url", "")))
+        if ghsa is None or not isinstance(via.get("range"), str):
+            raise AuditError("auditor returned a malformed vulnerability")
+        aliases = malicious_aliases(ghsa.group(), (), npm_marks_malicious(via))
+        advisories.append((ghsa.group(), via["range"], aliases))
+    return advisories
+
+
+def _parse_npm_report(text: str) -> Mapping[str, Any]:
     try:
         report = json.loads(text)
     except ValueError:
         raise AuditError("auditor returned invalid JSON") from None
+    vulnerabilities = report.get("vulnerabilities") if isinstance(report, dict) else None
     if (
         not isinstance(report, dict)
         or "error" in report
         or report.get("auditReportVersion") != 2
-        or not isinstance(report.get("vulnerabilities"), dict)
+        or not isinstance(vulnerabilities, dict)
     ):
         raise AuditError("auditor returned no usable audit report")
+    return vulnerabilities
+
+
+def npm_sources(text: str) -> list[NpmSource]:
+    """Validated (package, lock nodes, [(GHSA ID, vulnerable range, aliases)]) per source."""
+    vulnerabilities = _parse_npm_report(text)
     sources: list[NpmSource] = []
-    for name, entry in report["vulnerabilities"].items():
-        advisories = []
-        for via in entry["via"]:
-            if isinstance(via, str):
-                continue  # Vulnerable through a dependency, which carries its own advisory.
-            ghsa = GHSA.search(str(via.get("url", "")))
-            if ghsa is None or not isinstance(via.get("range"), str):
-                raise AuditError("auditor returned a malformed vulnerability")
-            aliases = malicious_aliases(ghsa.group(), (), npm_marks_malicious(via))
-            advisories.append((ghsa.group(), via["range"], aliases))
-        if advisories and (not isinstance(entry["nodes"], list) or not entry["nodes"]):
+    for name, entry in vulnerabilities.items():
+        advisories = _parse_npm_advisories(entry)
+        if not advisories:
+            continue
+        if not isinstance(entry["nodes"], list) or not entry["nodes"]:
             raise AuditError(f"auditor named no lock node for {name}")
-        if advisories:
-            sources.append((str(name), [str(node) for node in entry["nodes"]], advisories))
+        sources.append((str(name), [str(node) for node in entry["nodes"]], advisories))
     return sources
 
 
@@ -718,20 +693,11 @@ def audit_npm(root: Path, lock: str, run: AuditRunner) -> LockReport:
     nodes, inventory = npm_inventory(lock, json.loads((root / lock).read_text()).get("packages"))
     if not inventory:
         return LockReport({}, [])
-    audited = run(
-        [
-            "npm",
-            "audit",
-            "--json",
-            "--package-lock-only",
-            "--include=dev",
-            "--include=optional",
-            "--include=peer",
-            "--prefix",
-            directory,
-        ],
-        timeout=300,
-    )
+    cmd = [
+        "npm", "audit", "--json", "--package-lock-only",
+        "--include=dev", "--include=optional", "--include=peer", "--prefix", directory,
+    ]
+    audited = run(cmd, timeout=300)
     advisories = []
     for name, entry_nodes, sources in npm_sources(audited.stdout):
         if not set(entry_nodes) <= set(nodes):
@@ -741,12 +707,7 @@ def audit_npm(root: Path, lock: str, run: AuditRunner) -> LockReport:
         advisories += [
             checked(
                 Advisory(
-                    lock,
-                    "npm",
-                    name,
-                    version,
-                    ghsa,
-                    aliases,
+                    lock, "npm", name, version, ghsa, aliases,
                     npm_fixes(version, vulnerable, published),
                 )
             )
@@ -798,6 +759,21 @@ def exception_problem(entry: object, today: date) -> str:
     return f"expired on {expires.isoformat()}" if expires < today else ""
 
 
+def _parse_exceptions_document(text: str) -> tuple[list[Any] | None, str]:
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return None, "exceptions file is not valid JSON"
+    if (
+        not isinstance(data, dict)
+        or set(data) != {"schemaVersion", "exceptions"}
+        or data["schemaVersion"] != 1
+        or not isinstance(data["exceptions"], list)
+    ):
+        return None, "exceptions file must hold schemaVersion 1 and an exceptions list"
+    return data["exceptions"], ""
+
+
 def exception_findings(
     advisories: list[Advisory],
     reports: Mapping[str, LockReport],
@@ -805,33 +781,33 @@ def exception_findings(
     today: date,
 ) -> tuple[list[Advisory], list[str]]:
     """Suppress advisories that a valid owner-approved exception names; report invalid ones."""
-
-    def report(reason: str) -> str:
-        return failure("exception", EXCEPTIONS, reason)
-
-    try:
-        data = json.loads(text)
-    except ValueError:
-        return advisories, [report("exceptions file is not valid JSON")]
-    if (
-        not isinstance(data, dict)
-        or set(data) != {"schemaVersion", "exceptions"}
-        or data["schemaVersion"] != 1
-        or not isinstance(data["exceptions"], list)
-    ):
-        return advisories, [
-            report("exceptions file must hold schemaVersion 1 and an exceptions list")
-        ]
+    entries, parse_error = _parse_exceptions_document(text)
+    if entries is None:
+        return advisories, [failure("exception", EXCEPTIONS, parse_error)]
     suppressed: set[Advisory] = set()
     findings = []
-    for index, entry in enumerate(data["exceptions"]):
+    for index, entry in enumerate(entries):
         problem = exception_problem(entry, today)
         if not problem:
             problem, matched = exception_match(entry, advisories, reports, suppressed)
             suppressed |= matched
         if problem:
-            findings.append(report(f"exception {index} {problem}"))
+            findings.append(failure("exception", EXCEPTIONS, f"exception {index} {problem}"))
     return [item for item in advisories if item not in suppressed], findings
+
+
+def _matching_advisories(
+    entry: Mapping[str, str], advisories: Sequence[Advisory], key: str
+) -> set[Advisory]:
+    lock, version, advisory = entry["lock"], entry["version"], entry["advisory"]
+    return {
+        item
+        for item in advisories
+        if item.lock == lock
+        and package_key(item.ecosystem, item.package) == key
+        and item.version == version
+        and advisory in (item.advisory, *item.aliases)
+    }
 
 
 def exception_match(
@@ -846,17 +822,10 @@ def exception_match(
     key = package_key(lock_ecosystem(lock) or "", entry["package"])
     if version not in reports[lock].inventory.get(key, set()):
         return f"version {entry['package']}=={version} no longer matches {lock}", set()
-    matched = {
-        item
-        for item in advisories
-        if item.lock == lock
-        and package_key(item.ecosystem, item.package) == key
-        and item.version == version
-        and entry["advisory"] in (item.advisory, *item.aliases)
-    }
-    fixed = sorted({fix for item in matched for fix in item.fixes})
+    matched = _matching_advisories(entry, advisories, key)
     if not matched:
         return f"{entry['advisory']} matches no current finding", set()
+    fixed = sorted({fix for item in matched for fix in item.fixes})
     if fixed:
         return f"{entry['advisory']} now has a fix ({', '.join(fixed)})", set()
     if matched & suppressed:
@@ -864,13 +833,11 @@ def exception_match(
     return "", matched
 
 
-def audit_findings(root: Path, paths: Sequence[str], *, run: AuditRunner, today: date) -> list[str]:
-    """Audit every discovered lock; see the module docstring for the finding format."""
-    maintained = [path for path in paths if not is_fixture_program(path)]
-    locks = sorted(path for path in maintained if lock_ecosystem(path))
-    manifests = sorted(path for path in maintained if PurePosixPath(path).name in MANIFESTS)
-    findings = coverage_findings(root, locks, manifests)
+def _run_lock_auditors(
+    root: Path, locks: Sequence[str], run: AuditRunner
+) -> tuple[dict[str, LockReport], list[str]]:
     reports: dict[str, LockReport] = {}
+    findings: list[str] = []
     for lock in locks:
         name = PurePosixPath(lock).name
         if name not in AUDITORS and not name.startswith("requirements"):
@@ -880,12 +847,26 @@ def audit_findings(root: Path, paths: Sequence[str], *, run: AuditRunner, today:
             reports[lock] = audit_lock(root, lock, run)
         except AuditError as problem:
             findings.append(failure("auditor", lock, str(problem)))
-    advisories = [item for report in reports.values() for item in report.advisories]
+    return reports, findings
+
+
+def _read_exceptions_text(root: Path) -> str:
     try:
-        text = (root / EXCEPTIONS).read_text()
+        return (root / EXCEPTIONS).read_text()
     except OSError:
-        text = ""
-    remaining, invalid = exception_findings(advisories, reports, text, today)
+        return ""
+
+
+def audit_findings(root: Path, paths: Sequence[str], *, run: AuditRunner, today: date) -> list[str]:
+    """Audit every discovered lock; see the module docstring for the finding format."""
+    maintained = [path for path in paths if not is_fixture_program(path)]
+    locks = sorted(path for path in maintained if lock_ecosystem(path))
+    manifests = sorted(path for path in maintained if PurePosixPath(path).name in MANIFESTS)
+    findings = coverage_findings(root, locks, manifests)
+    reports, auditor_findings = _run_lock_auditors(root, locks, run)
+    findings.extend(auditor_findings)
+    advisories = [item for report in reports.values() for item in report.advisories]
+    remaining, invalid = exception_findings(advisories, reports, _read_exceptions_text(root), today)
     return [*sorted(findings), *map(advisory_finding, remaining), *invalid]
 
 
@@ -966,14 +947,24 @@ def frozen_exclusions(
     )
 
 
-def formatter_scope(paths: Sequence[str]) -> list[str]:
-    """Exclude I2's byte-frozen packages and grading payload."""
-    from raidar.contract.paths import agents_root, releases_file, workflows_root
-    from raidar.contract.releases import ReleaseKind, load_register
-    from raidar.grading.payload import runtime_files
+def _release_folder_and_digest(kind: Any, name: str, register: Any) -> tuple[Path, str]:
+    from raidar.contract.paths import agents_root, workflows_root
+    from raidar.contract.releases import ReleaseKind
     from raidar.subject.agent.definition import load_agent
     from raidar.subject.package.registry import load_stage_package
     from raidar.subject.releases import tree_workflow_digest
+
+    if kind is ReleaseKind.AGENT:
+        return agents_root(ROOT) / f"{name}.yaml", load_agent(agents_root(ROOT), name).digest
+    if kind is ReleaseKind.WORKFLOW:
+        return workflows_root(ROOT) / name, tree_workflow_digest(name, ROOT, register)
+    folder = ROOT / "lab/stages" / name
+    return folder, load_stage_package(folder).digest
+
+
+def _release_digest_maps() -> tuple[dict[str, str], dict[str, str]]:
+    from raidar.contract.paths import releases_file
+    from raidar.contract.releases import ReleaseKind, load_register
 
     register = load_register(releases_file(ROOT))
     released: dict[str, str] = {}
@@ -983,18 +974,18 @@ def formatter_scope(paths: Sequence[str]) -> list[str]:
             latest = register.latest(kind, name)
             if latest is None:
                 raise ValueError(f"no latest release for {kind}/{name}")
-            if kind is ReleaseKind.AGENT:
-                folder = agents_root(ROOT) / f"{name}.yaml"
-                digest = load_agent(agents_root(ROOT), name).digest
-            elif kind is ReleaseKind.WORKFLOW:
-                folder = workflows_root(ROOT) / name
-                digest = tree_workflow_digest(name, ROOT, register)
-            else:
-                folder = ROOT / "lab/stages" / name
-                digest = load_stage_package(folder).digest
+            folder, digest = _release_folder_and_digest(kind, name, register)
             relative = folder.relative_to(ROOT).as_posix()
             released[relative] = register.of(kind)[latest]
             current[relative] = digest
+    return released, current
+
+
+def formatter_scope(paths: Sequence[str]) -> list[str]:
+    """Exclude I2's byte-frozen packages and grading payload."""
+    from raidar.grading.payload import runtime_files
+
+    released, current = _release_digest_maps()
     payload = [path.relative_to(ROOT).as_posix() for path in runtime_files().values()]
     frozen = frozen_exclusions(released, current, payload)
     return [

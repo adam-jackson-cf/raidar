@@ -27,6 +27,21 @@ class ContainerError(RuntimeError):
     """Docker could not create, copy to or remove the container."""
 
 
+def _ensure_dir(path: Path) -> None:
+    path.mkdir(parents=True, exist_ok=True)
+
+
+def _copy_filtered_tree(scratch: Path, target_dir: Path, exclude: Sequence[str]) -> None:
+    for pattern in exclude:
+        for found in sorted(scratch.rglob(pattern.strip("/"))):
+            if found.is_dir() and not found.is_symlink():
+                shutil.rmtree(found, ignore_errors=True)
+            else:
+                found.unlink(missing_ok=True)
+    target_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(scratch, target_dir, dirs_exist_ok=True, symlinks=True)
+
+
 class PackContainer:
     """One offline container of ``image`` on ``docker_context``; use as ``async with``."""
 
@@ -124,24 +139,20 @@ class PackContainer:
         await self._must("cp", f"{source}/.", f"{self.name}:{target}")
 
     async def download_file(self, source: str, target: Path) -> None:
-        target.parent.mkdir(parents=True, exist_ok=True)
+        await asyncio.to_thread(_ensure_dir, target.parent)
         await self._must("cp", f"{self.name}:{source}", str(target))
 
     async def download_dir(self, source: str, target: Path) -> None:
-        target.mkdir(parents=True, exist_ok=True)
+        await asyncio.to_thread(_ensure_dir, target)
         await self._must("cp", f"{self.name}:{source}/.", str(target))
 
     async def download_dir_with_exclusions(
         self, source_dir: str, target_dir: Path, exclude: Sequence[str]
     ) -> None:
         """Copy a directory and drop excluded names host-side (names, at any depth)."""
-        with tempfile.TemporaryDirectory(prefix="raidar-stage-check-") as scratch:
-            await self.download_dir(source_dir, Path(scratch))
-            for pattern in exclude:
-                for found in sorted(Path(scratch).rglob(pattern.strip("/"))):
-                    if found.is_dir() and not found.is_symlink():
-                        shutil.rmtree(found, ignore_errors=True)
-                    else:
-                        found.unlink(missing_ok=True)
-            target_dir.mkdir(parents=True, exist_ok=True)
-            shutil.copytree(scratch, target_dir, dirs_exist_ok=True, symlinks=True)
+        scratch = Path(await asyncio.to_thread(tempfile.mkdtemp, prefix="raidar-stage-check-"))
+        try:
+            await self.download_dir(source_dir, scratch)
+            await asyncio.to_thread(_copy_filtered_tree, scratch, target_dir, exclude)
+        finally:
+            await asyncio.to_thread(shutil.rmtree, scratch, True)

@@ -115,3 +115,46 @@ test('malformed request targets answer 400 and leave the server available', asyn
     expect((await fetch(`${BASE}/api/experiments`)).status).toBe(404);
   }
 });
+
+test('oversized POST bodies return 413 and unsafe or oversized search regexes are rejected', async () => {
+  const huge = JSON.stringify({ run_id: 'r1', kind: 'note', note: 'x'.repeat(1_200_000) });
+  const tooLarge = await fetch(`${BASE}/api/annotations`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: huge,
+  });
+  expect(tooLarge.status).toBe(413);
+
+  fs.mkdirSync(path.join(dataRoot, 'runs'), { recursive: true });
+  fs.writeFileSync(
+    path.join(dataRoot, 'runs', 'regex-run.json'),
+    JSON.stringify({
+      run: { id: 'regex-run' },
+      spans: [{ id: 'regex-run:s1', name: 'tool', span_type: 'TOOL_CALL', status: 'OK', input_payload: 'a'.repeat(500) }],
+      annotations: [],
+    }),
+  );
+
+  const unsafe = await fetch(`${BASE}/api/runs/regex-run/search?regex=true&pattern=${encodeURIComponent('(a+)+$')}`);
+  expect(unsafe.status).toBe(200);
+  expect((await unsafe.json()).error).toBe('unsafe regex');
+
+  const tooLong = await fetch(`${BASE}/api/runs/regex-run/search?regex=true&pattern=${'a'.repeat(250)}`);
+  expect(tooLong.status).toBe(200);
+  expect((await tooLong.json()).error).toBe('search pattern too long');
+
+  // Concurrent annotation mutations serialize without losing updates.
+  const created = await Promise.all(
+    [1, 2, 3, 4].map((idx) =>
+      fetch(`${BASE}/api/annotations`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ run_id: 'regex-run', kind: 'note', note: `n-${idx}` }),
+      }).then((r) => r.json()),
+    ),
+  );
+  const listed = await (await fetch(`${BASE}/api/annotations?run_id=regex-run`)).json();
+  expect(listed).toHaveLength(4);
+  await Promise.all(created.map((item) => fetch(`${BASE}/api/annotations/${item.id}`, { method: 'DELETE' })));
+  expect(await (await fetch(`${BASE}/api/annotations?run_id=regex-run`)).json()).toEqual([]);
+});

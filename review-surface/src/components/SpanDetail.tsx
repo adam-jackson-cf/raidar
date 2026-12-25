@@ -27,7 +27,15 @@ function CopyPayloadButton({ payload }: { payload: string }) {
   );
 }
 
-function PayloadSection({ title, payload }: { title: string; payload: string }) {
+export function PayloadSection({
+  title,
+  payload,
+  background = 'rgba(255,255,255,0.02)',
+}: {
+  title: string;
+  payload: string;
+  background?: string;
+}) {
   const parsed = tryParseJson(payload);
   const isStructured = parsed !== undefined && parsed !== null && typeof parsed === 'object';
   return (
@@ -40,7 +48,7 @@ function PayloadSection({ title, payload }: { title: string; payload: string }) 
       </div>
       <div
         className="sb max-h-72 overflow-auto rounded p-2"
-        style={{ background: 'rgba(255,255,255,0.02)', border: `1px solid ${C.border}` }}
+        style={{ background, border: `1px solid ${C.border}` }}
       >
         {isStructured ? (
           <JsonView data={parsed} />
@@ -61,10 +69,14 @@ export function SpanDetail({
   span,
   annotations,
   onAnnotate,
+  headerActions,
+  payloadBackground,
 }: {
   span: Span;
   annotations: Annotation[];
-  onAnnotate: () => void;
+  onAnnotate?: () => void;
+  headerActions?: React.ReactNode;
+  payloadBackground?: string;
 }) {
   const info = SPAN_TYPE_INFO[span.span_type];
   const isErr = span.status === 'ERROR';
@@ -89,14 +101,16 @@ export function SpanDetail({
             </span>
           )}
           <div className="flex-1" />
-          <button
-            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] transition hover:bg-white/10"
-            style={{ color: C.accent, border: `1px solid ${C.selectedBorder}` }}
-            onClick={onAnnotate}
-          >
-            <MessageSquarePlus className="size-3" />
-            Annotate this span
-          </button>
+          {headerActions ?? (
+            <button
+              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] transition hover:bg-white/10"
+              style={{ color: C.accent, border: `1px solid ${C.selectedBorder}` }}
+              onClick={onAnnotate}
+            >
+              <MessageSquarePlus className="size-3" />
+              Annotate this span
+            </button>
+          )}
         </div>
         <div className="num text-sm font-medium" style={{ color: C.fg4 }}>
           {span.name}
@@ -130,8 +144,12 @@ export function SpanDetail({
         <div style={{ color: C.fg0 }}>{span.id}</div>
       </div>
 
-      {span.input_payload && <PayloadSection title="Input" payload={span.input_payload} />}
-      {span.output_payload && <PayloadSection title="Output" payload={span.output_payload} />}
+      {span.input_payload && (
+        <PayloadSection title="Input" payload={span.input_payload} background={payloadBackground} />
+      )}
+      {span.output_payload && (
+        <PayloadSection title="Output" payload={span.output_payload} background={payloadBackground} />
+      )}
 
       {spanAnnotations.length > 0 && (
         <div>

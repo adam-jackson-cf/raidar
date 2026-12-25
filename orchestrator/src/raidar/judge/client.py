@@ -11,9 +11,11 @@ personal agent-harness install for it (design memo §3.5).
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import queue
+import socket
 import threading
 import time
 from collections.abc import Mapping
@@ -104,59 +106,135 @@ class Transport(Protocol):
     ) -> TransportResponse: ...
 
 
+def _abort_response(response: Any) -> None:
+    raw = getattr(response, "raw", None)
+    fp = getattr(raw, "_fp", None)
+    sock = getattr(getattr(getattr(fp, "fp", None), "raw", None), "_sock", None)
+    if sock is not None:
+        with contextlib.suppress(OSError):
+            sock.shutdown(socket.SHUT_RDWR)
+        with contextlib.suppress(OSError):
+            sock.close()
+        return
+    close = getattr(response, "close", None)
+    if callable(close):
+        with contextlib.suppress(Exception):
+            close()
+
+
+@dataclass(frozen=True)
+class _PostRequest:
+    url: str
+    headers: Mapping[str, str]
+    body: bytes
+    timeout_s: float
+    deadline: float
+
+
+class _ActiveResponse:
+    """Thread-safe handle to the in-flight response so timeout can abort it."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._response: Any = None
+        self.cancelled = threading.Event()
+
+    def attach(self, response: Any) -> bool:
+        with self._lock:
+            if self.cancelled.is_set():
+                return False
+            self._response = response
+            return True
+
+    def clear(self) -> None:
+        with self._lock:
+            self._response = None
+
+    def cancel(self) -> None:
+        with self._lock:
+            self.cancelled.set()
+            response = self._response
+            self._response = None
+        if response is not None:
+            _abort_response(response)
+
+
 class RequestsTransport:
     """POST with a total deadline, like ``AbortSignal.timeout`` in ``jev.ts``.
 
     ``requests`` timeouts bound the connect and each socket read, so a response
     that trickles in can run far past them. The request runs on a daemon worker
-    that streams the body and stops at the deadline; the caller waits at most
-    ``timeout_s`` in total and then raises ``TransportTimeoutError``.
+    that streams the body (capped at ``max_response_bytes``) and stops at the
+    deadline; when the caller times out, it cancels and closes any open response
+    so the worker unblocks and exits promptly.
     """
 
     _CHUNK = 16_384
+    _MAX_RESPONSE_BYTES = 1_048_576
+    _JOIN_GRACE_S = 0.05
+
+    def __init__(self, *, max_response_bytes: int = _MAX_RESPONSE_BYTES) -> None:
+        self._max_response_bytes = max_response_bytes
 
     def post(
         self, url: str, *, headers: Mapping[str, str], body: bytes, timeout_s: float
     ) -> TransportResponse:
         deadline = time.monotonic() + timeout_s
+        request = _PostRequest(url, headers, body, timeout_s, deadline)
         outcome: queue.Queue[TransportResponse | Exception] = queue.Queue(maxsize=1)
+        active = _ActiveResponse()
 
         def work() -> None:
             try:
-                outcome.put(self._send(url, headers, body, timeout_s, deadline))
+                outcome.put(self._send(request, active))
             except Exception as error:  # handed to the caller, which re-raises it
                 outcome.put(error)
 
-        threading.Thread(target=work, name="jev-request", daemon=True).start()
+        thread = threading.Thread(target=work, name="jev-request", daemon=True)
+        thread.start()
         try:
             result = outcome.get(timeout=max(0.0, deadline - time.monotonic()))
         except queue.Empty:
+            active.cancel()
+            thread.join(timeout=self._JOIN_GRACE_S)
             raise TransportTimeoutError from None
         if isinstance(result, Exception):
             raise result
         return result
 
-    def _send(
-        self,
-        url: str,
-        headers: Mapping[str, str],
-        body: bytes,
-        timeout_s: float,
-        deadline: float,
-    ) -> TransportResponse:
+    def _read_bounded(self, response: Any, deadline: float, active: _ActiveResponse) -> bytes:
+        chunks: list[bytes] = []
+        total = 0
+        for chunk in response.iter_content(self._CHUNK):
+            if active.cancelled.is_set() or time.monotonic() > deadline:
+                raise TransportTimeoutError
+            total += len(chunk)
+            if total > self._max_response_bytes:
+                raise TransportError("Jev response exceeded byte limit")
+            chunks.append(chunk)
+        return b"".join(chunks)
+
+    def _send(self, request: _PostRequest, active: _ActiveResponse) -> TransportResponse:
         try:
             with requests.post(
-                url, headers=dict(headers), data=body, timeout=timeout_s, stream=True
+                request.url,
+                headers=dict(request.headers),
+                data=request.body,
+                timeout=request.timeout_s,
+                stream=True,
             ) as response:
-                chunks = []
-                for chunk in response.iter_content(self._CHUNK):
-                    if time.monotonic() > deadline:
-                        raise TransportTimeoutError
-                    chunks.append(chunk)
-                return TransportResponse(response.status_code, b"".join(chunks))
+                if not active.attach(response):
+                    raise TransportTimeoutError
+                try:
+                    payload = self._read_bounded(response, request.deadline, active)
+                finally:
+                    active.clear()
+                return TransportResponse(response.status_code, payload)
         except requests.Timeout as error:
             raise TransportTimeoutError from error
         except requests.RequestException as error:
+            if active.cancelled.is_set():
+                raise TransportTimeoutError from error
             raise TransportError from error
 
 

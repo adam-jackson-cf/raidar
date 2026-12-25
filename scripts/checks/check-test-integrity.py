@@ -128,17 +128,18 @@ def is_production_file(path: str) -> bool:
     return not is_test_file(path) and bool(OWNED_PACKAGES & {*pure.parts[:-1], pure.stem})
 
 
+def _record_import_aliases(node: ast.Import, names: dict[str, str]) -> None:
+    for alias in node.names:
+        top = alias.name.split(".")[0]
+        names[alias.asname or top] = alias.name if alias.asname else top
+
+
 def import_map(tree: ast.Module) -> dict[str, str]:
     """Local name -> dotted origin for the file's absolute imports."""
     names: dict[str, str] = {}
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
-            for alias in node.names:
-                if alias.asname:
-                    names[alias.asname] = alias.name
-                else:
-                    top = alias.name.split(".")[0]
-                    names[top] = top
+            _record_import_aliases(node, names)
         elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
             for alias in node.names:
                 names[alias.asname or alias.name] = f"{node.module}.{alias.name}"
@@ -166,45 +167,53 @@ def snippet(node: ast.AST) -> str:
     return " ".join(ast.unparse(node).split())[:80]
 
 
+def _call_mock_targets(node: ast.Call) -> list[tuple[ast.expr, str, str]]:
+    targets: list[tuple[ast.expr, str, str]] = []
+    function = ast.unparse(node.func)
+    positional = [item for item in node.args if not isinstance(item, ast.Starred)]
+    if PATCH_CALL.search(function) and positional:
+        targets.append(
+            (
+                positional[0],
+                "test patches or mocks the repository's own code",
+                "drive the behaviour through the public entry point and fake only "
+                "third-party or OS boundaries",
+            )
+        )
+    if MOCK_CALL.search(function):
+        targets.extend(
+            (
+                item.value,
+                "test builds a mock of the repository's own code",
+                "use the real owned object through the public entry point",
+            )
+            for item in node.keywords
+            if item.arg in {"spec", "spec_set"}
+        )
+    return targets
+
+
+def _assign_mock_targets(node: ast.Assign | ast.AnnAssign) -> list[tuple[ast.expr, str, str]]:
+    assigned = node.targets if isinstance(node, ast.Assign) else [node.target]
+    return [
+        (
+            target.value,
+            "test replaces an attribute of the repository's own code",
+            "drive the behaviour through the public entry point instead of rebinding owned names",
+        )
+        for target in assigned
+        if isinstance(target, ast.Attribute)
+    ]
+
+
 def self_mocking(path: str, tree: ast.Module, imports: dict[str, str]) -> Iterator[Finding]:
     for node in ast.walk(tree):
-        if not isinstance(node, ast.Call | ast.Assign | ast.AnnAssign):
-            continue
-        targets: list[tuple[ast.expr, str, str]] = []
         if isinstance(node, ast.Call):
-            function = ast.unparse(node.func)
-            positional = [item for item in node.args if not isinstance(item, ast.Starred)]
-            if PATCH_CALL.search(function) and positional:
-                targets.append(
-                    (
-                        positional[0],
-                        "test patches or mocks the repository's own code",
-                        "drive the behaviour through the public entry point and fake only "
-                        "third-party or OS boundaries",
-                    )
-                )
-            if MOCK_CALL.search(function):
-                targets.extend(
-                    (
-                        item.value,
-                        "test builds a mock of the repository's own code",
-                        "use the real owned object through the public entry point",
-                    )
-                    for item in node.keywords
-                    if item.arg in {"spec", "spec_set"}
-                )
+            targets = _call_mock_targets(node)
+        elif isinstance(node, ast.Assign | ast.AnnAssign):
+            targets = _assign_mock_targets(node)
         else:
-            assigned = node.targets if isinstance(node, ast.Assign) else [node.target]
-            targets.extend(
-                (
-                    target.value,
-                    "test replaces an attribute of the repository's own code",
-                    "drive the behaviour through the public entry point instead of rebinding "
-                    "owned names",
-                )
-                for target in assigned
-                if isinstance(target, ast.Attribute)
-            )
+            continue
         for target, problem, repair in targets:
             origin = resolve(target, imports)
             if owned(origin):
@@ -213,21 +222,21 @@ def self_mocking(path: str, tree: ast.Module, imports: dict[str, str]) -> Iterat
                 )
 
 
+def _evasion_hits(node: ast.AST) -> list[ast.expr | ast.stmt]:
+    if isinstance(node, DEFINITIONS):
+        return [item for item in node.decorator_list if EVASION_DECORATOR.search(ast.unparse(item))]
+    if isinstance(node, ast.Call):
+        return [node] if EVASION_CALL.search(ast.unparse(node.func)) else []
+    if isinstance(node, ast.Assign | ast.AnnAssign):
+        return [node] if EVASION_MARK.search(ast.unparse(node)) else []
+    return []
+
+
 def evasion(path: str, tree: ast.Module) -> Iterator[Finding]:
     repair = "make the test pass, or waive the path with a justified exception"
     problem = "test skips, expects failure or retries instead of passing"
     for node in ast.walk(tree):
-        if isinstance(node, DEFINITIONS):
-            hits: list[ast.expr | ast.stmt] = [
-                item for item in node.decorator_list if EVASION_DECORATOR.search(ast.unparse(item))
-            ]
-        elif isinstance(node, ast.Call):
-            hits = [node] if EVASION_CALL.search(ast.unparse(node.func)) else []
-        elif isinstance(node, ast.Assign | ast.AnnAssign):
-            hits = [node] if EVASION_MARK.search(ast.unparse(node)) else []
-        else:
-            continue
-        for hit in hits:
+        for hit in _evasion_hits(node):
             yield Finding(
                 path, EVASION, f"line {hit.lineno}", f"{problem} ({snippet(hit)})", repair
             )
@@ -272,21 +281,25 @@ def hook_tokens(path: str, source: str) -> Iterator[Finding]:
             )
 
 
+def _collect_node_names(node: ast.AST, skip: frozenset[int], names: set[str]) -> None:
+    if isinstance(node, ast.Name):
+        names.add(node.id)
+    elif isinstance(node, ast.Attribute):
+        names.add(node.attr)
+    elif isinstance(node, ast.Import | ast.ImportFrom):
+        for alias in node.names:
+            names.update(alias.name.split("."))
+    elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+        names.add(node.value)
+    elif isinstance(node, DEFINITIONS) and id(node) not in skip:
+        names.add(node.name)
+
+
 def used_names(tree: ast.Module, skip: frozenset[int] = frozenset()) -> set[str]:
     """Names a module uses; ``skip`` holds ``id()`` of definition nodes to leave out."""
     names: set[str] = set()
     for node in ast.walk(tree):
-        if isinstance(node, ast.Name):
-            names.add(node.id)
-        elif isinstance(node, ast.Attribute):
-            names.add(node.attr)
-        elif isinstance(node, ast.Import | ast.ImportFrom):
-            for alias in node.names:
-                names.update(alias.name.split("."))
-        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
-            names.add(node.value)
-        elif isinstance(node, DEFINITIONS) and id(node) not in skip:
-            names.add(node.name)
+        _collect_node_names(node, skip, names)
     return names
 
 
@@ -332,40 +345,40 @@ def click_registered(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
     )
 
 
-def externally_loaded(root: Path, production: dict[str, ast.Module]) -> set[tuple[str, str]]:
-    """``(path, symbol)`` pairs a third party loads by name, so no production code names them."""
-    strings = (
-        node.value
-        for tree in production.values()
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Constant) and isinstance(node.value, str)
-    )
-    modules = {path: split for path in production if (split := source_split(path))}
-    named = object_references(strings) | entry_point_references(
-        root, {project for project, _ in modules.values()}
-    )
-    loaded = {
-        (path, node.name)
-        for path, tree in production.items()
-        for node in tree.body
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and click_registered(node)
-    }
-    loaded.update(
-        (path, symbol)
-        for path, (_, module) in modules.items()
-        for reference, symbol in named
-        if reference == module
-    )
+def _string_constants(production: dict[str, ast.Module]) -> Iterator[str]:
+    for tree in production.values():
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                yield node.value
+
+
+def _click_registered_symbols(production: dict[str, ast.Module]) -> set[tuple[str, str]]:
+    loaded: set[tuple[str, str]] = set()
+    for path, tree in production.items():
+        for node in tree.body:
+            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and click_registered(node):
+                loaded.add((path, node.name))
     return loaded
 
 
-def symbols_only_tests_use(
-    root: Path, production: dict[str, ast.Module], tests: dict[str, ast.Module]
-) -> list[Finding]:
-    """Public top-level production symbols that tests name and no other production file does."""
+def externally_loaded(root: Path, production: dict[str, ast.Module]) -> set[tuple[str, str]]:
+    """``(path, symbol)`` pairs a third party loads by name, so no production code names them."""
+    modules = {path: split for path in production if (split := source_split(path))}
+    projects = {project for project, _ in modules.values()}
+    named = object_references(_string_constants(production)) | entry_point_references(
+        root, projects
+    )
+    loaded = _click_registered_symbols(production)
+    for path, (_, module) in modules.items():
+        loaded.update((path, symbol) for reference, symbol in named if reference == module)
+    return loaded
+
+
+def _public_production_symbols(
+    production: dict[str, ast.Module], loaded: set[tuple[str, str]]
+) -> tuple[list[tuple[str, str, int]], set[str]]:
     defined: list[tuple[str, str, int]] = []
     production_uses: set[str] = set()
-    loaded = externally_loaded(root, production)
     for path, tree in production.items():
         own = frozenset(id(node) for node in tree.body if isinstance(node, DEFINITIONS))
         production_uses |= used_names(tree, own)
@@ -376,10 +389,24 @@ def symbols_only_tests_use(
             and not node.name.startswith("_")
             and (path, node.name) not in loaded
         )
+    return defined, production_uses
+
+
+def _first_test_uses(tests: dict[str, ast.Module]) -> dict[str, str]:
     test_uses: dict[str, str] = {}
     for path, tree in sorted(tests.items()):
         for name in used_names(tree):
             test_uses.setdefault(name, path)
+    return test_uses
+
+
+def symbols_only_tests_use(
+    root: Path, production: dict[str, ast.Module], tests: dict[str, ast.Module]
+) -> list[Finding]:
+    """Public top-level production symbols that tests name and no other production file does."""
+    loaded = externally_loaded(root, production)
+    defined, production_uses = _public_production_symbols(production, loaded)
+    test_uses = _first_test_uses(tests)
     return [
         Finding(
             path,

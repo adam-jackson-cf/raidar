@@ -482,10 +482,10 @@
           }
         },
         "definition-coverage@6": {
-          "digest": "ff0fdfa406a176aa6e00e30865a1bf1ae5ffc17db67322d2faaaa192fcfa9ce7",
+          "digest": "ab2e7418b9013bed70194b59dab73d3e996fa676ce229144342f7df3ef697697",
           "metadata": {
             "implementation": "raidar.scoring.definition_coverage:definition_coverage_scorer",
-            "implementation_digest": "df81534de4762fb1c40488c31fa7cc14380faab754a959d4817cdfb49ab54c95",
+            "implementation_digest": "a1ca5e4b6c11100e270f66e752f7b11f63f3210464acbfcfadbdd8e5cacfe74c",
             "manifest": {
               "description": "FXL process audit stage A as recorded readings: for each required issue unit of a checkpoint's define stage, Jev scores each criterion citing it (its statement, aspects and examples) on three levels (other behaviour, concerns it, states it). Per-unit and per-criterion level probabilities and every raw Jev call are kept in the Assessment's raw payloads; the observations only count and average them. No cut-off is applied: FXL's own review found its audit cut-offs uncalibrated. Not applicable without a define stage.",
               "evidence_required": [
@@ -927,10 +927,10 @@
           }
         },
         "test-coverage@6": {
-          "digest": "66581164b08c6dc97b0cfb6466713ae61990a9d677001b6490962bcfbb8d4695",
+          "digest": "222ea634e14bd30875dff2dbea9a714febffcb4c02344b30a43e5e0635d8c3e5",
           "metadata": {
             "implementation": "raidar.scoring.test_coverage:make_test_coverage_scorer",
-            "implementation_digest": "98aa7329033d5df69732bc0fd3f03765cbf847a4d7bf7b9469e14d61294e29a6",
+            "implementation_digest": "d4412ae02c163b69bd7e6d7f94c4a06121138e0c2720438987ec07cdc1370763",
             "manifest": {
               "description": "FXL process audit stage B as recorded readings: for each criterion of a checkpoint's sealed definition, Jev scores each of the builder's final mapped tests (source and one hop of helpers, from the retained test files) on three levels (never runs the situation, runs it but would still pass, would fail if the behaviour were wrong). A test with no real assertion, or marked skipped, is held to level 1 as FXL does. Per-criterion and per-test probabilities and every raw Jev call are kept in the Assessment's raw payloads; the observations only count and average them. No cut-off is applied. Not applicable without a define stage.",
               "evidence_required": [
@@ -1075,7 +1075,7 @@
       "tree-sitter-language-pack": "0.13.0"
     }
   },
-  "document_sha256": "6a8a470e25137f6a004a3821b0dbdcf4fc19f7d0804e407bb4656fc091741137",
+  "document_sha256": "4b40834c869d1e167b8e6fce252f8ee94491e43f08bea8f3e8150d6aa1cc4a8b",
   "execution": {
     "arms": {
       "define": {
@@ -1093,11 +1093,11 @@
           "version_pin": "0.156.1",
           "workflow_skills": "placement.skills .agents/skills in the workspace /app"
         },
-        "digest": "3a0aa0e159acfc6e8671facad7063131a49f205ea789d45ab2294f34466a4581",
+        "digest": "f000b86d5f4c373d90346574817852007c7bbc1c13ee5fd76bee1f08f3b42bf7",
         "model": "gpt-6-luna",
         "packages": {
           "raidar/define": {
-            "check": "4a4f925af31c246b03646545a7b513a02842058d3d9a08e048613d6a21f21e7b",
+            "check": "74c9e2bdc742f5027bc7e653fcbec0998eb9dc737826da5a6b7e63efe8032b3e",
             "installed": {
               "arm64": "87a661324809e016ebe23ae0c1a77f3730cfd05a7d89246f0c471d602990cf2c"
             },
@@ -1113,15 +1113,15 @@
           }
         },
         "primitive_code": {
-          "acceptance-reply/1": "5e3754d524c6d9cc84d0be5849749c21856a1b700a590270b1414ab9ecf385b9",
-          "frame/1": "07826fa1e159794535b6f6c2db280cdc36d0e1004b2783e4c9198294c6e6fa3f",
-          "gate/1": "8e18bae64d0ad00bb095b7a2b6a9f6f6878251411e9fb04c457cf8857f4c26a9",
-          "install/1": "89862f354714787d2c52d7c287ccd658c4820d3125f26236c2eea09547a70afe",
-          "jev-judge/1": "0e6ac135ed7fc99b5c24240e9b8644bc9e4809cd241efa7fb6585274504c4c2a",
-          "outputs/1": "b6d0648d1ace0bc1233e4be6d76f4c161bc54c42f72ac0f615a34b951e7c16e1",
-          "runner/1": "aff17a4b8660fa4e10adab1ebb6ef191b0b08d23140bafc174b22c096d06724e",
-          "setup/1": "537b1ff71744f3e5a10f5d9a82ee39fcec06124b666f73d7c3b3cc3e1a9db412",
-          "stop/1": "59b5b97980a32ec81c9e42cdc7591a603d42a4a639702c588a695ac92cbe23d8"
+          "acceptance-reply/1": "c23e143d1cab84156fe18de9d81980db9eea69d797a212d1674c995e03b9092d",
+          "frame/1": "68c37e4a4d59a7602adbb9d4b884ecfa9a880f1fbf4d02a6cfb8743a69052ac5",
+          "gate/1": "96360f5f6cbba0943c2748afb7a5ad02a8be1e365d3814dde1efc81ed0d93d17",
+          "install/1": "9642d8b9f6f4fc3753581f4de4c7248b8c854fad6d1d5a62e558e37279646c2c",
+          "jev-judge/1": "f74e79502859ef5172706634efe95bdf6aeac4e3e8bad4a2e340e967bc5a5130",
+          "outputs/1": "95ec636048a777a264ae478dd4821a584589fb08b0a33af2db8c23c2e2958fcb",
+          "runner/1": "583f7ce96ef8bf86ccee94e85d2e8baf149375f29acad0e5a5b685ef1fb49a5d",
+          "setup/1": "240407fba85b607c51ef86d3e66e151122ca2c67c5591add0c4ac3c06b8a9f92",
+          "stop/1": "f5a14c1b29bf547716ceb542834eb69e26dc7074c47ad7952dfaf701c270ede0"
         },
         "provider": "openai",
         "reasoning": "low",
@@ -1871,9 +1871,9 @@
             "task_sha256": "70e93e9882fd776df49d4ae9fe3d9f9cef30c5dba69916db6b398cb942ad55c2",
             "validation": {
               "grader": {
-                "environment_id": "sha256:e0044b07679a3b973081c381f8d3a64d6b0b32e84c0debb82069887ab984a8c1",
+                "environment_id": "sha256:7d5d77ef653e83b668356835beb31c6c551621cba33ff47562989a7eea770e1b",
                 "image": "raidar-oracle-grader:963c14e63ff5e15d",
-                "implementation_sha256": "07440ba8195613cde4fe29c79f76795314ae9a3566cec3bd3d7ff331e3a3eb26"
+                "implementation_sha256": "a918650bba118541ad111baf1e57d856506e4fa8b3050abc9703a708b1b10861"
               },
               "not_run": [
                 "native_parity_positive",
@@ -1949,7 +1949,7 @@
     "source_sha256": "4dd521c579c73d034efef5a4d59362c0435cfd435941533683355349e21a426a",
     "spec_sha256": "2359426059dd780f1fc95da443a4e9045b8611314b7636abdc6e44e4e3e8d229"
   },
-  "lock_sha256": "96b042566599b85f470995e10132d6aa2bb006f33e2a94e1911b9797356cc721",
+  "lock_sha256": "e643bdbe05806eab87a4acf8139ce459ed2724757d672ea2e305cd8949f2c021",
   "lock_version": 5,
   "overrides": {
     "flags": {},
@@ -1957,8 +1957,8 @@
   },
   "sections": {
     "analysis": "f7f0b52ed6909ba0f3864eb9e7f7d513625da8dc445234304b8aa033c4343cb6",
-    "assessment": "61ba0b991b1e40b31d03f28f3fa7cb07f5a3b16c6105cd8ba89cf172306b1756",
-    "execution": "96b042566599b85f470995e10132d6aa2bb006f33e2a94e1911b9797356cc721",
+    "assessment": "d237d11fb65e14421607f996e7a238cc7a4227ce9c2a2c21ecff03df53e56189",
+    "execution": "e643bdbe05806eab87a4acf8139ce459ed2724757d672ea2e305cd8949f2c021",
     "toolchain": "5e3520d40d1e68176ce0eef0d9b08ae5f12a86c806ce18504064b9be0e4600ff"
   },
   "spec": {

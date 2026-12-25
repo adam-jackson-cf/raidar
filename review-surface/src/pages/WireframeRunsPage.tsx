@@ -1,21 +1,14 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type RefObject } from 'react';
-import { ChevronDown, ChevronRight, MessageSquarePlus, Search, SlidersHorizontal, X } from 'lucide-react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { GateChips } from '@/components/GateChips';
-import { SearchPanel } from '@/components/SearchPanel';
-import { SpanTree } from '@/components/SpanTree';
+import { useEffect, useMemo, useState, type ChangeEvent } from 'react';
+import { ChevronDown, ChevronRight, Search, SlidersHorizontal } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { C } from '@/presentation/colors';
 import { api } from '@/api/client';
-import type { Annotation, AnnotationKind, RunRecord, RunDetail as RunDetailData, Span } from '@/api/types';
-import { WireframeAnnotationCards } from './wireframe-components/WireframeAnnotationCards';
+import type { RunRecord } from '@/api/types';
+import { WireframeRunDetailPanel } from './wireframe-components/WireframeRunDetailPanel';
 import { WireframeRunListItem } from './wireframe-components/WireframeRunListItem';
-import { WireframeRunHeader } from './wireframe-components/WireframeRunHeader';
-import { WireframeScorecardPanel } from './wireframe-components/WireframeScorecardPanel';
-import { WireframeSpanDetail } from './wireframe-components/WireframeSpanDetail';
 import { compactSpec } from './wireframe-components/wireframeLabels';
 
-const KIND_ORDER: Record<Annotation['kind'], number> = { issue: 0, note: 1, good: 2 };
 type SyntheticFilterValue = 'synthetic' | 'real';
 
 const SYNTHETIC_FILTER_OPTIONS: Array<{ value: SyntheticFilterValue; label: string }> = [
@@ -26,12 +19,6 @@ const SYNTHETIC_FILTER_OPTIONS: Array<{ value: SyntheticFilterValue; label: stri
 function truncateProblemLabel(value: string, maxChars = 18) {
   if (value.length <= maxChars) return value;
   return `${value.slice(0, maxChars - 1)}…`;
-}
-
-function sortedAnnotations(annotations: Annotation[]): Annotation[] {
-  return [...annotations].sort(
-    (a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.created_at - b.created_at,
-  );
 }
 
 function providerValue(run: RunRecord) {
@@ -52,572 +39,485 @@ function runGroupKey(run: RunRecord) {
   return `${run.problem}::${run.arm}::${run.agent_spec}`;
 }
 
-function WireframeRunList({
-  runs,
-  selectedRunId,
-  onSelectRun,
-  isLoading,
+type GroupedProblem = {
+  problem: string;
+  synthetic: boolean;
+  arms: Array<{
+    arm: string;
+    blocks: Array<{ arm: string; experimentId: string; agentSpec: string; runs: RunRecord[] }>;
+  }>;
+};
+
+function groupRunsByProblem(filtered: RunRecord[]): GroupedProblem[] {
+  const byExperiment = new Map<
+    string,
+    { problem: string; arm: string; experimentId: string; agentSpec: string; runs: RunRecord[] }
+  >();
+  for (const run of filtered) {
+    const key = runGroupKey(run);
+    const entry = byExperiment.get(key) ?? {
+      problem: run.problem,
+      arm: run.arm,
+      experimentId: key,
+      agentSpec: run.agent_spec,
+      runs: [],
+    };
+    entry.runs.push(run);
+    byExperiment.set(key, entry);
+  }
+  const byProblem = new Map<string, GroupedProblem>();
+  for (const block of byExperiment.values()) {
+    const problem = byProblem.get(block.problem) ?? { problem: block.problem, synthetic: false, arms: [] };
+    problem.synthetic = problem.synthetic || block.runs.some((run) => run.synthetic);
+    let arm = problem.arms.find((item) => item.arm === block.arm);
+    if (!arm) {
+      arm = { arm: block.arm, blocks: [] };
+      problem.arms.push(arm);
+    }
+    arm.blocks.push({
+      arm: block.arm,
+      experimentId: block.experimentId,
+      agentSpec: block.agentSpec,
+      runs: block.runs,
+    });
+    byProblem.set(block.problem, problem);
+  }
+  return [...byProblem.values()];
+}
+
+function toggleNonEmptySelection<T>(current: T[], value: T): T[] {
+  if (!current.includes(value)) return [...current, value];
+  return current.length === 1 ? current : current.filter((item) => item !== value);
+}
+
+function FilterCheckboxGroup<T extends string>({
+  title,
+  options,
+  selected,
+  onToggle,
+  renderLabel,
+  scrollable = false,
 }: {
-  runs: RunRecord[];
+  title: string;
+  options: T[];
+  selected: T[];
+  onToggle: (value: T) => void;
+  renderLabel: (value: T) => React.ReactNode;
+  scrollable?: boolean;
+}) {
+  return (
+    <div>
+      <div className="mb-1 text-[9px] font-semibold uppercase tracking-wide" style={{ color: C.fg0 }}>
+        {title}
+      </div>
+      <div className={scrollable ? 'max-h-32 space-y-1 overflow-auto' : 'space-y-1'}>
+        {options.map((option) => (
+          <label key={option} className="flex cursor-pointer items-center gap-2 rounded px-1 py-0.5 hover:bg-white/5" style={{ color: C.fg2 }}>
+            <input type="checkbox" checked={selected.includes(option)} onChange={() => onToggle(option)} />
+            {renderLabel(option)}
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+type WireframeRunFilterPopoverProps = {
+  providerOptions: string[];
+  agentSpecOptions: string[];
+  selectedProviders: string[];
+  selectedAgentSpecs: string[];
+  selectedSynthetic: SyntheticFilterValue[];
+  onToggleProvider: (provider: string) => void;
+  onToggleAgentSpec: (spec: string) => void;
+  onToggleSynthetic: (value: SyntheticFilterValue) => void;
+};
+
+function WireframeRunFilterPopover({
+  providerOptions,
+  agentSpecOptions,
+  selectedProviders,
+  selectedAgentSpecs,
+  selectedSynthetic,
+  onToggleProvider,
+  onToggleAgentSpec,
+  onToggleSynthetic,
+}: WireframeRunFilterPopoverProps) {
+  const syntheticLabels = new Map(SYNTHETIC_FILTER_OPTIONS.map((opt) => [opt.value, opt.label]));
+  return (
+    <div
+      className="absolute left-auto right-0 top-full z-30 mt-1 w-64 rounded-md border p-2 text-[10px] shadow-xl"
+      style={{ borderColor: C.selectedBorder, background: C.popover }}
+    >
+      <div className="grid gap-2">
+        <FilterCheckboxGroup title="Provider" options={providerOptions} selected={selectedProviders} onToggle={onToggleProvider} renderLabel={(provider) => providerLabel(provider)} />
+        <FilterCheckboxGroup title="Agent spec" options={agentSpecOptions} selected={selectedAgentSpecs} onToggle={onToggleAgentSpec} renderLabel={(spec) => <span className="truncate" title={spec}>{compactSpec(spec)}</span>} scrollable />
+        <FilterCheckboxGroup title="Synthetic" options={SYNTHETIC_FILTER_OPTIONS.map((opt) => opt.value)} selected={selectedSynthetic} onToggle={onToggleSynthetic} renderLabel={(value) => syntheticLabels.get(value) ?? value} />
+      </div>
+    </div>
+  );
+}
+
+function WireframeSpecBlock({
+  armKey,
+  block,
+  selectedRunId,
+  collapsed,
+  onToggle,
+  onSelectRun,
+}: {
+  armKey: string;
+  block: GroupedProblem['arms'][number]['blocks'][number];
   selectedRunId: string | undefined;
-  isLoading: boolean;
+  collapsed: boolean;
+  onToggle: () => void;
   onSelectRun: (id: string) => void;
 }) {
+  return (
+    <div key={`${armKey}:${block.experimentId}`} className="flex flex-col gap-1">
+      <div className="flex items-center gap-1.5 px-2 text-[9px]" style={{ color: C.fg1 }}>
+        <button
+          type="button"
+          className="inline-flex size-4 shrink-0 items-center justify-center rounded hover:bg-white/5"
+          aria-label={collapsed ? 'Expand agent spec' : 'Collapse agent spec'}
+          onClick={onToggle}
+        >
+          {collapsed ? <ChevronRight size={11} /> : <ChevronDown size={11} />}
+        </button>
+        <span className="truncate text-[10px]" style={{ color: C.cyan }} title={block.agentSpec}>
+          {compactSpec(block.agentSpec)}
+        </span>
+        <span className="ml-auto">{block.runs.length} runs</span>
+      </div>
+      {!collapsed && (
+        <div className="flex flex-col gap-1 px-1">
+          {block.runs.map((run, index) => (
+            <WireframeRunListItem
+              key={run.id}
+              run={run}
+              previousRun={block.runs[index - 1]}
+              selected={selectedRunId === run.id}
+              onClick={() => onSelectRun(run.id)}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function WireframeArmGroup({
+  problemName,
+  arm,
+  selectedRunId,
+  collapsedArms,
+  collapsedAgentSpecs,
+  onToggleArm,
+  onToggleSpec,
+  onSelectRun,
+}: {
+  problemName: string;
+  arm: GroupedProblem['arms'][number];
+  selectedRunId: string | undefined;
+  collapsedArms: Set<string>;
+  collapsedAgentSpecs: Set<string>;
+  onToggleArm: (key: string) => void;
+  onToggleSpec: (key: string) => void;
+  onSelectRun: (id: string) => void;
+}) {
+  const armKey = `${problemName}:${arm.arm}`;
+  const armRunCount = arm.blocks.reduce((total, block) => total + block.runs.length, 0);
+  const isArmCollapsed = collapsedArms.has(armKey);
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center gap-1.5 px-2 text-[10px]" style={{ color: C.fg1 }}>
+        <button
+          type="button"
+          className="inline-flex size-4 shrink-0 items-center justify-center rounded hover:bg-white/5"
+          aria-label={isArmCollapsed ? 'Expand arm' : 'Collapse arm'}
+          onClick={() => onToggleArm(armKey)}
+        >
+          {isArmCollapsed ? <ChevronRight size={11} /> : <ChevronDown size={11} />}
+        </button>
+        <span>{arm.arm}</span>
+        <span className="ml-auto">{armRunCount} runs</span>
+      </div>
+      {!isArmCollapsed &&
+        arm.blocks.map((block) => {
+          const blockKey = `${armKey}:${block.experimentId}`;
+          return (
+            <WireframeSpecBlock
+              key={block.experimentId}
+              armKey={armKey}
+              block={block}
+              selectedRunId={selectedRunId}
+              collapsed={collapsedAgentSpecs.has(blockKey)}
+              onToggle={() => onToggleSpec(blockKey)}
+              onSelectRun={onSelectRun}
+            />
+          );
+        })}
+    </div>
+  );
+}
+
+type WireframeProblemGroupProps = {
+  problem: GroupedProblem;
+  selectedRunId: string | undefined;
+  collapsedProblems: Set<string>;
+  collapsedArms: Set<string>;
+  collapsedAgentSpecs: Set<string>;
+  onToggleProblem: (key: string) => void;
+  onToggleArm: (key: string) => void;
+  onToggleSpec: (key: string) => void;
+  onSelectRun: (id: string) => void;
+};
+
+function WireframeProblemGroup({
+  problem,
+  selectedRunId,
+  collapsedProblems,
+  collapsedArms,
+  collapsedAgentSpecs,
+  onToggleProblem,
+  onToggleArm,
+  onToggleSpec,
+  onSelectRun,
+}: WireframeProblemGroupProps) {
+  const isProblemCollapsed = collapsedProblems.has(problem.problem);
+  return (
+    <div className="flex flex-col gap-2 border-b pb-2 last:border-b-0" style={{ borderColor: C.rowBorder }}>
+      <div className="flex items-center gap-1.5 px-2 pt-1 text-xs font-semibold" style={{ color: C.fg2 }}>
+        <button
+          type="button"
+          className="inline-flex size-4 shrink-0 items-center justify-center rounded hover:bg-white/5"
+          aria-label={isProblemCollapsed ? 'Expand problem' : 'Collapse problem'}
+          onClick={() => onToggleProblem(problem.problem)}
+        >
+          {isProblemCollapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
+        </button>
+        <span className="min-w-0 truncate" title={problem.problem}>{truncateProblemLabel(problem.problem)}</span>
+        {problem.synthetic && (
+          <span className="rounded border px-1 py-0.5 text-[8px] font-semibold uppercase tracking-wide" style={{ color: '#f59e0b', borderColor: '#f59e0b66', background: 'rgba(245, 158, 11, 0.16)' }}>
+            synth
+          </span>
+        )}
+      </div>
+      {!isProblemCollapsed &&
+        problem.arms.map((arm) => (
+          <WireframeArmGroup
+            key={`${problem.problem}:${arm.arm}`}
+            problemName={problem.problem}
+            arm={arm}
+            selectedRunId={selectedRunId}
+            collapsedArms={collapsedArms}
+            collapsedAgentSpecs={collapsedAgentSpecs}
+            onToggleArm={onToggleArm}
+            onToggleSpec={onToggleSpec}
+            onSelectRun={onSelectRun}
+          />
+        ))}
+    </div>
+  );
+}
+
+function useWireframeRunFilters(runs: RunRecord[]) {
   const [problemSearch, setProblemSearch] = useState('');
-  const [filterOpen, setFilterOpen] = useState(false);
   const [selectedProviders, setSelectedProviders] = useState<string[]>([]);
   const [selectedAgentSpecs, setSelectedAgentSpecs] = useState<string[]>([]);
   const [selectedSynthetic, setSelectedSynthetic] = useState<SyntheticFilterValue[]>(
     SYNTHETIC_FILTER_OPTIONS.map((option) => option.value),
   );
-  const [collapsedProblems, setCollapsedProblems] = useState<Set<string>>(new Set());
-  const [collapsedArms, setCollapsedArms] = useState<Set<string>>(new Set());
-  const [collapsedAgentSpecs, setCollapsedAgentSpecs] = useState<Set<string>>(new Set());
   const q = problemSearch.trim().toLowerCase();
   const problems = useMemo(() => [...new Set(runs.map((run) => run.problem))].sort(), [runs]);
   const providerOptions = useMemo(() => [...new Set(runs.map(providerValue))].sort(), [runs]);
   const agentSpecOptions = useMemo(() => [...new Set(runs.map((run) => run.agent_spec))].sort(), [runs]);
 
   useEffect(() => {
-    setSelectedProviders((current) => (current.length === 0 ? providerOptions : current.filter((item) => providerOptions.includes(item))));
+    const valid = new Set(providerOptions);
+    setSelectedProviders((cur) => (cur.length === 0 ? providerOptions : cur.filter((item) => valid.has(item))));
   }, [providerOptions]);
 
   useEffect(() => {
-    setSelectedAgentSpecs((current) => (current.length === 0 ? agentSpecOptions : current.filter((item) => agentSpecOptions.includes(item))));
+    const valid = new Set(agentSpecOptions);
+    setSelectedAgentSpecs((cur) => (cur.length === 0 ? agentSpecOptions : cur.filter((item) => valid.has(item))));
   }, [agentSpecOptions]);
-
-  useEffect(() => {
-    if (!filterOpen) return;
-    const close = (event: MouseEvent) => {
-      if (!(event.target as HTMLElement).closest('[data-wireframe-runs-filter]')) {
-        setFilterOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
-  }, [filterOpen]);
 
   const problemSuggestion = useMemo(() => {
     if (!q) return '';
     const match = problems.find((problem) => problem.toLowerCase().startsWith(q));
-    if (!match || match.toLowerCase() === q) return '';
-    return match;
+    return match && match.toLowerCase() !== q ? match : '';
   }, [q, problems]);
-  const suggestionSuffix = problemSuggestion ? problemSuggestion.slice(problemSearch.length) : '';
-
-  const filtered = useMemo(() => {
-    return runs.filter((run) => {
-      const providerSelected = selectedProviders.length === 0 || selectedProviders.includes(providerValue(run));
-      const agentSpecSelected = selectedAgentSpecs.length === 0 || selectedAgentSpecs.includes(run.agent_spec);
-      const syntheticSelected = selectedSynthetic.includes(syntheticFilterValue(run));
-      if (!providerSelected || !agentSpecSelected || !syntheticSelected) return false;
-      return !q || run.problem.toLowerCase().includes(q);
-    });
-  }, [runs, q, selectedAgentSpecs, selectedProviders, selectedSynthetic]);
 
   const grouped = useMemo(() => {
-    const byExperiment = new Map<
-      string,
-      { problem: string; arm: string; experimentId: string; agentSpec: string; runs: RunRecord[] }
-    >();
-    for (const run of filtered) {
-      const key = runGroupKey(run);
-      const entry =
-        byExperiment.get(key) ?? {
-          problem: run.problem,
-          arm: run.arm,
-          experimentId: key,
-          agentSpec: run.agent_spec,
-          runs: [],
-        };
-      entry.runs.push(run);
-      byExperiment.set(key, entry);
-    }
+    const providers = new Set(selectedProviders);
+    const specs = new Set(selectedAgentSpecs);
+    const synthetics = new Set(selectedSynthetic);
+    const filtered = runs.filter(
+      (run) =>
+        (providers.size === 0 || providers.has(providerValue(run))) &&
+        (specs.size === 0 || specs.has(run.agent_spec)) &&
+        synthetics.has(syntheticFilterValue(run)) &&
+        (!q || run.problem.toLowerCase().includes(q)),
+    );
+    return groupRunsByProblem(filtered);
+  }, [runs, q, selectedAgentSpecs, selectedProviders, selectedSynthetic]);
 
-    const byProblem = new Map<
-      string,
-      {
-        problem: string;
-        synthetic: boolean;
-        arms: Array<{
-          arm: string;
-          blocks: Array<{ arm: string; experimentId: string; agentSpec: string; runs: RunRecord[] }>;
-        }>;
-      }
-    >();
-    for (const block of byExperiment.values()) {
-      const problem = byProblem.get(block.problem) ?? {
-        problem: block.problem,
-        synthetic: false,
-        arms: [],
-      };
-      problem.synthetic = problem.synthetic || block.runs.some((run) => run.synthetic);
-      const arm = problem.arms.find((item) => item.arm === block.arm) ?? {
-        arm: block.arm,
-        blocks: [],
-      };
-      arm.blocks.push({
-        arm: block.arm,
-        experimentId: block.experimentId,
-        agentSpec: block.agentSpec,
-        runs: block.runs,
-      });
-      if (!problem.arms.includes(arm)) problem.arms.push(arm);
-      byProblem.set(block.problem, problem);
-    }
-    return [...byProblem.values()];
-  }, [filtered]);
-
-  const toggleCollapsed = (setter: (value: Set<string>) => void, current: Set<string>, key: string) => {
-    const next = new Set(current);
-    if (next.has(key)) next.delete(key);
-    else next.add(key);
-    setter(next);
+  return {
+    problemSearch,
+    setProblemSearch,
+    problemSuggestion,
+    providerOptions,
+    agentSpecOptions,
+    selectedProviders,
+    selectedAgentSpecs,
+    selectedSynthetic,
+    grouped,
+    toggleProvider: (p: string) => setSelectedProviders((cur) => toggleNonEmptySelection(cur, p)),
+    toggleAgentSpec: (s: string) => setSelectedAgentSpecs((cur) => toggleNonEmptySelection(cur, s)),
+    toggleSynthetic: (v: SyntheticFilterValue) => setSelectedSynthetic((cur) => toggleNonEmptySelection(cur, v)),
   };
-
-  return (
-    <aside
-      className="flex h-full min-h-0 w-64 shrink-0 flex-col gap-2 border-r p-2"
-      style={{ borderColor: C.border, background: C.surface }}
-    >
-      <div className="flex items-center gap-2 rounded border px-2 py-1" style={{ borderColor: C.border, background: C.inputSoft }}>
-          <Search className="size-3.5 shrink-0" style={{ color: C.fg0 }} />
-          <div className="relative min-w-0 flex-1">
-            {problemSearch && suggestionSuffix ? (
-              <div className="pointer-events-none absolute inset-0 flex items-center text-xs">
-                <span className="invisible whitespace-pre">{problemSearch}</span>
-                <span style={{ color: C.fg0 }}>{suggestionSuffix}</span>
-              </div>
-            ) : null}
-            <input
-              value={problemSearch}
-              onChange={(event: ChangeEvent<HTMLInputElement>) => setProblemSearch(event.currentTarget.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Tab' && problemSuggestion) {
-                  event.preventDefault();
-                  setProblemSearch(problemSuggestion);
-                }
-              }}
-              placeholder="Search problems"
-              className="relative w-full bg-transparent text-xs outline-none"
-              style={{ color: C.fg4 }}
-            />
-          </div>
-          <div className="relative shrink-0" data-wireframe-runs-filter>
-            <button
-              type="button"
-              className="inline-flex size-6 items-center justify-center rounded-md border transition hover:bg-white/5"
-              style={{ borderColor: filterOpen ? C.selectedBorder : C.border, color: filterOpen ? C.fg4 : C.fg2, background: filterOpen ? C.subtleStrong : 'transparent' }}
-              aria-label="Filter runs"
-              title="Filter runs"
-              onClick={() => setFilterOpen((open) => !open)}
-            >
-              <SlidersHorizontal size={13} />
-            </button>
-            {filterOpen ? (
-              <div
-                className="absolute left-auto right-0 top-full z-30 mt-1 w-64 rounded-md border p-2 text-[10px] shadow-xl"
-                style={{ borderColor: C.selectedBorder, background: C.popover }}
-              >
-                <div className="grid gap-2">
-                  <div>
-                    <div className="mb-1 text-[9px] font-semibold uppercase tracking-wide" style={{ color: C.fg0 }}>
-                      Provider
-                    </div>
-                    <div className="space-y-1">
-                      {providerOptions.map((provider) => (
-                        <label key={provider} className="flex cursor-pointer items-center gap-2 rounded px-1 py-0.5 hover:bg-white/5" style={{ color: C.fg2 }}>
-                          <input
-                            type="checkbox"
-                            checked={selectedProviders.includes(provider)}
-                            onChange={() => {
-                              setSelectedProviders((current) => {
-                                if (!current.includes(provider)) return [...current, provider];
-                                return current.length === 1 ? current : current.filter((item) => item !== provider);
-                              });
-                            }}
-                          />
-                          {providerLabel(provider)}
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="mb-1 text-[9px] font-semibold uppercase tracking-wide" style={{ color: C.fg0 }}>
-                      Agent spec
-                    </div>
-                    <div className="max-h-32 space-y-1 overflow-auto">
-                      {agentSpecOptions.map((agentSpec) => (
-                        <label key={agentSpec} className="flex cursor-pointer items-center gap-2 rounded px-1 py-0.5 hover:bg-white/5" style={{ color: C.fg2 }}>
-                          <input
-                            type="checkbox"
-                            checked={selectedAgentSpecs.includes(agentSpec)}
-                            onChange={() => {
-                              setSelectedAgentSpecs((current) => {
-                                if (!current.includes(agentSpec)) return [...current, agentSpec];
-                                return current.length === 1 ? current : current.filter((item) => item !== agentSpec);
-                              });
-                            }}
-                          />
-                          <span className="truncate" title={agentSpec}>{compactSpec(agentSpec)}</span>
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="mb-1 text-[9px] font-semibold uppercase tracking-wide" style={{ color: C.fg0 }}>
-                      Synthetic
-                    </div>
-                    <div className="space-y-1">
-                      {SYNTHETIC_FILTER_OPTIONS.map(({ value, label }) => (
-                        <label key={value} className="flex cursor-pointer items-center gap-2 rounded px-1 py-0.5 hover:bg-white/5" style={{ color: C.fg2 }}>
-                          <input
-                            type="checkbox"
-                            checked={selectedSynthetic.includes(value)}
-                            onChange={() => {
-                              setSelectedSynthetic((current) => {
-                                if (!current.includes(value)) return [...current, value];
-                                return current.length === 1 ? current : current.filter((item) => item !== value);
-                              });
-                            }}
-                          />
-                          {label}
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ) : null}
-          </div>
-      </div>
-      <div className="sb flex min-h-0 flex-1 flex-col gap-1 overflow-auto rounded border" style={{ borderColor: C.border }}>
-        {isLoading && (
-          <div className="p-2 text-xs" style={{ color: C.fg1 }}>
-            Loading runs…
-          </div>
-        )}
-        {!isLoading && grouped.length === 0 && (
-          <div className="p-2 text-xs" style={{ color: C.fg0 }}>
-            No trials match this filter.
-          </div>
-        )}
-        {grouped.map((problem) => (
-          <div key={problem.problem} className="flex flex-col gap-2 border-b pb-2 last:border-b-0" style={{ borderColor: C.rowBorder }}>
-            <div className="flex items-center gap-1.5 px-2 pt-1 text-xs font-semibold" style={{ color: C.fg2 }}>
-              <button
-                type="button"
-                className="inline-flex size-4 shrink-0 items-center justify-center rounded hover:bg-white/5"
-                aria-label={collapsedProblems.has(problem.problem) ? 'Expand problem' : 'Collapse problem'}
-                onClick={() => toggleCollapsed(setCollapsedProblems, collapsedProblems, problem.problem)}
-              >
-                {collapsedProblems.has(problem.problem) ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
-              </button>
-              <span className="min-w-0 truncate" title={problem.problem}>
-                {truncateProblemLabel(problem.problem)}
-              </span>
-              {problem.synthetic ? (
-                <span
-                  className="rounded border px-1 py-0.5 text-[8px] font-semibold uppercase tracking-wide"
-                  style={{
-                    color: '#f59e0b',
-                    borderColor: '#f59e0b66',
-                    background: 'rgba(245, 158, 11, 0.16)',
-                  }}
-                >
-                  synth
-                </span>
-              ) : null}
-            </div>
-            {!collapsedProblems.has(problem.problem) && problem.arms.map((arm) => {
-              const armKey = `${problem.problem}:${arm.arm}`;
-              const armRunCount = arm.blocks.reduce((total, block) => total + block.runs.length, 0);
-              return (
-                <div key={armKey} className="flex flex-col gap-1">
-                  <div className="flex items-center gap-1.5 px-2 text-[10px]" style={{ color: C.fg1 }}>
-                    <button
-                      type="button"
-                      className="inline-flex size-4 shrink-0 items-center justify-center rounded hover:bg-white/5"
-                      aria-label={collapsedArms.has(armKey) ? 'Expand arm' : 'Collapse arm'}
-                      onClick={() => toggleCollapsed(setCollapsedArms, collapsedArms, armKey)}
-                    >
-                      {collapsedArms.has(armKey) ? <ChevronRight size={11} /> : <ChevronDown size={11} />}
-                    </button>
-                    <span>{arm.arm}</span>
-                    <span className="ml-auto">{armRunCount} runs</span>
-                  </div>
-                  {!collapsedArms.has(armKey) && arm.blocks.map((block) => {
-                    const blockKey = `${armKey}:${block.experimentId}`;
-                    return (
-                      <div key={block.experimentId} className="flex flex-col gap-1">
-                        <div className="flex items-center gap-1.5 px-2 text-[9px]" style={{ color: C.fg1 }}>
-                          <button
-                            type="button"
-                            className="inline-flex size-4 shrink-0 items-center justify-center rounded hover:bg-white/5"
-                            aria-label={collapsedAgentSpecs.has(blockKey) ? 'Expand agent spec' : 'Collapse agent spec'}
-                            onClick={() => toggleCollapsed(setCollapsedAgentSpecs, collapsedAgentSpecs, blockKey)}
-                          >
-                            {collapsedAgentSpecs.has(blockKey) ? <ChevronRight size={11} /> : <ChevronDown size={11} />}
-                          </button>
-                          <span className="truncate text-[10px]" style={{ color: C.cyan }} title={block.agentSpec}>
-                            {compactSpec(block.agentSpec)}
-                          </span>
-                          <span className="ml-auto">{block.runs.length} runs</span>
-                        </div>
-                        {!collapsedAgentSpecs.has(blockKey) ? (
-                          <div className="flex flex-col gap-1 px-1">
-                            {block.runs.map((run, index) => (
-                              <WireframeRunListItem
-                                key={run.id}
-                                run={run}
-                                previousRun={block.runs[index - 1]}
-                                selected={selectedRunId === run.id}
-                                onClick={() => onSelectRun(run.id)}
-                              />
-                            ))}
-                          </div>
-                        ) : null}
-                      </div>
-                    );
-                  })}
-                </div>
-              );
-            })}
-          </div>
-        ))}
-      </div>
-    </aside>
-  );
 }
 
-function WireframeAnnotationModal({
-  targetSpan,
-  pending,
-  textareaRef,
-  onClose,
-  onSubmit,
-}: {
-  targetSpan: Span | null;
-  pending: boolean;
-  textareaRef: RefObject<HTMLTextAreaElement>;
-  onClose: () => void;
-  onSubmit: (note: string) => void;
-}) {
-  const [note, setNote] = useState('');
+type WireframeRunSearchBarProps = {
+  problemSearch: string;
+  problemSuggestion: string;
+  filterOpen: boolean;
+  onChangeSearch: (value: string) => void;
+  onToggleFilter: () => void;
+  filterPopover: React.ReactNode;
+};
 
-  const save = () => {
-    const trimmed = note.trim();
-    if (!trimmed || pending) return;
-    onSubmit(trimmed);
-  };
-
+function WireframeRunSearchBar({
+  problemSearch,
+  problemSuggestion,
+  filterOpen,
+  onChangeSearch,
+  onToggleFilter,
+  filterPopover,
+}: WireframeRunSearchBarProps) {
+  const suggestionSuffix = problemSuggestion ? problemSuggestion.slice(problemSearch.length) : '';
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-end p-4" style={{ background: C.overlay }}>
-      <div
-        className="w-full max-w-md rounded-lg border p-3 shadow-2xl"
-        style={{ background: C.surface, borderColor: C.border }}
-      >
-        <div className="mb-2 flex items-center gap-2">
-          <MessageSquarePlus className="size-3.5" style={{ color: C.accent }} />
-          <span className="text-xs font-medium" style={{ color: C.fg4 }}>
-            {targetSpan ? 'Annotate this span' : 'Annotate this run'}
-          </span>
-          <span className="min-w-0 flex-1 truncate text-[10px]" style={{ color: C.fg0 }}>
-            {targetSpan ? targetSpan.name : 'run note'}
-          </span>
-          <button
-            type="button"
-            className="inline-flex size-6 items-center justify-center rounded border hover:bg-white/5"
-            style={{ borderColor: C.border, color: C.fg2 }}
-            onClick={onClose}
-            aria-label="Close annotation form"
-          >
-            <X className="size-3.5" />
-          </button>
-        </div>
-        <textarea
-          ref={textareaRef}
-          value={note}
-          onChange={(event) => setNote(event.currentTarget.value)}
+    <div className="flex items-center gap-2 rounded border px-2 py-1" style={{ borderColor: C.border, background: C.inputSoft }}>
+      <Search className="size-3.5 shrink-0" style={{ color: C.fg0 }} />
+      <div className="relative min-w-0 flex-1">
+        {problemSearch && suggestionSuffix && (
+          <div className="pointer-events-none absolute inset-0 flex items-center text-xs">
+            <span className="invisible whitespace-pre">{problemSearch}</span>
+            <span style={{ color: C.fg0 }}>{suggestionSuffix}</span>
+          </div>
+        )}
+        <input
+          value={problemSearch}
+          onChange={(event: ChangeEvent<HTMLInputElement>) => onChangeSearch(event.currentTarget.value)}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+            if (event.key === 'Tab' && problemSuggestion) {
               event.preventDefault();
-              save();
+              onChangeSearch(problemSuggestion);
             }
           }}
-          placeholder="What did you notice?"
-          className="sb min-h-[88px] w-full resize-y rounded-md px-2 py-1.5 text-xs outline-none"
-          style={{ border: `1px solid ${C.border}`, background: C.input, color: C.fg4 }}
+          placeholder="Search problems"
+          className="relative w-full bg-transparent text-xs outline-none"
+          style={{ color: C.fg4 }}
         />
-        <div className="mt-2 flex items-center justify-end gap-2">
-          <button
-            type="button"
-            className="rounded-md border px-2.5 py-1 text-[11px]"
-            style={{ borderColor: C.border, color: C.fg2 }}
-            onClick={onClose}
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={save}
-            disabled={pending || note.trim().length === 0}
-            className="rounded-md px-2.5 py-1 text-[11px] font-medium disabled:opacity-40"
-            style={{ background: C.button, color: C.buttonFg, border: `1px solid ${C.borderLight}` }}
-          >
-            {pending ? 'Saving...' : 'Save note'}
-          </button>
-        </div>
+      </div>
+      <div className="relative shrink-0" data-wireframe-runs-filter>
+        <button
+          type="button"
+          className="inline-flex size-6 items-center justify-center rounded-md border transition hover:bg-white/5"
+          style={{ borderColor: filterOpen ? C.selectedBorder : C.border, color: filterOpen ? C.fg4 : C.fg2, background: filterOpen ? C.subtleStrong : 'transparent' }}
+          aria-label="Filter runs"
+          title="Filter runs"
+          onClick={onToggleFilter}
+        >
+          <SlidersHorizontal size={13} />
+        </button>
+        {filterPopover}
       </div>
     </div>
   );
 }
 
-function WireframeRunDetailPanel({ runId }: { runId: string }) {
-  const queryClient = useQueryClient();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const selectedSpanId = searchParams.get('span');
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const [findingsOpen, setFindingsOpen] = useState(false);
-  const [annotationTarget, setAnnotationTarget] = useState<Span | null | undefined>(undefined);
+type WireframeRunListProps = {
+  runs: RunRecord[];
+  selectedRunId: string | undefined;
+  isLoading: boolean;
+  onSelectRun: (id: string) => void;
+};
 
-  const detail = useQuery({
-    queryKey: ['run-detail', runId],
-    queryFn: () => api.runDetail(runId),
+function toggleStringSet(setter: React.Dispatch<React.SetStateAction<Set<string>>>, key: string) {
+  setter((prev) => {
+    const next = new Set(prev);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    return next;
   });
+}
 
-  const invalidateDetail = () => {
-    void queryClient.invalidateQueries({ queryKey: ['run-detail', runId] });
-    void queryClient.invalidateQueries({ queryKey: ['annotations', runId] });
-  };
+function useCloseFilterOnOutsideClick(filterOpen: boolean, onClose: () => void) {
+  useEffect(() => {
+    if (!filterOpen) return;
+    const close = (event: MouseEvent) => {
+      if (!(event.target as HTMLElement).closest('[data-wireframe-runs-filter]')) onClose();
+    };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [filterOpen, onClose]);
+}
 
-  const createMutation = useMutation({
-    mutationFn: (input: { kind: AnnotationKind; note: string; span_id: string | null }) =>
-      api.createAnnotation({ run_id: runId, span_id: input.span_id, kind: input.kind, note: input.note }),
-    onSuccess: invalidateDetail,
-  });
+function renderRunFilterPopover(filterOpen: boolean, filters: ReturnType<typeof useWireframeRunFilters>) {
+  if (!filterOpen) return null;
+  return (
+    <WireframeRunFilterPopover
+      providerOptions={filters.providerOptions}
+      agentSpecOptions={filters.agentSpecOptions}
+      selectedProviders={filters.selectedProviders}
+      selectedAgentSpecs={filters.selectedAgentSpecs}
+      selectedSynthetic={filters.selectedSynthetic}
+      onToggleProvider={filters.toggleProvider}
+      onToggleAgentSpec={filters.toggleAgentSpec}
+      onToggleSynthetic={filters.toggleSynthetic}
+    />
+  );
+}
 
-  const selectSpan = (spanId: string | null) => {
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        if (spanId) next.set('span', spanId);
-        else next.delete('span');
-        return next;
-      },
-      { replace: true },
-    );
-  };
-
-  if (detail.isLoading) {
-    return <div className="flex h-full items-center justify-center text-xs" style={{ color: C.fg1 }}>Loading run…</div>;
-  }
-
-  if (detail.isError || !detail.data) {
-    const message = (detail.error as Error | null)?.message ?? 'unknown error';
-    return (
-      <div className="flex h-full items-center justify-center text-xs" style={{ color: C.red }}>
-        {`Failed to load trial: ${message}`}
-      </div>
-    );
-  }
-
-  const data: RunDetailData = detail.data;
-  const selectedSpan = selectedSpanId
-    ? (data.spans.find((s) => s.id === selectedSpanId) ?? null)
-    : null;
-  const annotations = sortedAnnotations(data.annotations);
-  const spanNameById = new Map(data.spans.map((s) => [s.id, s.name]));
+function WireframeRunList({ runs, selectedRunId, onSelectRun, isLoading }: WireframeRunListProps) {
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [collapsedProblems, setCollapsedProblems] = useState<Set<string>>(new Set());
+  const [collapsedArms, setCollapsedArms] = useState<Set<string>>(new Set());
+  const [collapsedAgentSpecs, setCollapsedAgentSpecs] = useState<Set<string>>(new Set());
+  const filters = useWireframeRunFilters(runs);
+  useCloseFilterOnOutsideClick(filterOpen, () => setFilterOpen(false));
 
   return (
-      <div className="sb flex h-full min-h-0 flex-col gap-3 overflow-y-auto overflow-x-hidden p-3">
-        <WireframeRunHeader
-          run={data.run}
-          onAnnotateRun={() => setAnnotationTarget(null)}
-        >
-          <GateChips spans={data.spans} onSelect={(spanId) => selectSpan(spanId)} />
-        </WireframeRunHeader>
-
-          <WireframeScorecardPanel
-            spans={data.spans}
-            onSelect={(spanId) => selectSpan(spanId)}
+    <aside className="flex h-full min-h-0 w-64 shrink-0 flex-col gap-2 border-r p-2" style={{ borderColor: C.border, background: C.surface }}>
+      <WireframeRunSearchBar
+        problemSearch={filters.problemSearch}
+        problemSuggestion={filters.problemSuggestion}
+        filterOpen={filterOpen}
+        onChangeSearch={filters.setProblemSearch}
+        onToggleFilter={() => setFilterOpen((open) => !open)}
+        filterPopover={renderRunFilterPopover(filterOpen, filters)}
+      />
+      <div className="sb flex min-h-0 flex-1 flex-col gap-1 overflow-auto rounded border" style={{ borderColor: C.border }}>
+        {isLoading && <div className="p-2 text-xs" style={{ color: C.fg1 }}>Loading runs…</div>}
+        {!isLoading && filters.grouped.length === 0 && <div className="p-2 text-xs" style={{ color: C.fg0 }}>No trials match this filter.</div>}
+        {filters.grouped.map((problem) => (
+          <WireframeProblemGroup
+            key={problem.problem}
+            problem={problem}
+            selectedRunId={selectedRunId}
+            collapsedProblems={collapsedProblems}
+            collapsedArms={collapsedArms}
+            collapsedAgentSpecs={collapsedAgentSpecs}
+            onToggleProblem={(key) => toggleStringSet(setCollapsedProblems, key)}
+            onToggleArm={(key) => toggleStringSet(setCollapsedArms, key)}
+            onToggleSpec={(key) => toggleStringSet(setCollapsedAgentSpecs, key)}
+            onSelectRun={onSelectRun}
           />
-
-        {annotations.length > 0 && (
-          <section
-            className="rounded-lg p-2.5"
-            style={{ background: C.surface, border: `1px solid ${C.border}` }}
-          >
-            <button
-              className={`${findingsOpen ? 'mb-2' : ''} flex items-center gap-2 text-left`}
-              onClick={() => setFindingsOpen((open) => !open)}
-            >
-              {findingsOpen ? (
-                <ChevronDown className="size-3.5" style={{ color: C.fg0 }} />
-              ) : (
-                <ChevronRight className="size-3.5" style={{ color: C.fg0 }} />
-              )}
-              <span className="text-xs font-medium" style={{ color: C.fg3 }}>
-                Findings
-              </span>
-            </button>
-
-            {findingsOpen && (
-              <div className="sb grid max-h-72 gap-1.5 overflow-auto xl:grid-cols-2">
-                <WireframeAnnotationCards
-                  annotations={annotations}
-                  spanNameById={spanNameById}
-                  onJumpToSpan={(spanId) => selectSpan(spanId)}
-                />
-              </div>
-            )}
-          </section>
-        )}
-
-        <section
-          className="flex min-h-[420px] flex-1 flex-col overflow-hidden rounded-lg"
-          style={{ border: `1px solid ${C.border}` }}
-        >
-          <SearchPanel runId={runId} onSelect={(spanId) => selectSpan(spanId)} frameless />
-          <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-            <div
-              className="min-h-0 flex-1 lg:basis-[60%]"
-              style={{ borderRight: selectedSpan ? `1px solid ${C.border}` : 'none' }}
-            >
-              <SpanTree
-                spans={data.spans}
-                annotations={data.annotations}
-                selectedSpanId={selectedSpanId}
-                onSelect={(spanId) => selectSpan(spanId)}
-              />
-            </div>
-            {selectedSpan && (
-              <div className="min-h-0 flex-1 overflow-hidden lg:basis-[40%]" style={{ background: C.surface }}>
-                <WireframeSpanDetail
-                  span={selectedSpan}
-                  annotations={data.annotations}
-                  onAnnotate={() => setAnnotationTarget(selectedSpan)}
-                  onClose={() => selectSpan(null)}
-                />
-              </div>
-            )}
-          </div>
-        </section>
-        {annotationTarget !== undefined ? (
-          <WireframeAnnotationModal
-            targetSpan={annotationTarget}
-            pending={createMutation.isPending}
-            textareaRef={textareaRef}
-            onClose={() => setAnnotationTarget(undefined)}
-            onSubmit={(note) => {
-              createMutation.mutate(
-                { kind: 'note', note, span_id: annotationTarget?.id ?? null },
-                { onSuccess: () => setAnnotationTarget(undefined) },
-              );
-            }}
-          />
-        ) : null}
+        ))}
       </div>
+    </aside>
   );
 }
 

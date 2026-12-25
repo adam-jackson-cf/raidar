@@ -1,5 +1,5 @@
 // Adapted from Raindrop Workshop (MIT) — app/src/components/JsonView.tsx
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { C } from '@/presentation/colors';
 
 const MONO = 'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace';
@@ -76,6 +76,34 @@ const ExpandableString: React.FC<{ value: string }> = ({ value }) => {
   );
 };
 
+function renderPrimitive(value: unknown): { color: string; italic: boolean; display: React.ReactNode } {
+  if (value === null || value === undefined) {
+    return { color: dc.null, italic: true, display: String(value) };
+  }
+  if (typeof value === 'boolean') return { color: dc.boolean, italic: false, display: String(value) };
+  if (typeof value === 'number') return { color: dc.number, italic: false, display: String(value) };
+  if (typeof value === 'string') {
+    const display = value.length > 300 ? <ExpandableString value={value} /> : <>&quot;{value}&quot;</>;
+    return { color: dc.string, italic: false, display };
+  }
+  return { color: C.fg2, italic: false, display: String(value) };
+}
+
+function KeyPrefix({ keyName }: { keyName?: string | number }) {
+  if (keyName === undefined) return null;
+  return (
+    <>
+      <Key name={String(keyName)} isIdx={typeof keyName === 'number'} />
+      <span style={{ color: dc.brace, fontFamily: MONO }}>: </span>
+    </>
+  );
+}
+
+function formatCollectionCount(count: number, isArr: boolean): string {
+  const unit = isArr ? (count === 1 ? 'item' : 'items') : count === 1 ? 'key' : 'keys';
+  return `${count} ${unit}`;
+}
+
 type NodeProps = {
   keyName?: string | number;
   value: unknown;
@@ -84,69 +112,28 @@ type NodeProps = {
   isLast: boolean;
 };
 
-const JsonNode: React.FC<NodeProps> = ({ keyName, value, depth, maxExpand, isLast }) => {
-  const isObj = value !== null && typeof value === 'object' && !Array.isArray(value);
-  const isArr = Array.isArray(value);
-  const expandable = isObj || isArr;
+const JsonCollection: React.FC<NodeProps & { isArr: boolean }> = ({
+  keyName,
+  value,
+  depth,
+  maxExpand,
+  isLast,
+  isArr,
+}) => {
   const [open, setOpen] = useState(depth < maxExpand);
   const trail = isLast ? '' : ',';
-
-  const keyEl =
-    keyName !== undefined ? (
-      <>
-        <Key name={String(keyName)} isIdx={typeof keyName === 'number'} />
-        <span style={{ color: dc.brace, fontFamily: MONO }}>: </span>
-      </>
-    ) : null;
-
-  if (!expandable) {
-    let color: string = C.fg2;
-    let italic = false;
-    let display: React.ReactNode;
-
-    if (value === null) {
-      color = dc.null;
-      italic = true;
-      display = 'null';
-    } else if (value === undefined) {
-      color = dc.null;
-      italic = true;
-      display = 'undefined';
-    } else if (typeof value === 'boolean') {
-      color = dc.boolean;
-      display = String(value);
-    } else if (typeof value === 'number') {
-      color = dc.number;
-      display = String(value);
-    } else if (typeof value === 'string') {
-      color = dc.string;
-      display = value.length > 300 ? <ExpandableString value={value} /> : <>&quot;{value}&quot;</>;
-    } else {
-      display = String(value);
-    }
-
-    return (
-      <div style={{ ...mono, paddingLeft: depth * INDENT, wordBreak: 'break-word', marginTop: ROW_GAP }}>
-        {keyEl}
-        <span style={{ color, fontStyle: italic ? 'italic' : 'normal', fontFamily: MONO }}>{display}</span>
-        <span style={{ color: dc.comma, fontFamily: MONO }}>{trail}</span>
-      </div>
-    );
-  }
-
   const entries: [string | number, unknown][] = isArr
     ? (value as unknown[]).map((v, i) => [i, v])
     : Object.entries(value as Record<string, unknown>);
-  const br = isArr ? ['[', ']'] : ['{', '}'];
-  const n = entries.length;
+  const [openBrace, closeBrace] = isArr ? ['[', ']'] : ['{', '}'];
 
-  if (n === 0) {
+  if (entries.length === 0) {
     return (
       <div style={{ ...mono, paddingLeft: depth * INDENT }}>
-        {keyEl}
+        <KeyPrefix keyName={keyName} />
         <span style={{ color: dc.brace, fontFamily: MONO }}>
-          {br[0]}
-          {br[1]}
+          {openBrace}
+          {closeBrace}
         </span>
         <span style={{ color: dc.comma, fontFamily: MONO }}>{trail}</span>
       </div>
@@ -163,12 +150,12 @@ const JsonNode: React.FC<NodeProps> = ({ keyName, value, depth, maxExpand, isLas
         }}
       >
         <Arrow open={false} />
-        {keyEl}
-        <span style={{ color: dc.brace, fontFamily: MONO }}>{br[0]}</span>
+        <KeyPrefix keyName={keyName} />
+        <span style={{ color: dc.brace, fontFamily: MONO }}>{openBrace}</span>
         <span style={{ color: dc.count, fontFamily: MONO, fontSize: SIZE - 1, margin: '0 4px' }}>
-          {n} {isArr ? (n === 1 ? 'item' : 'items') : n === 1 ? 'key' : 'keys'}
+          {formatCollectionCount(entries.length, isArr)}
         </span>
-        <span style={{ color: dc.brace, fontFamily: MONO }}>{br[1]}</span>
+        <span style={{ color: dc.brace, fontFamily: MONO }}>{closeBrace}</span>
         <span style={{ color: dc.comma, fontFamily: MONO }}>{trail}</span>
       </div>
     );
@@ -184,8 +171,8 @@ const JsonNode: React.FC<NodeProps> = ({ keyName, value, depth, maxExpand, isLas
         }}
       >
         <Arrow open />
-        {keyEl}
-        <span style={{ color: dc.brace, fontFamily: MONO }}>{br[0]}</span>
+        <KeyPrefix keyName={keyName} />
+        <span style={{ color: dc.brace, fontFamily: MONO }}>{openBrace}</span>
       </div>
       <div style={{ position: 'relative' }}>
         <div
@@ -217,54 +204,69 @@ const JsonNode: React.FC<NodeProps> = ({ keyName, value, depth, maxExpand, isLas
             value={v}
             depth={depth + 1}
             maxExpand={maxExpand}
-            isLast={i === n - 1}
+            isLast={i === entries.length - 1}
           />
         ))}
       </div>
       <div style={{ ...mono, paddingLeft: depth * INDENT + 10 }}>
-        <span style={{ color: dc.brace, fontFamily: MONO }}>{br[1]}</span>
+        <span style={{ color: dc.brace, fontFamily: MONO }}>{closeBrace}</span>
         <span style={{ color: dc.comma, fontFamily: MONO }}>{trail}</span>
       </div>
     </div>
   );
 };
 
+const JsonNode: React.FC<NodeProps> = (props) => {
+  const { keyName, value, depth, isLast } = props;
+  if (value !== null && typeof value === 'object') {
+    return <JsonCollection {...props} isArr={Array.isArray(value)} />;
+  }
+  const { color, italic, display } = renderPrimitive(value);
+  return (
+    <div style={{ ...mono, paddingLeft: depth * INDENT, wordBreak: 'break-word', marginTop: ROW_GAP }}>
+      <KeyPrefix keyName={keyName} />
+      <span style={{ color, fontStyle: italic ? 'italic' : 'normal', fontFamily: MONO }}>{display}</span>
+      <span style={{ color: dc.comma, fontFamily: MONO }}>{isLast ? '' : ','}</span>
+    </div>
+  );
+};
+
+function parseJsonString(value: string): unknown {
+  const s = value.trim();
+  const isBraceWrapped = (s[0] === '{' && s[s.length - 1] === '}') || (s[0] === '[' && s[s.length - 1] === ']');
+  if (!isBraceWrapped) return value;
+  try {
+    const parsed = JSON.parse(s) as unknown;
+    return parsed && typeof parsed === 'object' ? deepParseJson(parsed) : value;
+  } catch {
+    return value;
+  }
+}
+
+function deepParseJson(value: unknown): unknown {
+  if (typeof value === 'string') return parseJsonString(value);
+  if (Array.isArray(value)) return value.map(deepParseJson);
+  if (value && typeof value === 'object') {
+    const result: Record<string, unknown> = {};
+    for (const [k, val] of Object.entries(value as Record<string, unknown>)) {
+      result[k] = deepParseJson(val);
+    }
+    return result;
+  }
+  return value;
+}
+
 export function JsonView({ data, maxExpand = 3 }: { data: unknown; maxExpand?: number }) {
   const parsed = useMemo(() => {
-    if (typeof data === 'string') {
-      try {
-        return JSON.parse(data) as unknown;
-      } catch {
-        return data;
-      }
+    if (typeof data !== 'string') return data;
+    try {
+      return JSON.parse(data) as unknown;
+    } catch {
+      return data;
     }
-    return data;
   }, [data]);
 
-  // Deep-parse stringified JSON values
-  const deepParse = useCallback((v: unknown): unknown => {
-    if (typeof v === 'string') {
-      const s = v.trim();
-      if ((s[0] === '{' && s[s.length - 1] === '}') || (s[0] === '[' && s[s.length - 1] === ']')) {
-        try {
-          const p = JSON.parse(s) as unknown;
-          if (p && typeof p === 'object') return deepParse(p);
-        } catch {
-          /* not JSON */
-        }
-      }
-      return v;
-    }
-    if (Array.isArray(v)) return v.map(deepParse);
-    if (v && typeof v === 'object') {
-      const o: Record<string, unknown> = {};
-      for (const [k, val] of Object.entries(v as Record<string, unknown>)) o[k] = deepParse(val);
-      return o;
-    }
-    return v;
-  }, []);
-
-  const normalized = useMemo(() => deepParse(parsed), [parsed, deepParse]);
+  const normalized = useMemo(() => deepParseJson(parsed), [parsed]);
 
   if (parsed !== null && typeof parsed === 'object') {
     return (

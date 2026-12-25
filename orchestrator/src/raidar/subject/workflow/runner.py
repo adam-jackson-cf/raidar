@@ -196,6 +196,127 @@ class SessionWatch:
         return None
 
 
+async def _lock_container_logs(environment: BaseEnvironment, environment_logs_dir: Any) -> None:
+    """Recreate each published directory in the container root-owned and empty.
+
+    A non-mounted ``/logs/agent`` is downloaded by Harbor after the run, over what the runner
+    published. The agent's processes were reaped, so nothing the agent left there can
+    overwrite a published record.
+    """
+    if environment.capabilities.mounted:
+        return
+    names = (WORKFLOW_DIR, *EVIDENCE_DIRS)
+    targets = " ".join(shlex.quote(f"{environment_logs_dir}/{name}") for name in names)
+    command = (
+        f"rm -rf {targets} && mkdir {targets} && chown root:root {targets} && chmod 755 {targets}"
+    )
+    with suppress(Exception):
+        await calls.trusted_exec(environment, command, user="root")
+
+
+def _note_links(turn: Turn, integrity: list[dict[str, str]], links: list[str], where: str) -> None:
+    for path in links:
+        item = {"name": "source_symlink", "detail": f"{path}: a link in the agent's logs"}
+        turn.integrity.append(item)
+        integrity.append({**item, "turn": where})
+
+
+async def _read_remote_ctimes(
+    environment: BaseEnvironment,
+    environment_logs_dir: Any,
+    turn: Turn,
+    integrity: list[dict[str, str]],
+    where: str,
+) -> dict[str, int] | None:
+    """Each session-store file's ``ctime`` in the container.
+
+    The agent's user reads it with the standard library only (the agent's user cannot set a
+    ``ctime`` back). A read that fails is a named ``session_metadata_missing`` violation:
+    without it a write and restore of the session log could not be seen, and that is never
+    silently skipped.
+    """
+    store = turn.session_store
+    if not store:
+        return {}
+    command = shlex.join(
+        ["python3", "-I", "-B", "-c", CTIME_SCRIPT, str(environment_logs_dir), *store]
+    )
+    try:
+        result = await calls.trusted_exec(environment, command)
+        found = json.loads(result.stdout or "")
+    except (ValueError, OSError):
+        found = None
+    if not isinstance(found, dict):
+        detail = "the session store's ctimes could not be read in the container"
+        item = {"name": "session_metadata_missing", "detail": detail}
+        turn.integrity.append(item)
+        integrity.append({**item, "turn": where})
+        return None
+    return {str(k): int(v) for k, v in found.items()}
+
+
+async def _copy_turn_logs(
+    environment: BaseEnvironment,
+    logs_dir: Path,
+    environment_logs_dir: Any,
+    staging: Path,
+    turn: Turn,
+) -> list[str]:
+    """Keep the turn's logs host-side, outside the mounted ``/logs/agent`` the agent writes.
+
+    The copy is made by the host and leaves out every link (an agent can plant one that points
+    at a host file, and a parser would read that file): the paths of the links left out are
+    returned, for a named ``source_symlink`` violation.
+    """
+    staged = staging / turn.log_dir
+    links: list[str] = []
+
+    def ignore(directory: str, names: list[str]) -> list[str]:
+        skipped = [n for n in names if Path(directory, n).is_symlink()]
+        links.extend(str(Path(directory, n)) for n in skipped)
+        return skipped
+
+    source = logs_dir
+    if not environment.capabilities.mounted:
+        source = Path(tempfile.mkdtemp(prefix="logs-", dir=staging))
+        await environment.download_dir(str(environment_logs_dir), source)
+    for entry in sorted(source.iterdir()):
+        if entry.name == WORKFLOW_DIR or entry.name.startswith(STEP_RECORD_PREFIX):
+            continue
+        if entry.is_symlink():
+            links.append(str(entry))
+        elif entry.is_dir():
+            shutil.copytree(entry, staged / entry.name, ignore=ignore, dirs_exist_ok=True)
+        else:
+            shutil.copy2(entry, staged / entry.name)
+    own = logs_dir / turn.log_dir  # what the native agent itself wrote, host side
+    if own.is_dir() and not own.is_symlink():
+        shutil.copytree(own, staged, ignore=ignore, dirs_exist_ok=True)
+    return links
+
+
+def _published_path(text: str, staging: Path) -> str:
+    normal = Path(os.path.normpath(text))
+    base = Path(os.path.normpath(staging))
+    if not normal.is_absolute() or normal == base or not normal.is_relative_to(base):
+        return text
+    return normal.relative_to(base).as_posix()
+
+
+def _portable_value(value: Any, staging: Path) -> Any:
+    """``value`` with each staging ``host_path`` rewritten below the step's agent logs."""
+    if isinstance(value, dict):
+        return {
+            key: _published_path(item, staging)
+            if key == HOST_PATH and isinstance(item, str)
+            else _portable_value(item, staging)
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [_portable_value(item, staging) for item in value]
+    return value
+
+
 class WorkflowRunner(BaseAgent):
     """Runs the arm's workflow on its native agent, one turn at a time (module docstring)."""
 
@@ -280,26 +401,8 @@ class WorkflowRunner(BaseAgent):
         finally:
             if checkpoint is not None:
                 await asyncio.shield(self._close(checkpoint, package, cut))
-            await asyncio.shield(self._lock_logs(environment))
+            await asyncio.shield(_lock_container_logs(environment, self.environment_logs_dir))
             self._finish(context, state, package)
-
-    async def _lock_logs(self, environment: BaseEnvironment) -> None:
-        """Recreate each published directory in the container root-owned and empty.
-
-        A non-mounted ``/logs/agent`` is downloaded by Harbor after the run, over what the runner
-        published. The agent's processes were reaped, so nothing the agent left there can
-        overwrite a published record.
-        """
-        if environment.capabilities.mounted:
-            return
-        names = (WORKFLOW_DIR, *EVIDENCE_DIRS)
-        targets = " ".join(shlex.quote(f"{self.environment_logs_dir}/{name}") for name in names)
-        command = (
-            f"rm -rf {targets} && mkdir {targets} "
-            f"&& chown root:root {targets} && chmod 755 {targets}"
-        )
-        with suppress(Exception):
-            await calls.trusted_exec(environment, command, user="root")
 
     async def _work(self, checkpoint: Checkpoint, state: Run, package: PackageStage) -> None:
         """Prepare the package runtime, run the one prompt, then resume while its checks ask."""
@@ -319,45 +422,21 @@ class WorkflowRunner(BaseAgent):
         """
         staged = self.staging / turn.log_dir
         environment = self.agent_environment
+        where = f"{turn.log_dir} (after the checks)"
         try:
-            links = await self._copy_turn_logs(environment, turn, staged)
-            self._note_links(turn, links, f"{turn.log_dir} (after the checks)")
+            links = await _copy_turn_logs(
+                environment, self.logs_dir, self.environment_logs_dir, self.staging, turn
+            )
+            _note_links(turn, self.integrity, links, where)
         except Exception as exc:  # noqa: BLE001 - recorded on the turn
             turn.settle_error = f"{type(exc).__name__}: {exc}"
             return
-        ctimes = await self._remote_ctimes(environment, turn, f"{turn.log_dir} (after the checks)")
+        ctimes = await _read_remote_ctimes(
+            environment, self.environment_logs_dir, turn, self.integrity, where
+        )
         found = self.watch.observe(staged, ctimes, turn.session_store, grew_expected=True)
         turn.integrity += found
-        self.integrity += [{**item, "turn": f"{turn.log_dir} (after the checks)"} for item in found]
-
-    async def _remote_ctimes(
-        self, environment: BaseEnvironment, turn: Turn, where: str
-    ) -> dict[str, int] | None:
-        """Each session-store file's ``ctime`` in the container.
-
-        The agent's user reads it with the standard library only (the agent's user cannot set a
-        ``ctime`` back). A read that fails is a named ``session_metadata_missing`` violation:
-        without it a write and restore of the session log could not be seen, and that is never
-        silently skipped.
-        """
-        store = turn.session_store
-        if not store:
-            return {}
-        command = shlex.join(
-            ["python3", "-I", "-B", "-c", CTIME_SCRIPT, str(self.environment_logs_dir), *store]
-        )
-        try:
-            result = await calls.trusted_exec(environment, command)
-            found = json.loads(result.stdout or "")
-        except (ValueError, OSError):
-            found = None
-        if not isinstance(found, dict):
-            detail = "the session store's ctimes could not be read in the container"
-            item = {"name": "session_metadata_missing", "detail": detail}
-            turn.integrity.append(item)
-            self.integrity.append({**item, "turn": where})
-            return None
-        return {str(k): int(v) for k, v in found.items()}
+        self.integrity += [{**item, "turn": where} for item in found]
 
     async def _close(self, checkpoint: Checkpoint, package: PackageStage, cut: str | None) -> None:
         try:
@@ -416,8 +495,10 @@ class WorkflowRunner(BaseAgent):
         native_observe(turn, inner)
         turn_dir = self.staging / turn.log_dir
         try:
-            links = await self._copy_turn_logs(environment, turn, turn_dir)
-            self._note_links(turn, links, turn.log_dir)
+            links = await _copy_turn_logs(
+                environment, self.logs_dir, self.environment_logs_dir, self.staging, turn
+            )
+            _note_links(turn, self.integrity, links, turn.log_dir)
         except Exception as exc:  # noqa: BLE001 - recorded on the turn; usage stays unknown
             turn.settle_error = f"{type(exc).__name__}: {exc}"
             return
@@ -430,7 +511,9 @@ class WorkflowRunner(BaseAgent):
         turn.session_id = session_id(turn_dir)
         native_account(turn, state, inner, context)
         native_audit(turn, inner, turn_dir)
-        ctimes = await self._remote_ctimes(environment, turn, turn.log_dir)
+        ctimes = await _read_remote_ctimes(
+            environment, self.environment_logs_dir, turn, self.integrity, turn.log_dir
+        )
         seen = self.watch.observe(
             turn_dir, ctimes, turn.session_store, grew_expected=turn.error is None
         )
@@ -440,53 +523,16 @@ class WorkflowRunner(BaseAgent):
         if text is not None:
             (turn_dir / LAST_MESSAGE_FILE).write_text(text, encoding="utf-8")
 
-    def _note_links(self, turn: Turn, links: list[str], where: str) -> None:
-        for path in links:
-            item = {"name": "source_symlink", "detail": f"{path}: a link in the agent's logs"}
-            turn.integrity.append(item)
-            self.integrity.append({**item, "turn": where})
+    def _portable(self, value: Any) -> Any:
+        return _portable_value(value, self.staging)
 
-    async def _copy_turn_logs(
-        self, environment: BaseEnvironment, turn: Turn, staged: Path
-    ) -> list[str]:
-        """Keep the turn's logs host-side, outside the mounted ``/logs/agent`` the agent writes.
-
-        The copy is made by the host and leaves out every link (an agent can plant one that points
-        at a host file, and a parser would read that file): the paths of the links left out are
-        returned, for a named ``source_symlink`` violation.
-        """
-        links: list[str] = []
-
-        def ignore(directory: str, names: list[str]) -> list[str]:
-            skipped = [n for n in names if Path(directory, n).is_symlink()]
-            links.extend(str(Path(directory, n)) for n in skipped)
-            return skipped
-
-        source = self.logs_dir
-        if not environment.capabilities.mounted:
-            source = Path(tempfile.mkdtemp(prefix="logs-", dir=self.staging))
-            await environment.download_dir(str(self.environment_logs_dir), source)
-        for entry in sorted(source.iterdir()):
-            if entry.name == WORKFLOW_DIR or entry.name.startswith(STEP_RECORD_PREFIX):
-                continue
-            if entry.is_symlink():
-                links.append(str(entry))
-            elif entry.is_dir():
-                shutil.copytree(entry, staged / entry.name, ignore=ignore, dirs_exist_ok=True)
-            else:
-                shutil.copy2(entry, staged / entry.name)
-        own = self.logs_dir / turn.log_dir  # what the native agent itself wrote, host side
-        if own.is_dir() and not own.is_symlink():
-            shutil.copytree(own, staged, ignore=ignore, dirs_exist_ok=True)
-        return links
-
-    def _record(self, state: Run, package: PackageStage) -> dict[str, Any]:
-        """``workflow.json``.
-
-        The turns, the phase's tokens, the components and each primitive's host-written evidence
-        (keyed by contract id), with staging paths made portable.
-        """
+    def _finish(self, context: AgentContext, state: Run, package: PackageStage) -> None:
         usage = state.usage()
+        if usage is not None:
+            context.n_input_tokens = usage.input
+            context.n_cache_tokens = usage.cached
+            context.n_output_tokens = usage.output
+            context.cost_usd = usage.cost_usd
         record: dict[str, Any] = {
             "kind": RECORD_KIND,
             "workflow": self.runner_options.workflow,
@@ -500,44 +546,12 @@ class WorkflowRunner(BaseAgent):
         if self.invalid is not None:
             record["invalid"] = self.invalid
         portable: dict[str, Any] = self._portable(record)
-        return portable
-
-    def _portable(self, value: Any) -> Any:
-        """``value`` with each staging ``host_path`` rewritten below the step's agent logs.
-
-        Staging is deleted at publication, and a recorded path must lead to the published copy,
-        never outside it.
-        """
-        if isinstance(value, dict):
-            return {
-                key: self._published_path(item)
-                if key == HOST_PATH and isinstance(item, str)
-                else self._portable(item)
-                for key, item in value.items()
-            }
-        if isinstance(value, list):
-            return [self._portable(item) for item in value]
-        return value
-
-    def _published_path(self, text: str) -> str:
-        normal = Path(os.path.normpath(text))
-        staging = Path(os.path.normpath(self.staging))
-        if not normal.is_absolute() or normal == staging or not normal.is_relative_to(staging):
-            return text
-        return normal.relative_to(staging).as_posix()
-
-    def _finish(self, context: AgentContext, state: Run, package: PackageStage) -> None:
-        usage = state.usage()
-        if usage is not None:
-            context.n_input_tokens = usage.input
-            context.n_cache_tokens = usage.cached
-            context.n_output_tokens = usage.output
-            context.cost_usd = usage.cost_usd
-        record = self._record(state, package)
-        context.metadata = {**(context.metadata or {}), "workflow": record}
+        context.metadata = {**(context.metadata or {}), "workflow": portable}
         workflow_dir = self.staging / WORKFLOW_DIR
         workflow_dir.mkdir(parents=True, exist_ok=True)
-        (workflow_dir / RECORD_FILE).write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
+        (workflow_dir / RECORD_FILE).write_text(
+            json.dumps(portable, indent=2, sort_keys=True) + "\n"
+        )
         last = state.turns[-1] if state.turns else None
         trajectory = self.staging / last.log_dir / TRAJECTORY_FILE if last else None
         self._publish(workflow_dir, trajectory)
