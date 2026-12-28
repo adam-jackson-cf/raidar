@@ -60,9 +60,12 @@ class _Env(NoTransfers):
         timeout_sec: int | None = None,
         user: str | int | None = None,
     ) -> Any:
-        command = command.removeprefix("umask 022; ")
-        kind = {"INSTALL": "install", "CHECK": "check"}.get(command)
-        kind = kind or ("record" if ">>" in command else "stage")
+        if ">>" in command:
+            kind = "record"
+        else:
+            assert command.startswith("umask 022; "), f"expected umask 022 prefix: {command!r}"
+            body = command[len("umask 022; ") :]
+            kind = {"INSTALL": "install", "CHECK": "check"}.get(body, "stage")
         self.calls.append({"kind": kind, "user": user, "env": env, "command": command})
         if kind == "record":
             encoded = command.split("printf %s ", 1)[1].split(" ", 1)[0]
@@ -110,7 +113,10 @@ def test_the_install_runs_once_at_start_and_every_step_only_checks(tmp_path: Pat
         ("check", "agent"),
         ("record", "root"),
     ]
+    assert next(c for c in env.calls if c["kind"] == "stage")["command"].startswith("umask 022; ")
+    assert next(c for c in env.calls if c["kind"] == "check")["command"] == "umask 022; CHECK"
     install = next(call for call in env.calls if call["kind"] == "install")
+    assert install["command"] == "umask 022; INSTALL"
     staging = str(STAGING_ROOT / SLUG)
     assert install["env"] == {PAYLOAD_ENV: staging, AGENT_USER_ENV: "agent"}
     ((files, target),) = env.uploads

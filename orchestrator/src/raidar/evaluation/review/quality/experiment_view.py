@@ -18,8 +18,8 @@ Curve points carry the analysis' 95% interval (``raidar.evaluation.analysis.stat
 as ``analysis.curves`` bands do) and paired Δ uses the analysis' ``decide`` with the
 directions of the analysis' outcome metrics.
 
-The head-to-head scatter is the SCB dashboard's two signals (docs/reboot/
-h2h-signals.md), re-sourced from ``code-quality@9``: Ruff findings under the
+The head-to-head scatter is the SCB dashboard's two signals (``raidar@c673718f:docs/reboot/
+h2h-signals.md``), re-sourced from ``code-quality@9``: Ruff findings under the
 fork's contract rule set (Ruff 0.8.6 SIM allowlist, not the dashboard's
 ~85-selector set), and functions or methods with cc > 10 as measured by the
 fork's production-quality evaluator (not the dashboard's tree-sitter count).

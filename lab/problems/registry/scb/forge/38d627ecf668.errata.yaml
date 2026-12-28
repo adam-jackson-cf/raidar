@@ -14,7 +14,7 @@ registered: "2026-10-27"
 basis:
   "spec-determinacy audit v1 (validation report problems/registry/scb/forge/38d627ecf668.validation.json,
   section spec_determinacy): every flagged case, by the audit rule alone. Registered before any experiment
-  that applies it; pilot v2 outcomes are cited as context only. Upstream report draft: docs/reboot/upstream/scb-forge-unspecified-assertions.md."
+  that applies it; pilot v2 outcomes are cited as context only. Upstream report draft: raidar@c673718f:docs/reboot/upstream/scb-forge-unspecified-assertions.md."
 cases:
   - id: test_checkpoint_1.py::test_create_rejects_empty_name_string
     checkpoint_origin: checkpoint_1

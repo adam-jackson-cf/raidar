@@ -3,7 +3,7 @@
 # A typed note the analysis shows beside the grading-vs-coverage disagreement count
 # (code-quality@5 regression_parity_excluded_cases). Judged by the spec-determinacy audit
 # rule (rationale.md sections 18.5 and 18.11), never by outcomes. Upstream draft (not filed):
-# docs/reboot/upstream/scb-forge-unspecified-assertions.md, "Timing-dependent ordering test".
+# raidar@c673718f:docs/reboot/upstream/scb-forge-unspecified-assertions.md, "Timing-dependent ordering test".
 schema: raidar.problem-sensitivities/1
 problem: scb/forge@38d627ecf668
 sensitivities:

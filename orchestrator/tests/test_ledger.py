@@ -243,3 +243,9 @@ def test_remedy_experiment_is_optional_but_must_be_a_relative_reference(
 def test_remedy_refuses_unsafe_experiment_references(experiment: str) -> None:
     with pytest.raises(ValidationError, match="experiment path"):
         RemedyRecord.model_validate(_remedy(experiment=experiment))
+
+
+@pytest.mark.parametrize("home", ["raidar", "raidar/test-evidence@1", "subject:fxl@1"])
+def test_remedy_accepts_stage_release_and_subject_homes(home: str) -> None:
+    remedy = RemedyRecord.model_validate(_remedy(home=home))
+    assert remedy.home == home

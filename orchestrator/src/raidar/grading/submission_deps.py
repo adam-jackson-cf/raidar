@@ -1,6 +1,6 @@
 """Declared requirements of a snapshot and what the graded program was given of them.
 
-Policy ``declared-wheels/1`` (``split-design.md`` §3.2 item 8): the packages a
+Policy ``declared-wheels/1`` (``raidar@c673718f:split-design.md`` §3.2 item 8): the packages a
 snapshot declares (``pyproject.toml`` ``[project].dependencies`` and
 ``requirements.txt``) are resolved by uv, wheels only, for Python 3.12 on the
 grader's Linux architecture, from ``pypi.org`` as of the problem's cutoff

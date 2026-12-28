@@ -1,7 +1,8 @@
 """N1 phase timings of one trial (plan D4), with the Phase 0 phase names.
 
-Definitions follow the Phase 0 overhead baseline (docs/reboot/overhead-baseline.md
-§1-§2), so the accepted budgets apply unchanged:
+Definitions follow the Phase 0 overhead baseline
+(``raidar@c673718f:docs/reboot/overhead-baseline.md`` §1-§2), so the accepted budgets apply
+unchanged:
 
 - ``environment_start``: Harbor ``environment_setup`` (condition warm/cold) less
   ``workspace_seed``, so the lab's other container-start work stays budgeted.

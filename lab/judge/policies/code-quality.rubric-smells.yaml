@@ -2,7 +2,7 @@
 # PARKED (version 3, 2026-10-04, user decision): mode off. Jev is out of the
 # scoring and analysis paths; model judgement is used only when a needed
 # measure cannot be made deterministically, and none qualifies today
-# (docs/reboot/requirements.md change log, F7). History: version 2 was shadow
+# (raidar@c673718f:docs/reboot/requirements.md change log, F7). History: version 2 was shadow
 # (decisions audited as uncalibrated, never feeding metrics or verdicts); its
 # audit, labels and calibration notes below stay as they were. Raising the
 # mode again is a new policy version and a new user decision. Promotion to

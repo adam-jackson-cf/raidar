@@ -1,6 +1,7 @@
 """Per-target N1 overhead budgets and ``raidar perf check`` (plan D4; requirements N1).
 
-Budgets are the accepted tables in docs/reboot/overhead-baseline.md §5 (N1 reference, user,
+Budgets are the accepted tables in ``raidar@c673718f:docs/reboot/overhead-baseline.md`` §5
+(N1 reference, user,
 2026-09-29) and §5.1 (per execution target; ``mbp`` accepted 2026-10-24), keyed by the Phase 0
 phase names and, where a table splits a budget, by condition. A job is judged against the set
 of the target its ``job.json`` recorded; a job with no recorded target, or a target with no
@@ -45,7 +46,7 @@ class Budget:
     multi_step_only: bool = False
 
 
-# docs/reboot/overhead-baseline.md §5 (accepted). ``condition`` None matches any.
+# raidar@c673718f:docs/reboot/overhead-baseline.md §5 (accepted). ``condition`` None matches any.
 N1_REFERENCE_BUDGETS: tuple[Budget, ...] = (
     Budget("environment_start", 20.0, "warm"),
     Budget("environment_start", 420.0, "cold", tripwire=True, note="record-only; tripwire"),

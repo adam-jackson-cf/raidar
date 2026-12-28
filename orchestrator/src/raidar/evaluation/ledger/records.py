@@ -134,7 +134,9 @@ class RemedyRecord(_Strict):
     faults: list[str] = Field(min_length=1)
     lever: Text
     placement: Text
-    home: str = Field(pattern=r"^(raidar|subject:[A-Za-z0-9_.-]+@[A-Za-z0-9_.+-]+)$")
+    home: str = Field(
+        pattern=r"^(raidar|[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*@[0-9]+|subject:[A-Za-z0-9_.-]+@[A-Za-z0-9_.+-]+)$"
+    )
     rationale: Text
     proof_plan: Text
     experiment: str | None = None

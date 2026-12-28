@@ -19,7 +19,12 @@ records are cited as `FXL-E-NNN` and `FXL-Q-NNN`. A source in that repository is
 | [FCR-001](faults/FCR-001.md) | Verifier asserts error-detail content or output format that the specification does not determine | Measurement | raidar:verifier | 2026-10-02 | — |
 | [FCR-002](faults/FCR-002.md) | The agent learns of the coverage minimum only from a gate refusal, and the refusals drive fix-session cost | Process | subject:factory-x-loops | 2026-10-08 | — |
 | [FCR-003](faults/FCR-003.md) | Verifier ordering tests depend on timing or random identifiers when a specified tie-break is not implemented | Measurement | raidar:verifier | 2026-10-08 | — |
-| [FCR-004](faults/FCR-004.md) | A third-party runtime dependency the agent declared is unavailable to the offline verifier | Measurement | raidar:verifier | 2026-10-02 | — |
+
+### `targeted`
+
+| ID | Fault category | Category | Owner | First recorded | Target |
+|---|---|---|---|---|---|
+| [FCR-004](faults/FCR-004.md) | A third-party runtime dependency the agent declared is unavailable to the offline verifier | Measurement | raidar:verifier | 2026-10-02 | declared-wheels/1 |
 
 ## Remedies
 
@@ -27,4 +32,4 @@ records are cited as `FXL-E-NNN` and `FXL-Q-NNN`. A source in that repository is
 
 | ID | Remedy | Faults | Lever | Home |
 |---|---|---|---|---|
-| [M-001](remedies/M-001.md) | Gate on changed-line coverage instead of a fixed total-coverage minimum | [FCR-002](faults/FCR-002.md) | verify gate coverage rule (changed-line coverage with hollow-test refusal, replacing a fixed total-coverage percentage) | subject:factory-x-loops@unpinned |
+| [M-001](remedies/M-001.md) | Gate on changed-line coverage instead of a fixed total-coverage minimum | [FCR-002](faults/FCR-002.md) | verify gate coverage rule (changed-line coverage with hollow-test refusal, replacing a fixed total-coverage percentage) | raidar/test-evidence@1 |

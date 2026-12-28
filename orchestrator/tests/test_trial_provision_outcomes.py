@@ -70,6 +70,7 @@ class _Env(NoTransfers):
         self.raises = raises or set()
         self.records: list[dict[str, Any]] = []
         self.checks: list[str] = []
+        self.root_commands: list[str] = []
         self.hooks: list[Any] = []
         self.add_post_start_hook = self.hooks.append
         self.snapshot_files: dict[str, bytes] | None = {"app/main.py": b"print(1)\n"}
@@ -82,7 +83,6 @@ class _Env(NoTransfers):
         timeout_sec: int | None = None,
         user: str | int | None = None,
     ) -> Any:
-        command = command.removeprefix("umask 022; ")
         if ">>" in command:
             slug = command.rsplit("/", 1)[1].split(".jsonl", 1)[0]
             if slug in self.raises:
@@ -90,11 +90,22 @@ class _Env(NoTransfers):
             encoded = command.split("printf %s ", 1)[1].split(" ", 1)[0]
             self.records.append(json.loads(base64.b64decode(encoded)))
             return SimpleNamespace(return_code=0, stdout="", stderr="")
-        if command in self.raises:
-            raise RuntimeError(f"{command} broke")
-        if command.startswith("CHECK"):
-            self.checks.append(command)
-        return self.replies.get(command, SimpleNamespace(return_code=0, stdout="", stderr=""))
+        if ">>" in command:
+            slug = command.rsplit("/", 1)[1].split(".jsonl", 1)[0]
+            if slug in self.raises:
+                raise RuntimeError("record write refused")
+            encoded = command.split("printf %s ", 1)[1].split(" ", 1)[0]
+            self.records.append(json.loads(base64.b64decode(encoded)))
+            return SimpleNamespace(return_code=0, stdout="", stderr="")
+        assert command.startswith("umask 022; "), f"exec missing umask 022: {command!r}"
+        body = command[len("umask 022; ") :]
+        if user == "root":
+            self.root_commands.append(command)
+        if body in self.raises:
+            raise RuntimeError(f"{body} broke")
+        if body.startswith("CHECK"):
+            self.checks.append(body)
+        return self.replies.get(body, SimpleNamespace(return_code=0, stdout="", stderr=""))
 
     async def upload_dir(self, source_dir: Path | str, target_dir: str) -> None:
         return None

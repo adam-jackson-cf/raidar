@@ -105,3 +105,67 @@ def test_a_root_edit_to_the_provisioned_tool_is_a_t1_violation(tmp_path: Path) -
     status, detail, evidence = _status(trial_dir)
     assert status == "violation", detail
     assert evidence["steps"] == ["checkpoint_2"]
+
+
+def test_provisioned_trees_have_no_world_writable_bits(tmp_path: Path) -> None:
+    """Provisioned trees installed via umask 022 never carry world-writable (0o002) bits."""
+    import asyncio
+
+    umask_root = "/opt/raidar-tools/umask-check"
+    provision = TrialProvision(
+        slug="umask-check",
+        payload={"data.txt": PayloadFile(b"ok\n")},
+        install=(
+            f'mkdir -p {umask_root}/sub && cp "$RAIDAR_PAYLOAD_DIR/data.txt" {umask_root}/sub/a '
+            f"&& echo created > {umask_root}/sub/b"
+        ),
+        check=f"test -f {umask_root}/sub/b",
+    )
+
+    async def _check_modes() -> list[tuple[str, int]]:
+        task = tmp_path / "task"
+        build_task(task, {"checkpoint_1": "checkpoint_1"}, reset=False)
+        activate(docker_target())
+        trials_dir = tmp_path / "trials"
+        config = TrialConfig(
+            task=TaskConfig(path=task),
+            trial_name="umask-check",
+            trials_dir=trials_dir,
+            agent=AgentConfig(name="nop"),
+            environment=EnvironmentConfig(
+                type=EnvironmentType.DOCKER,
+                import_path=RUN_SCOPED_DOCKER_IMPORT_PATH,
+                delete=True,
+                kwargs={SCOPE_KWARG: run_scope(trials_dir)},
+            ),
+            verifier=VerifierConfig(disable=True),
+        )
+        recorded: list[tuple[str, int]] = []
+        try:
+            trial = await Trial.create(config)
+            install_trial_provisioning(trial, [provision])
+
+            async def inspect_modes(_event: TrialHookEvent) -> None:
+                res = await trial.agent_environment.exec(
+                    f"python3 -c 'import os, pathlib; "
+                    f'print("\\n".join(f"{{p}} {{os.stat(p).st_mode & 0o777:o}}" '
+                    f'for p in [pathlib.Path("{umask_root}"), '
+                    f'*pathlib.Path("{umask_root}").rglob("*")]))\'',
+                    user="root",
+                    timeout_sec=30,
+                )
+                assert res.return_code == 0, res.stderr
+                for line in (res.stdout or "").splitlines():
+                    path_str, mode_oct = line.rsplit(" ", 1)
+                    recorded.append((path_str, int(mode_oct, 8)))
+
+            trial.add_hook(TrialEvent.AGENT_END, inspect_modes)
+            await trial.run()
+        finally:
+            cleanup_trial_projects(tmp_path, docker_context=docker_target().docker_context)
+        return recorded
+
+    modes = asyncio.run(_check_modes())
+    assert modes, "expected provisioned paths to be inspected"
+    world_writable = [(p, oct(m)) for p, m in modes if (m & 0o002) != 0]
+    assert world_writable == [], f"world-writable paths found: {world_writable}"
