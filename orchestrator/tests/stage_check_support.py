@@ -138,7 +138,15 @@ class _Gate:
         self.evidence = SimpleNamespace(canary={"verdict": "passed"})
 
     async def prepare(self) -> None:
-        return None
+        workspace = self.container.host(stage_check.GATE_WORKSPACE)
+        names = (
+            sorted(item.name for item in workspace.iterdir() if item.is_file())
+            if workspace.is_dir()
+            else []
+        )
+        self.rig.prepared.append(names)
+        (workspace / ".git").mkdir(parents=True, exist_ok=True)
+        (workspace / ".git" / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
 
     async def seal(self, label: str) -> GateOutcome:
         run = self.rig.seals
@@ -165,6 +173,7 @@ class CheckRig:
     floors: list[ResourceFloors] = field(default_factory=list)
     containers: list[FakeContainer] = field(default_factory=list)
     closed: list[FakeContainer] = field(default_factory=list)
+    prepared: list[list[str]] = field(default_factory=list)
     entered: int = 0
     exited: int = 0
     seals: int = 0
@@ -228,6 +237,18 @@ def _trusted_exec(rig: CheckRig) -> Callable[..., Any]:
     return run
 
 
+def _clear_workspace(workspace: Path) -> None:
+    if not workspace.is_dir():
+        return
+    for entry in list(workspace.iterdir()):
+        if entry.name == ".git":
+            continue
+        if entry.is_dir() and not entry.is_symlink():
+            shutil.rmtree(entry)
+        else:
+            entry.unlink()
+
+
 def install_rig(
     root: Path, monkeypatch: pytest.MonkeyPatch, package: StagePackage | None = None, **fields: Any
 ) -> CheckRig:
@@ -253,6 +274,8 @@ def install_rig(
         await _upload_state(container, None, source, target)
 
     async def root_command(container: FakeContainer, command: str, **_: Any) -> str:
+        if command.startswith(f"find {stage_check.GATE_WORKSPACE} ") and "! -name .git" in command:
+            _clear_workspace(container.host(stage_check.GATE_WORKSPACE))
         return ""
 
     async def resource_floors(container: FakeContainer, paths: Sequence[str]) -> ResourceFloors:

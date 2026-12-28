@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import os
+import subprocess
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -299,3 +302,292 @@ def test_a_workflow_whose_packages_fail_the_st_checks_is_refused_naming_the_work
 
     with pytest.raises(ReleaseError, match=r"^future-flow: ST2: .*gate/9"):
         stages.resolve_stages(definition, tmp_path, object(), draft=True)  # type: ignore[arg-type]
+
+
+# ---------------------------------------------------------------- test_evidence_tool unit tests
+
+
+def test_evidence_scope_discovery_context_and_ranges(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from test_evidence_tool import scope
+
+    (tmp_path / "app.py").write_text("x = 1\n", encoding="utf-8")
+    (tmp_path / "tests").mkdir()
+    for name, body in (
+        ("tests/helper.py", "y = 2\n"),
+        ("test_app.py", "z = 3\n"),
+        ("conftest.py", "c = 1\n"),
+        ("notes.txt", "hi\n"),
+    ):
+        (tmp_path / name).write_text(body, encoding="utf-8")
+    for folder, fname in (("build", "gen.py"), ("venv_like", "m.py"), ("pkg.egg-info", "e.py")):
+        (tmp_path / folder).mkdir()
+        (tmp_path / folder / fname).write_text("x = 1\n", encoding="utf-8")
+    (tmp_path / "venv_like" / "pyvenv.cfg").write_text("home = /usr\n", encoding="utf-8")
+    (tmp_path / "link.py").symlink_to(tmp_path / "app.py")
+
+    found = scope.discover(tmp_path)
+    assert [(f.relpath, f.is_test) for f in found] == [
+        ("app.py", False),
+        ("conftest.py", True),
+        ("test_app.py", True),
+        ("tests/helper.py", True),
+    ]
+    assert scope.is_excluded("build/x.py")
+    assert scope.is_excluded("a/pkg.egg-info/x.py")
+    assert not scope.is_excluded("src/build/x.py")
+    assert scope.line_ranges([]) == ""
+    assert scope.line_ranges([1, 2, 3, 5, 7, 8]) == "1-3,5,7-8"
+    assert scope.changed_lines("a\nb\n", "a\nc\nd\n") == frozenset({2, 3})
+    assert scope.Diagnostic("CODE", "a.py", 3, "msg").format() == "a.py:3: [CODE] msg"
+
+    monkeypatch.delenv("RAIDAR_STAGE_CONTEXT", raising=False)
+    assert scope.read_context() == {}
+    ctx_path = tmp_path / "ctx.json"
+    ctx_path.write_text("{bad", encoding="utf-8")
+    monkeypatch.setenv("RAIDAR_STAGE_CONTEXT", str(ctx_path))
+    assert scope.read_context() == {}
+    ctx_path.write_text("[1, 2]", encoding="utf-8")
+    assert scope.read_context() == {}
+    ctx_path.write_text(json.dumps({"base": "abc"}), encoding="utf-8")
+    assert scope.read_context() == {"base": "abc"}
+
+    called: list[list[str]] = []
+
+    def fake_subproc(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        called.append(argv)
+        return subprocess.CompletedProcess(argv, 0, stdout="old\n", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_subproc)
+    assert scope.base_text(tmp_path, None, "app.py") is None
+    assert scope.base_text(tmp_path, "HEAD", "app.py") is None
+    (tmp_path / ".git").mkdir()
+    assert scope.base_text(tmp_path, "HEAD", "app.py") == "old\n"
+    assert called[0][:2] == ["git", "-c"]
+
+    def failing_subproc(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        raise subprocess.TimeoutExpired(argv, 30)
+
+    monkeypatch.setattr(subprocess, "run", failing_subproc)
+    assert scope.base_text(tmp_path, "HEAD", "app.py") is None
+
+
+def test_evidence_hollow_tests_detects_all_categories_and_ignores_base(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from test_evidence_tool import hollow, scope
+
+    base_code = (
+        "def test_legacy() -> None:\n"
+        "    assert True\n\n"
+        "def pytest_collection_modifyitems(items):\n"
+        "    return items\n"
+    )
+    new_code = (
+        base_code
+        + "\nimport contextlib\nimport inspect\nimport pytest\nimport calc\nfrom calc import *\n"
+        + "from calc import add as add_fn\n"
+        + "pytest_plugins = ['evil']\n"
+        + "def pytest_runtest_makereport(item):\n    return item\n"
+        + "def helper_check(x):\n    assert x > 0\n"
+        + "@pytest.fixture\ndef test_fixture():\n    return 1\n"
+        + "def test_good():\n    'doc'\n    helper_check(add_fn(1, 2))\n"
+        + "def test_doc_only():\n    'only a docstring'\n"
+        + "def test_good_raises():\n    with pytest.raises(ValueError):\n        add_fn(1, 2)\n"
+        + "def test_good_after_call():\n    add_fn(1, 2)\n    assert calc.state is not None\n"
+        + "    assert 0 < calc.count < 10\n"
+        + "    assert calc.fn()\n"
+        + "    assert (calc.fn)()\n    assert (lambda: True)()\n    assert bool(x=1)\n"
+        + "    assert calc.items[0]\n    calc.obj.attr = 1\n"
+        + "    x = 1\n    x = 2\n    assert add_fn(x, 1) == 3\n"
+        + "def test_delegates():\n    'doc'\n    test_good()\n"
+        + "def test_no_assert():\n    add_fn(1, 2)\n    (lambda: None)()\n"
+        + "def test_literal_and_const():\n"
+        + "    a: int = 2\n    flag = True\n    b = (1, -2, 1 + 2, f'{a}', bool(1))\n"
+        + "    assert True\n    assert flag\n    assert calc.x or True\n"
+        + "    assert a == 2\n    assert calc.x == calc.x\n    assert b == b\n"
+        + "    assert add_fn(1, 2) == add_fn(1, 2)\n"
+        + "def test_existence():\n"
+        + "    assert calc.add\n    assert callable(calc.add)\n"
+        + "    assert inspect.isfunction(calc.add)\n"
+        + "    assert calc.add is not None\n"
+        + "    assert 'add' in dir(calc)\n"
+        + "def test_swallowed():\n"
+        + "    try:\n        assert add_fn(1, 2) == 3\n"
+        + "    except (AssertionError, KeyError):\n        pass\n"
+        + "    try:\n        assert add_fn(1, 2) == 3\n    except:\n        pass\n"
+        + "    try:\n        assert add_fn(1, 2) == 3\n    except Exception:\n        raise\n"
+        + "    try:\n        assert add_fn(1, 2) == 3\n"
+        + "    except Exception:\n        pytest.fail('bad')\n"
+        + "    with contextlib.suppress(AssertionError):\n        assert add_fn(1, 2) == 3\n"
+        + "    with contextlib.suppress(ValueError):\n        assert add_fn(1, 2) == 3\n"
+        + "@pytest.mark.skip\n@pytest.mark.xfail\n@pytest.mark.skipif(True)\n"
+        + "@pytest.mark.skipif()\n@pytest.mark.skipUnless(False)\n"
+        + "def test_skips():\n    pytest.skip('no')\n    assert add_fn(1, 2) == 3\n"
+        + "@pytest.mark.xfail(False)\n@pytest.mark.skipif(False)\n"
+        + "class TestCase:\n"
+        + "    def test_unit(self):\n"
+        + "        self.assertTrue(1)\n"
+        + "        self.assertFalse(0)\n"
+        + "        self.assertEqual(1, 1)\n"
+        + "        self.assertEqual(add_fn(1, 2), 3)\n"
+        + "        self.skipTest('x')\n"
+        + "def test_plugin(config):\n"
+        + "    config.pluginmanager.register(object())\n"
+        + "    assert add_fn(1, 2) == 3\n"
+    )
+    (tmp_path / "test_all.py").write_text(new_code, encoding="utf-8")
+    (tmp_path / "test_bad_syntax.py").write_text("def (\n", encoding="utf-8")
+    (tmp_path / "test_non_utf8.py").write_bytes(b"\xff\xfe")
+    (tmp_path / "prod.py").write_text("def test_not_a_test(): pass\n", encoding="utf-8")
+
+    monkeypatch.setattr(
+        hollow, "base_text", lambda root, base, rel: base_code if rel == "test_all.py" else None
+    )
+    findings = hollow.check_hollow_tests(tmp_path, "base-sha")
+    assert {f.code for f in findings} == {
+        "TESTQ.constant-assert",
+        "TESTQ.delegating-test",
+        "TESTQ.existence-assert",
+        "TESTQ.literal-assert",
+        "TESTQ.no-assertion",
+        "TESTQ.runner-hook",
+        "TESTQ.skipped",
+        "TESTQ.swallowed-assert",
+    }
+    assert all("test_legacy" not in f.message for f in findings)
+    assert all("pytest_collection_modifyitems" not in f.message for f in findings)
+    assert hollow.run_hollow_tests(tmp_path, "base-sha") == 1
+    assert "[TESTQ." in capsys.readouterr().out
+    clean = tmp_path / "clean"
+    clean.mkdir()
+    (clean / "test_ok.py").write_text("def test_ok(val):\n    assert val == 1\n", encoding="utf-8")
+    assert hollow.run_hollow_tests(clean, None) == 0
+    assert "hollow-tests: ok" in capsys.readouterr().out
+    assert scope.is_test_relpath("foo_test.py")
+
+
+def test_evidence_changed_lines_evasion_and_short_circuit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from test_evidence_tool import changed_lines as cl
+
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    (ws / "calc.py").write_text("def add(a, b):\n    return a + b\n", encoding="utf-8")
+    monkeypatch.setattr(
+        cl, "base_text", lambda root, base, rel: "def add(a, b):\n    return a + b\n"
+    )
+    assert cl.run_changed_lines(ws, "base") == 0
+    assert "no changed production lines" in capsys.readouterr().out
+
+    ev_ws = tmp_path / "ev"
+    ev_ws.mkdir()
+    fixture_calc = (
+        Path(__file__).resolve().parents[2]
+        / "lab/stages/raidar/test-evidence/fixtures/refuse-pragma/state/calc.py"
+    )
+    pragma_tag = fixture_calc.read_text(encoding="utf-8").splitlines()[4].split("  ", 1)[1]
+    ev_base = (
+        "def unchanged_block():\n    return 0\ndef stub():\n    ...\n"
+        f"if __name__ == '__main__':  {pragma_tag}\n    x = 1\n"
+        "if (\n    ...\n):\n    y = 1\n"
+    )
+    ev_new = (
+        "def unchanged_block():\n    return 0\ndef stub():\n    ...\n"
+        f"if __name__ == '__main__':  {pragma_tag}\n    x = 2\n"
+        "if (\n    ...\n):\n    y = 2\n"
+        f"def f():  {pragma_tag}\n    return 1\n"
+        "TYPE_CHECKING = True\nimport typing\ntyping.TYPE_CHECKING = True\n"
+        "def overload(fn):\n    return fn\n"
+    )
+    (ev_ws / "ev.py").write_text(ev_new, encoding="utf-8")
+    (ev_ws / "bad.py").write_text("def (\n", encoding="utf-8")
+    (ev_ws / "bin.py").write_bytes(b"\xff\xfe")
+    monkeypatch.setattr(
+        cl, "base_text", lambda root, base, rel: ev_base if rel == "ev.py" else None
+    )
+    assert cl.run_changed_lines(ev_ws, "base") == 1
+    out = capsys.readouterr().out
+    for code in ("pragma-added", "pragma-inherited", "ellipsis-exclusion", "exclusion-rebound"):
+        assert f"GATE.coverage-{code}" in out
+
+    no_tests = tmp_path / "notests"
+    no_tests.mkdir()
+    (no_tests / "app.py").write_text("x = 1\n", encoding="utf-8")
+    monkeypatch.setattr(cl, "base_text", lambda root, base, rel: "")
+    assert cl.run_changed_lines(no_tests, "base") == 1
+    assert "TEST.none" in capsys.readouterr().out
+
+
+def test_evidence_changed_lines_coverage_and_cli(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from test_evidence_tool import __main__ as cli_main, changed_lines as cl
+
+    cov_ws = tmp_path / "cov"
+    (cov_ws / ".venv" / "lib" / "python3.12" / "site-packages").mkdir(parents=True)
+    app_src = (
+        "class C:\n    def m(self, x):\n        if x:\n"
+        "            return 1\n        return 2\nval = 3\n"
+    )
+    (cov_ws / "app.py").write_text(app_src, encoding="utf-8")
+    (cov_ws / "unused.py").write_text("z = 1\n", encoding="utf-8")
+    (cov_ws / "test_app.py").write_text("def test_x(v):\n    assert v == 1\n", encoding="utf-8")
+    monkeypatch.setattr(cl, "base_text", lambda root, base, rel: None)
+
+    def runner(
+        rc: int, missing: dict[str, list[int]] | None = None, *, to: bool = False, jrc: int = 0
+    ) -> Any:
+        def _fake(argv: Sequence[str], *, cwd: Path, env: Any, timeout_s: float) -> Any:
+            if "run" in argv:
+                if to:
+                    raise subprocess.TimeoutExpired(list(argv), timeout_s)
+                return subprocess.CompletedProcess(list(argv), rc, stdout="pt out", stderr="")
+            if jrc == 0 and missing is not None:
+                out_file = Path(argv[list(argv).index("-o") + 1])
+                payload = {"files": {k: {"missing_lines": v} for k, v in missing.items()}}
+                out_file.write_text(json.dumps(payload), encoding="utf-8")
+            return subprocess.CompletedProcess(list(argv), jrc, stdout="json err", stderr="")
+
+        return _fake
+
+    monkeypatch.setattr(
+        cl, "run_command", runner(0, {str((cov_ws / "app.py").resolve()): [4, 5, 6]})
+    )
+    assert cl.run_changed_lines(cov_ws, "base") == 1
+    uncov_out = capsys.readouterr().out
+    assert "TEST.changed-line-uncovered" in uncov_out
+    assert "C.m" in uncov_out
+    assert "<module>" in uncov_out
+    assert "unused.py" in uncov_out
+
+    monkeypatch.setattr(cl, "run_command", runner(0, {"app.py": [], "unused.py": []}))
+    assert cl.run_changed_lines(cov_ws, "base") == 0
+    assert "changed-lines: ok" in capsys.readouterr().out
+
+    monkeypatch.setenv("PYTHONPATH", "/extra")
+    for fake_fn, expected in (
+        (runner(1), 1),
+        (lambda argv, **kw: subprocess.CompletedProcess(list(argv), 1, stdout="", stderr=""), 1),
+        (runner(-9), 126),
+        (runner(0, to=True), 126),
+        (runner(0, jrc=1), 126),
+    ):
+        monkeypatch.setattr(cl, "run_command", fake_fn)
+        assert cl.run_changed_lines(cov_ws, "base") == expected
+
+    assert cl._missing_by_relpath(cov_ws, {"files": "bad"}) == {}
+    assert (
+        cl._missing_by_relpath(cov_ws, {"files": {"a": "bad", "b": {"missing_lines": "x"}}}) == {}
+    )
+
+    monkeypatch.chdir(cov_ws)
+    monkeypatch.setattr(
+        cli_main, "read_context", lambda: {"base": "abc", "params": {"test_timeout": 15}}
+    )
+    monkeypatch.setattr(cli_main, "run_hollow_tests", lambda root, base: 0)
+    monkeypatch.setattr(cli_main, "run_changed_lines", lambda root, base, test_timeout: 0)
+    assert cli_main.main(["hollow-tests"]) == 0
+    assert cli_main.main(["changed-lines"]) == 0

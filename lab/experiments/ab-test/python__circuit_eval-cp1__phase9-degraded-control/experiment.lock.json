@@ -1,0 +1,774 @@
+{
+  "analysis": {
+    "alpha": 0.05,
+    "baseline_arm": "baseline",
+    "equivalence_margins": {
+      "correctness": 0.15,
+      "solve_rate": 0.25
+    },
+    "max_exclusion_difference": 0.2,
+    "max_exclusion_fraction": 0.2,
+    "min_effects": {},
+    "min_pairs": 5,
+    "outcome_types": {
+      "aggregate": {
+        "binary": []
+      },
+      "problems": {
+        "scb/circuit_eval.checkpoint_1@38d627ecf668": {
+          "binary": [
+            "solve_rate",
+            "reached",
+            "final_solved",
+            "solve_rate_errata",
+            "reached_errata",
+            "final_solved_errata",
+            "solve_rate_solvable",
+            "reached_solvable",
+            "final_solved_solvable"
+          ],
+          "checkpoints": 1
+        }
+      }
+    },
+    "primary_outcome": "solve_rate"
+  },
+  "assessment": {
+    "metric": {
+      "checkpoints": [
+        1
+      ],
+      "ref": "scb-canonical-oneshot@1",
+      "selection": "declared"
+    },
+    "references": {
+      "metric": {
+        "scb-canonical-oneshot@1": {
+          "digest": "593a6b179c49d480f6c44108ae95f12183872ff18dea791edaebc3b5dd6c3dfe",
+          "metadata": {
+            "component_places": "1E-12",
+            "correctness": "C=sum_k(passed_k/graded_k)/K over planned checkpoints; unreached checkpoint=0; reached checkpoint with graded_k=0 -> ineligible",
+            "formula": "S=100*C*(0.70+0.30*I)",
+            "inertia_weights": {
+              "E": "0.30",
+              "H": "0.40",
+              "V": "0.30"
+            },
+            "max_checkpoints": 1,
+            "min_checkpoints": 1,
+            "not_applicable": [
+              "G",
+              "R"
+            ],
+            "ref": "scb-canonical-oneshot@1",
+            "rounding": "ROUND_HALF_EVEN",
+            "score_places": "0.000001",
+            "zero_correctness": null
+          }
+        }
+      },
+      "scorer": {
+        "correctness@10": {
+          "digest": "0be219550abd29521b7e2bb86187ae43ee485a4ec26ab927f48c19bd1799f1a5",
+          "metadata": {
+            "implementation": "raidar.scoring.correctness:correctness_scorer",
+            "implementation_digest": "f0aaf78ed755040820403d4429000c694a68e8736187795026ed8db1b9436aa5",
+            "manifest": {
+              "description": "Reference-solvable SCB success and raw SCB verdicts per checkpoint and trajectory.",
+              "evidence_required": [
+                "oracle.cases"
+              ],
+              "execution": "host-parse",
+              "id": "correctness",
+              "metrics": [
+                {
+                  "description": "Strict solve: every graded case passed and grading had no infrastructure failure.",
+                  "direction": "higher_better",
+                  "exactness": "scb-exact",
+                  "id": "solved",
+                  "inputs": [],
+                  "level": "checkpoint",
+                  "range": null,
+                  "tier": "deterministic",
+                  "type": "boolean",
+                  "unit": null
+                },
+                {
+                  "description": "Passed / graded cases across all groups at the checkpoint.",
+                  "direction": "higher_better",
+                  "exactness": "scb-exact",
+                  "id": "strict_pass_rate",
+                  "inputs": [],
+                  "level": "checkpoint",
+                  "range": null,
+                  "tier": "deterministic",
+                  "type": "ratio",
+                  "unit": null
+                },
+                {
+                  "description": "Passed / graded core cases at the checkpoint (SCB all-cases rule).",
+                  "direction": "higher_better",
+                  "exactness": "scb-exact",
+                  "id": "core_pass_rate",
+                  "inputs": [],
+                  "level": "checkpoint",
+                  "range": null,
+                  "tier": "deterministic",
+                  "type": "ratio",
+                  "unit": null
+                },
+                {
+                  "description": "Passed / graded functionality cases at the checkpoint (SCB all-cases rule).",
+                  "direction": "higher_better",
+                  "exactness": "scb-exact",
+                  "id": "functionality_pass_rate",
+                  "inputs": [],
+                  "level": "checkpoint",
+                  "range": null,
+                  "tier": "deterministic",
+                  "type": "ratio",
+                  "unit": null
+                },
+                {
+                  "description": "Passed / graded error cases at the checkpoint (SCB all-cases rule).",
+                  "direction": "higher_better",
+                  "exactness": "scb-exact",
+                  "id": "error_pass_rate",
+                  "inputs": [],
+                  "level": "checkpoint",
+                  "range": null,
+                  "tier": "deterministic",
+                  "type": "ratio",
+                  "unit": null
+                },
+                {
+                  "description": "Passed / graded regression cases at the checkpoint (SCB all-cases rule).",
+                  "direction": "higher_better",
+                  "exactness": "scb-exact",
+                  "id": "regression_pass_rate",
+                  "inputs": [],
+                  "level": "checkpoint",
+                  "range": null,
+                  "tier": "deterministic",
+                  "type": "ratio",
+                  "unit": null
+                },
+                {
+                  "description": "Graded regression cases (from earlier checkpoints) that did not pass.",
+                  "direction": "lower_better",
+                  "exactness": "native",
+                  "id": "regression_failures",
+                  "inputs": [],
+                  "level": "checkpoint",
+                  "range": null,
+                  "tier": "deterministic",
+                  "type": "count",
+                  "unit": null
+                },
+                {
+                  "description": "Checkpoints solved in the trajectory (continue view); C = this / K.",
+                  "direction": "higher_better",
+                  "exactness": "scb-exact",
+                  "id": "solved_checkpoints",
+                  "inputs": [],
+                  "level": "trajectory",
+                  "range": null,
+                  "tier": "deterministic",
+                  "type": "count",
+                  "unit": null
+                },
+                {
+                  "description": "Consecutive checkpoints solved from the first (strict view).",
+                  "direction": "higher_better",
+                  "exactness": "native",
+                  "id": "reached",
+                  "inputs": [],
+                  "level": "trajectory",
+                  "range": null,
+                  "tier": "deterministic",
+                  "type": "count",
+                  "unit": null
+                },
+                {
+                  "description": "Errata-applied solve: the strict rule over the graded cases the lock's pinned problem errata keeps (exclude-from-solved cases left out); not_applicable without an errata.",
+                  "direction": "higher_better",
+                  "exactness": "native",
+                  "id": "solved_errata",
+                  "inputs": [],
+                  "level": "checkpoint",
+                  "range": null,
+                  "tier": "deterministic",
+                  "type": "boolean",
+                  "unit": null
+                },
+                {
+                  "description": "Errata-applied solved checkpoints in the trajectory (continue view).",
+                  "direction": "higher_better",
+                  "exactness": "native",
+                  "id": "solved_checkpoints_errata",
+                  "inputs": [],
+                  "level": "trajectory",
+                  "range": null,
+                  "tier": "deterministic",
+                  "type": "count",
+                  "unit": null
+                },
+                {
+                  "description": "Errata-applied consecutive checkpoints solved from the first (strict view).",
+                  "direction": "higher_better",
+                  "exactness": "native",
+                  "id": "reached_errata",
+                  "inputs": [],
+                  "level": "trajectory",
+                  "range": null,
+                  "tier": "deterministic",
+                  "type": "count",
+                  "unit": null
+                },
+                {
+                  "description": "Reference-solvable SCB success: every case the reference passes in every validation repeat passed; unavailable without a solvable set, never zero. Not specification compliance.",
+                  "direction": "higher_better",
+                  "exactness": "native",
+                  "id": "solved_solvable",
+                  "inputs": [],
+                  "level": "checkpoint",
+                  "range": null,
+                  "tier": "deterministic",
+                  "type": "boolean",
+                  "unit": null
+                },
+                {
+                  "description": "Reference-solvable SCB successful checkpoints in the trajectory (continue view).",
+                  "direction": "higher_better",
+                  "exactness": "native",
+                  "id": "solved_checkpoints_solvable",
+                  "inputs": [],
+                  "level": "trajectory",
+                  "range": null,
+                  "tier": "deterministic",
+                  "type": "count",
+                  "unit": null
+                },
+                {
+                  "description": "Reference-solvable SCB consecutive successful checkpoints (strict view).",
+                  "direction": "higher_better",
+                  "exactness": "native",
+                  "id": "reached_solvable",
+                  "inputs": [],
+                  "level": "trajectory",
+                  "range": null,
+                  "tier": "deterministic",
+                  "type": "count",
+                  "unit": null
+                }
+              ],
+              "runtimes": [
+                "*"
+              ],
+              "tools": [],
+              "version": "10"
+            },
+            "tool_lock": {}
+          }
+        },
+        "resource-usage@8": {
+          "digest": "23e8623588853a7984182ed2e43cf86ed182b942ac1350f016d33ef0bf24dec4",
+          "metadata": {
+            "implementation": "raidar.scoring.resource_usage:resource_usage_scorer",
+            "implementation_digest": "6ce7e75ff8feeffa37f3dc47ffc8376e691fb73482d8dadd45e3becd53c0e3d4",
+            "manifest": {
+              "description": "Tokens, canonical-table agent cost plus host judge spend, turns and agent wall time.",
+              "evidence_required": [
+                "trace"
+              ],
+              "execution": "host-parse",
+              "id": "resource-usage",
+              "metrics": [
+                {
+                  "description": "Input tokens used in the step.",
+                  "direction": "lower_better",
+                  "exactness": "native",
+                  "id": "input_tokens",
+                  "inputs": [],
+                  "level": "checkpoint",
+                  "range": null,
+                  "tier": "deterministic",
+                  "type": "count",
+                  "unit": "tokens"
+                },
+                {
+                  "description": "Output tokens used in the step.",
+                  "direction": "lower_better",
+                  "exactness": "native",
+                  "id": "output_tokens",
+                  "inputs": [],
+                  "level": "checkpoint",
+                  "range": null,
+                  "tier": "deterministic",
+                  "type": "count",
+                  "unit": "tokens"
+                },
+                {
+                  "description": "Agent model spend plus host judge spend in the step.",
+                  "direction": "lower_better",
+                  "exactness": "native",
+                  "id": "cost_usd",
+                  "inputs": [],
+                  "level": "checkpoint",
+                  "range": null,
+                  "tier": "deterministic",
+                  "type": "real",
+                  "unit": "usd"
+                },
+                {
+                  "description": "Agent turns in the step.",
+                  "direction": "lower_better",
+                  "exactness": "native",
+                  "id": "turns",
+                  "inputs": [],
+                  "level": "checkpoint",
+                  "range": null,
+                  "tier": "deterministic",
+                  "type": "count",
+                  "unit": "turns"
+                },
+                {
+                  "description": "Agent execution wall time in the step.",
+                  "direction": "lower_better",
+                  "exactness": "native",
+                  "id": "agent_wall_s",
+                  "inputs": [],
+                  "level": "checkpoint",
+                  "range": null,
+                  "tier": "deterministic",
+                  "type": "real",
+                  "unit": "seconds"
+                },
+                {
+                  "description": "Input plus output tokens over the trajectory.",
+                  "direction": "lower_better",
+                  "exactness": "native",
+                  "id": "total_tokens",
+                  "inputs": [],
+                  "level": "trajectory",
+                  "range": null,
+                  "tier": "deterministic",
+                  "type": "count",
+                  "unit": "tokens"
+                },
+                {
+                  "description": "Agent model spend plus host judge spend over the trajectory.",
+                  "direction": "lower_better",
+                  "exactness": "native",
+                  "id": "total_cost_usd",
+                  "inputs": [],
+                  "level": "trajectory",
+                  "range": null,
+                  "tier": "deterministic",
+                  "type": "real",
+                  "unit": "usd"
+                },
+                {
+                  "description": "Agent turns over the trajectory.",
+                  "direction": "lower_better",
+                  "exactness": "native",
+                  "id": "total_turns",
+                  "inputs": [],
+                  "level": "trajectory",
+                  "range": null,
+                  "tier": "deterministic",
+                  "type": "count",
+                  "unit": "turns"
+                },
+                {
+                  "description": "Agent execution wall time over the trajectory.",
+                  "direction": "lower_better",
+                  "exactness": "native",
+                  "id": "total_agent_wall_s",
+                  "inputs": [],
+                  "level": "trajectory",
+                  "range": null,
+                  "tier": "deterministic",
+                  "type": "real",
+                  "unit": "seconds"
+                }
+              ],
+              "runtimes": [
+                "*"
+              ],
+              "tools": [],
+              "version": "8"
+            },
+            "tool_lock": {}
+          }
+        }
+      }
+    },
+    "spec": {
+      "inventory_policy": {
+        "generated_globs": [],
+        "test_globs": []
+      },
+      "metric": "scb-canonical-oneshot@1",
+      "scorer_config": {},
+      "scorers": [
+        "correctness@10",
+        "resource-usage@8"
+      ]
+    },
+    "tools": {}
+  },
+  "document_sha256": "7554900f86cfe83582d1165208a1058a51ff7b2df13d7b964b8047acf414295c",
+  "execution": {
+    "arms": {
+      "baseline": {
+        "adapter": "codex",
+        "agent": "codex",
+        "agent_release": "codex@3",
+        "capabilities": {
+          "command_output": "command_execution and file_change items of the --json stream and the session rollout",
+          "global_instructions": "placement.instructions {home}/AGENTS.md in the run's CODEX_HOME",
+          "host_isolation": "fresh CODEX_HOME holding only auth.json; --ignore-user-config; --disable features_off; skills.config switches off bundled and container host skills by path",
+          "isolation_proof": "full",
+          "network": "the trial's Harbor network policy: an allowlist of the provider's and the runtime's package hosts",
+          "permissions": "--dangerously-bypass-approvals-and-sandbox on every command; the trial container is the sandbox",
+          "structured_output": "prompted",
+          "version_pin": "0.156.1",
+          "workflow_skills": "placement.skills .agents/skills in the workspace /app"
+        },
+        "digest": "08337bc168ab4d0404341aadec217e43ab8996956bc28c214c46d779479fee79",
+        "model": "gpt-6-luna",
+        "packages": {},
+        "primitive_code": {
+          "frame/1": "69eb690e11de26ef47f3a8bbdc0d381d4038ee9b7d00cd781678513ec0b9dcbf",
+          "install/1": "311ef12adadf4f2b8ac4218eec80f5800e2ff39c25a58ca5920532a71baba63b",
+          "runner/1": "ad0a151d0841bdb09ffd5cd3ab903d67a551e681f0026f0c172aff9a2204c3b6"
+        },
+        "provider": "openai",
+        "reasoning": "low",
+        "tool": {
+          "binary": "codex",
+          "package": "@openai/codex",
+          "version": "0.156.1"
+        },
+        "workflow": "raidar/one-shot@2",
+        "workflow_sha256": "39e672e9c1c14311757c5d3393b74d5d3f50d1f209d4abf4943445ed6f83fb40"
+      },
+      "degraded": {
+        "adapter": "codex",
+        "agent": "codex",
+        "agent_release": "codex@3",
+        "capabilities": {
+          "command_output": "command_execution and file_change items of the --json stream and the session rollout",
+          "global_instructions": "placement.instructions {home}/AGENTS.md in the run's CODEX_HOME",
+          "host_isolation": "fresh CODEX_HOME holding only auth.json; --ignore-user-config; --disable features_off; skills.config switches off bundled and container host skills by path",
+          "isolation_proof": "full",
+          "network": "the trial's Harbor network policy: an allowlist of the provider's and the runtime's package hosts",
+          "permissions": "--dangerously-bypass-approvals-and-sandbox on every command; the trial container is the sandbox",
+          "structured_output": "prompted",
+          "version_pin": "0.156.1",
+          "workflow_skills": "placement.skills .agents/skills in the workspace /app"
+        },
+        "digest": "bfdefa33efcaabc0cc2d9b678e68bc648d3ee71d044e838f9034bb9cc3314198",
+        "model": "gpt-6-luna",
+        "packages": {},
+        "primitive_code": {
+          "frame/1": "69eb690e11de26ef47f3a8bbdc0d381d4038ee9b7d00cd781678513ec0b9dcbf",
+          "install/1": "311ef12adadf4f2b8ac4218eec80f5800e2ff39c25a58ca5920532a71baba63b",
+          "runner/1": "ad0a151d0841bdb09ffd5cd3ab903d67a551e681f0026f0c172aff9a2204c3b6"
+        },
+        "provider": "openai",
+        "reasoning": "low",
+        "tool": {
+          "binary": "codex",
+          "package": "@openai/codex",
+          "version": "0.156.1"
+        },
+        "workflow": "raidar/degraded-control@1",
+        "workflow_sha256": "7235f3f3ba9889a87743d21f42ac5401d0b5f40488e2716152d5e159c5e21c02"
+      }
+    },
+    "design": {
+      "agents": [
+        {
+          "id": "codex",
+          "model": "gpt-6-luna",
+          "reasoning": "low",
+          "release": "codex@3"
+        }
+      ],
+      "arms": [
+        {
+          "agent": "codex",
+          "id": "baseline",
+          "workflow": "raidar/one-shot@2"
+        },
+        {
+          "agent": "codex",
+          "id": "degraded",
+          "workflow": "raidar/degraded-control@1"
+        }
+      ],
+      "attempts": 5,
+      "environment": {
+        "compose_init": true,
+        "type": "docker"
+      },
+      "id": "python__circuit_eval-cp1__phase9-degraded-control",
+      "kind": "ab-test",
+      "problems": [
+        {
+          "path": null,
+          "ref": "scb/circuit_eval.checkpoint_1@38d627ecf668"
+        }
+      ],
+      "protocol": {
+        "agent_timeout_sec": 1800,
+        "min_reward": null,
+        "progression": "continue",
+        "snapshot_source": "artifact",
+        "verifier_timeout_sec": 900
+      },
+      "runtime": "python",
+      "seed": 20261103
+    },
+    "files": {},
+    "problems": [
+      {
+        "checkpoints": 1,
+        "digest": "7b7cbeb6c9965e581400aa0350e8b6c3ce011111703fc130850dcd8008ba6e6d",
+        "label": "scb/circuit_eval.checkpoint_1@38d627ecf668"
+      }
+    ],
+    "references": {
+      "agent": {
+        "codex@3": {
+          "digest": "36bf2bd7d6e482206c62eb4eed7bc06a5e03ce808a8022fae02ef8afc193989b",
+          "metadata": {
+            "adapter": "codex",
+            "capabilities": {
+              "command_output": "command_execution and file_change items of the --json stream and the session rollout",
+              "global_instructions": "placement.instructions {home}/AGENTS.md in the run's CODEX_HOME",
+              "host_isolation": "fresh CODEX_HOME holding only auth.json; --ignore-user-config; --disable features_off; skills.config switches off bundled and container host skills by path",
+              "isolation_proof": "full",
+              "network": "the trial's Harbor network policy: an allowlist of the provider's and the runtime's package hosts",
+              "permissions": "--dangerously-bypass-approvals-and-sandbox on every command; the trial container is the sandbox",
+              "structured_output": "prompted",
+              "version_pin": "0.156.1",
+              "workflow_skills": "placement.skills .agents/skills in the workspace /app"
+            },
+            "tool_version": "0.156.1"
+          }
+        }
+      },
+      "problem": {
+        "scb/circuit_eval.checkpoint_1@38d627ecf668": {
+          "digest": "7b7cbeb6c9965e581400aa0350e8b6c3ce011111703fc130850dcd8008ba6e6d",
+          "metadata": {
+            "bundle_sha256": "8e0b0099b5c0a1f7371ebcd0968cd7afb93960399ebfd62ffbab7b557c6e9470",
+            "checkpoints": 1,
+            "dependencies_sha256": "115560c3d1df67e82eccf97f0e2c7cf71edcba1bb3a506a78906014e7b40cc9a",
+            "entry_command": "uv run --project /app circopt.py",
+            "entry_file": "circopt.py",
+            "mode": "one_shot",
+            "pack_image": "raidar/pack-python:2b91a52663e099f2",
+            "solvable": {
+              "sha256": "6b273d0cfa751e986bbd9314179295cd98ddfd110e151692495a17aac3125a03",
+              "steps": {
+                "checkpoint_1": [
+                  "checkpoint_1::test_check_accepts_all_operators",
+                  "checkpoint_1::test_check_arity_errors[arity_and_too_few-a-AND(a)]",
+                  "checkpoint_1::test_check_arity_errors[arity_buf_too_many-a b-BUF(a, b)]",
+                  "checkpoint_1::test_check_arity_errors[arity_nand_too_few-a-NAND(a)]",
+                  "checkpoint_1::test_check_arity_errors[arity_nor_too_few-a-NOR(a)]",
+                  "checkpoint_1::test_check_arity_errors[arity_not_too_many-a-NOT(a, a)]",
+                  "checkpoint_1::test_check_arity_errors[arity_or_too_few-a-OR(a)]",
+                  "checkpoint_1::test_check_arity_errors[arity_xnor_too_few-a-XNOR(a)]",
+                  "checkpoint_1::test_check_arity_errors[arity_xor_too_few-a-XOR(a)]",
+                  "checkpoint_1::test_check_comparator_2bit_circuit",
+                  "checkpoint_1::test_check_cycle_error_message",
+                  "checkpoint_1::test_check_decoder_circuit",
+                  "checkpoint_1::test_check_file_not_found",
+                  "checkpoint_1::test_check_identifiers_are_case_sensitive",
+                  "checkpoint_1::test_check_majority_vote_circuit",
+                  "checkpoint_1::test_check_parity_generator_circuit",
+                  "checkpoint_1::test_check_parse_errors_have_location[bad_syntax-            input a b\\n            output y\\n            y = AND(a, b\\n            ]",
+                  "checkpoint_1::test_check_parse_errors_have_location[brackets-            input a[0]\\n            output y\\n            y = a\\n            ]",
+                  "checkpoint_1::test_check_parse_errors_have_location[literal_x-            input a\\n            output y\\n            y = X\\n            ]",
+                  "checkpoint_1::test_check_shared_scalar_circuit",
+                  "checkpoint_1::test_check_valid_circuit_reports_interface",
+                  "checkpoint_1::test_check_validation_errors[declaration_after_assignment-            input a\\n            output y\\n            y = a\\n            wire t1\\n            t1 = a\\n            -DeclarationAfterAssignmentError]",
+                  "checkpoint_1::test_check_validation_errors[duplicate_name-            input a a\\n            output y\\n            y = a\\n            -DuplicateNameError]",
+                  "checkpoint_1::test_check_validation_errors[duplicate_name_across_lines-            input a\\n            input a\\n            output y\\n            y = a\\n            -DuplicateNameError]",
+                  "checkpoint_1::test_check_validation_errors[input_assignment-            input a\\n            output y\\n            y = a\\n            a = 1\\n            -InputAssignmentError]",
+                  "checkpoint_1::test_check_validation_errors[multiple_assignment-            input a\\n            output y\\n            y = a\\n            y = NOT(a)\\n            -MultipleAssignmentError]",
+                  "checkpoint_1::test_check_validation_errors[unassigned_signal-            input a\\n            output y\\n            -UnassignedSignalError]",
+                  "checkpoint_1::test_check_validation_errors[unassigned_wire-            input a\\n            output y\\n            wire t1\\n            y = a\\n            -UnassignedSignalError]",
+                  "checkpoint_1::test_check_validation_errors[undeclared_lhs-            input a\\n            output y\\n            t1 = a\\n            y = a\\n            -UndefinedNameError]",
+                  "checkpoint_1::test_check_validation_errors[undefined_name-            input a\\n            output y\\n            y = z\\n            -UndefinedNameError]",
+                  "checkpoint_1::test_cli_unknown_command",
+                  "checkpoint_1::test_cli_usage_error_no_args",
+                  "checkpoint_1::test_cli_usage_error_without_command",
+                  "checkpoint_1::test_help_ignores_json_flag",
+                  "checkpoint_1::test_version_json",
+                  "checkpoint_1::test_version_plain_text"
+                ]
+              }
+            },
+            "source": {
+              "commit": "38d627ecf668a88f88f8d260f8df8df6116e9b03",
+              "dataset": "scb",
+              "problem": "circuit_eval",
+              "url": "https://github.com/gabeorlanski/scb-problems"
+            },
+            "steps": [
+              "checkpoint_1"
+            ],
+            "task_sha256": "0cdda12fb5a2c68270f63581682b7f7e94a0cc8be0641a0ab1b78142cf278938",
+            "validation": {
+              "grader": {
+                "environment_id": "sha256:7d5d77ef653e83b668356835beb31c6c551621cba33ff47562989a7eea770e1b",
+                "image": "raidar-oracle-grader:963c14e63ff5e15d",
+                "implementation_sha256": "a918650bba118541ad111baf1e57d856506e4fa8b3050abc9703a708b1b10861"
+              },
+              "not_run": [
+                "native_parity_positive",
+                "native_parity_negative"
+              ],
+              "spec_determinacy": {
+                "assertions": {
+                  "audited": 2,
+                  "total": 80
+                },
+                "audit_version": 2,
+                "flagged": [],
+                "flagged_count": 0,
+                "status": "measured"
+              },
+              "verdict": "validated_partial"
+            }
+          }
+        }
+      },
+      "workflow": {
+        "raidar/degraded-control@1": {
+          "digest": "7235f3f3ba9889a87743d21f42ac5401d0b5f40488e2716152d5e159c5e21c02",
+          "metadata": {
+            "stages": []
+          }
+        },
+        "raidar/one-shot@2": {
+          "digest": "39e672e9c1c14311757c5d3393b74d5d3f50d1f209d4abf4943445ed6f83fb40",
+          "metadata": {
+            "stages": []
+          }
+        }
+      }
+    },
+    "tools": {},
+    "versions": {
+      "agents": {
+        "codex": {
+          "release": "codex@3",
+          "version": "0.156.1"
+        }
+      },
+      "harbor": "0.23.0"
+    }
+  },
+  "experiment": {
+    "id": "python__circuit_eval-cp1__phase9-degraded-control",
+    "source": "experiment.yaml",
+    "source_sha256": "f809e656fe46ab42c6f3fae7810f59a335e3fdabbe3450d20e451c028e512d4a",
+    "spec_sha256": "cc7ee2f810ea4023803d00f7eda03c05a34c4cf9b0d6f6eb2f7da997095ccce6"
+  },
+  "lock_sha256": "06538f677b3ad563964fd6b157b87200c7689dfd17b4b6fa3f9d24bc170b544e",
+  "lock_version": 5,
+  "overrides": {
+    "flags": {},
+    "set": []
+  },
+  "sections": {
+    "analysis": "ddb892e26dbbb74e81eed19c9bd5d076c1fbe3a68aa59eb60ab1f439d88e9b19",
+    "assessment": "e429efe04ba46bd086dd35bda6661680710beefb7b14937abaab69afcd5c18c0",
+    "execution": "06538f677b3ad563964fd6b157b87200c7689dfd17b4b6fa3f9d24bc170b544e",
+    "toolchain": "320627de9098fb9aef7436702b40e290caa7810e8f9ad33c94219d67ad57c82d"
+  },
+  "spec": {
+    "agents": [
+      {
+        "id": "codex",
+        "model": "gpt-6-luna",
+        "reasoning": "low",
+        "release": "codex@3"
+      }
+    ],
+    "analysis": {
+      "alpha": 0.05,
+      "attempts": 5,
+      "baseline_arm": "baseline",
+      "concurrency": 1,
+      "equivalence_margins": {
+        "correctness": 0.15,
+        "solve_rate": 0.25
+      },
+      "max_exclusion_difference": 0.2,
+      "max_exclusion_fraction": 0.2,
+      "min_effects": {},
+      "min_pairs": 5,
+      "primary_outcome": "solve_rate",
+      "seed": 20261103
+    },
+    "arms": [
+      {
+        "agent": "codex",
+        "id": "baseline",
+        "workflow": "raidar/one-shot@2"
+      },
+      {
+        "agent": "codex",
+        "id": "degraded",
+        "workflow": "raidar/degraded-control@1"
+      }
+    ],
+    "assessment": {
+      "inventory_policy": {
+        "generated_globs": [],
+        "test_globs": []
+      },
+      "metric": "scb-canonical-oneshot@1",
+      "scorer_config": {},
+      "scorers": [
+        "correctness@10",
+        "resource-usage@8"
+      ]
+    },
+    "description": "Phase 9 degraded lab control contrasting raidar/degraded-control@1 against raidar/one-shot@2.",
+    "environment": {
+      "compose_init": true,
+      "type": "docker"
+    },
+    "id": "python__circuit_eval-cp1__phase9-degraded-control",
+    "kind": "ab-test",
+    "problems": [
+      {
+        "path": null,
+        "ref": "scb/circuit_eval.checkpoint_1@38d627ecf668"
+      }
+    ],
+    "protocol": {
+      "agent_timeout_sec": 1800,
+      "min_reward": null,
+      "progression": "continue",
+      "snapshot_source": "artifact",
+      "verifier_timeout_sec": 900
+    },
+    "runtime": "python",
+    "schema_version": 3
+  },
+  "toolchain": {
+    "litellm": "1.102.2",
+    "python": "3.13.7",
+    "raidar_spec": "ba8acad758f53b1f3fd2bd0c5c45fd72e3614fc4cb3e29a559494a31d24d574a"
+  }
+}

@@ -636,6 +636,38 @@ async def test_each_gate_fixture_runs_twice_as_the_workspace_of_a_fresh_containe
     assert not (main.root / "app").exists()
 
 
+async def test_a_gate_fixture_with_base_prepares_on_base_and_seals_on_state(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = copy_package("gate-check", tmp_path / "pkgs")
+    base = root / "fixtures" / "refuse" / "base"
+    base.mkdir()
+    (base / "old_only.py").write_text("x = 1\n", encoding="utf-8")
+    (base / "sub").mkdir()
+    (base / "sub" / "gone.py").write_text("y = 2\n", encoding="utf-8")
+    package = load_stage_package(root)
+    sealed: list[tuple[list[str], bool]] = []
+
+    def observe(workspace: Path, run: int) -> GateOutcome:
+        names = sorted(
+            item.relative_to(workspace).as_posix()
+            for item in workspace.rglob("*")
+            if item.is_file() and ".git" not in item.parts
+        )
+        sealed.append((names, (workspace / ".git" / "HEAD").is_file()))
+        return honest_gate(workspace, run)
+
+    rig = install_rig(tmp_path / "rig", monkeypatch, package, gate=observe, shared=False)
+
+    report = await rig.run_check()
+
+    assert report.ok
+    assert rig.prepared.count(["old_only.py"]) == 2
+    assert rig.prepared.count(["calc_ok.py", "pytest.ini", "spec_ok.py"]) == 2
+    assert sealed.count((["calc_bad.py", "pytest.ini", "spec_bad.py"], True)) == 2
+    assert sealed.count((["calc_ok.py", "pytest.ini", "spec_ok.py"], True)) == 2
+
+
 async def test_a_gate_that_refuses_a_fixture_expected_to_pass_fails_that_case_only(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

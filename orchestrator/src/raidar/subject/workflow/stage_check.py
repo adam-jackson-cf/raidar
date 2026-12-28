@@ -170,37 +170,45 @@ def _gate_key(outcome: GateOutcome, canary: Mapping[str, Any] | None) -> dict[st
     }
 
 
+async def _replace_workspace(container: Sandbox, state: Path) -> None:
+    """Replace non-``.git`` workspace files with ``state`` after ``gate.prepare()``."""
+    await root_command(
+        container,
+        f"find {GATE_WORKSPACE} -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf -- {{}} +",
+    )
+    if state.is_dir():
+        await upload_dir(container, state, GATE_WORKSPACE)
+    await root_command(container, f"chown -R 1000:1000 {GATE_WORKSPACE}")
+
+
 async def _gate_once(
     package: StagePackage, reference: str, case: str, label: str, rig: Rig
 ) -> dict[str, Any]:
-    """One fresh container.
-
-    The fixture's state is the workspace; the gate's own starting canary (setup check and a run over
-    the unchanged workspace) must decide, then the seal runs.
-    """
-    context = json.loads((package.fixture_dir(case) / "context.json").read_text(encoding="utf-8"))
+    """One fresh container: prepare on ``base/`` (or ``state/``), then seal on ``state/``."""
+    folder = package.fixture_dir(case)
+    context = json.loads((folder / "context.json").read_text(encoding="utf-8"))
     logs = rig.logs_dir / f"gate-{label}"
     async with PackContainer(rig.image, rig.docker_context) as container:
         installed = await _install(container, logs, package, reference, rig.cache_root)
-        state = package.fixture_dir(case) / "state"
-        if state.is_dir():
-            await upload_dir(container, state, GATE_WORKSPACE)
+        base, state = folder / "base", folder / "state"
+        seed = base if base.is_dir() else state
+        if seed.is_dir():
+            await upload_dir(container, seed, GATE_WORKSPACE)
         await root_command(container, f"chown -R 1000:1000 {GATE_WORKSPACE}")
         gate = GateRun(
             container,
             logs,
             [
                 GatePackage(
-                    package.name,
-                    installed,
-                    package.manifest.gate,
-                    context,
+                    package.name, installed, package.manifest.gate, context,
                     outputs=package.manifest.outputs,
                 )
             ],
-        )
+        )  # fmt: skip
         try:
             await gate.prepare()
+            if base.is_dir():
+                await _replace_workspace(container, state)
             outcome = await gate.seal(f"fixture-{label}")
             copied = await collect_outputs(
                 _site(container, logs, package, reference, installed), f"gate-{label}"

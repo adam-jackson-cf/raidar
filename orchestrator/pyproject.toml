@@ -86,8 +86,13 @@ exclude = [
     ".build", ".git", ".tox", ".venv", "venv", "__pycache__", "*.egg-info",
     "build", "dist", "node_modules", ".pytest_cache", ".mypy_cache", ".ruff_cache",
 ]
-# The define package's tool unit tests import its source in place (a test-only path).
-src = [".", "src", "../lab/stages/raidar/define/tool/src"]
+# The define and test-evidence tool unit tests import their source in place (test-only paths).
+src = [
+    ".",
+    "src",
+    "../lab/stages/raidar/define/tool/src",
+    "../lab/stages/raidar/test-evidence/tool/src",
+]
 extend-exclude = [
     "../lab/experiments",
     "../var",
@@ -133,7 +138,7 @@ max-complexity = 10
 [tool.ruff.lint.isort]
 combine-as-imports = true
 force-single-line = false
-known-first-party = ["raidar", "raidar_contract", "define_tool", "verify_tool"]
+known-first-party = ["raidar", "raidar_contract", "define_tool", "verify_tool", "test_evidence_tool"]
 split-on-trailing-comma = true
 
 [tool.ruff.lint.pylint]
@@ -158,7 +163,11 @@ quote-style = "double"
 asyncio_mode = "auto"
 addopts = "--strict-markers --ignore-glob=.env* --ignore-glob=**/.env*"
 testpaths = ["tests"]
-pythonpath = ["../lab/stages/raidar/define/tool/src", "../scripts/checks"]
+pythonpath = [
+    "../lab/stages/raidar/define/tool/src",
+    "../lab/stages/raidar/test-evidence/tool/src",
+    "../scripts/checks",
+]
 # Tiers are applied at file level only (pytestmark).
 markers = [
     "slow: real processes or I/O beyond the fast tier's budget",
@@ -194,6 +203,7 @@ files = [
     "../scripts",
     "../lab/stages/raidar/define/tool/src",
     "../lab/stages/raidar/verify/tool/src",
+    "../lab/stages/raidar/test-evidence/tool/src",
 ]
 mypy_path = [
     "$MYPY_CONFIG_FILE_DIR/src",
@@ -203,6 +213,7 @@ mypy_path = [
     "$MYPY_CONFIG_FILE_DIR/../contract/src",
     "$MYPY_CONFIG_FILE_DIR/../lab/stages/raidar/define/tool/src",
     "$MYPY_CONFIG_FILE_DIR/../lab/stages/raidar/verify/tool/src",
+    "$MYPY_CONFIG_FILE_DIR/../lab/stages/raidar/test-evidence/tool/src",
 ]
 explicit_package_bases = true
 # Fixture programs are tool inputs, not maintained sources.

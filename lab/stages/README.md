@@ -27,6 +27,7 @@ lab/stages/<ns>/<name>/
   tool/uv.lock                    # generated, never hand-edited
   tool/src/...                    # optional own Python source, never built on the host
   fixtures/<case>/context.json
+  fixtures/<case>/base/...        # optional starting commit tree for gate fixtures
   fixtures/<case>/state/...
   fixtures/<case>/expect.yaml
 ```
@@ -244,11 +245,19 @@ regression criteria and gate acceptance/refusal.
 passing and refusing text, nested misspellings, non-ASCII text, zero-byte files and binary files.
 The package invokes the pinned dependency directly; there is no generated placeholder checker.
 
+`raidar/test-evidence@1` runs changed-line coverage (`coverage==7.13.4` + `pytest==9.1.1`) and
+AST hollow-test refusal over files added or changed against the checkpoint's root-owned `base`
+commit, short-circuiting when zero production lines changed. Fixtures cover passing changed-line
+coverage, zero production changes, uncovered changed lines, coverage-pragma evasion, and hollow
+tests (no assertion, constant assertion, skipped test).
+
 ## Shipped workflows (schema 2)
 
 - `raidar/one-shot@2`: no stages; the default of an arm that names no workflow.
 - `raidar/one-shot-verify@2`: `raidar/verify@1`, zero gate fix turns; the default source of
   `make workflow-new NAME=acme/my-workflow`.
+- `raidar/one-shot-verify-test-evidence@1`: `raidar/verify@1` plus `raidar/test-evidence@1`,
+  zero gate fix turns; M-001 comparison workflow leaving `raidar/verify@1` clean as the control.
 - `raidar/define-build-verify@2`: `raidar/define@1` then `raidar/verify@1`, two gate fixes,
   `acceptance-reply/1`, `define.criteria` and the pinned aspect judge (at most three passes).
   Reply parsing, repair and judging consume portable `criteria/1` data. A judge verdict is
@@ -257,6 +266,8 @@ The package invokes the pinned dependency directly; there is no generated placeh
   together with one bounded gate fix; the first-turn prompt deliberately retains a spelling
   error after a refused commit, then corrects it on the fix turn. AT1/AT2 are normally locked
   codex `gpt-6-luna`/low experiments, prepared but not executed with a model.
+- `raidar/degraded-control@1`: deliberately weakened one-shot prompt for Phase 9 lab-control
+  calibration against `raidar/one-shot@2`.
 
 The schema-1 namespaced `@1` releases are preserved by immutable `archive/raidar/<name>@1`
 tags. All three build prompt strings and the judge rework string remain byte-identical.

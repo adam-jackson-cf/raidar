@@ -56,15 +56,15 @@ Ordered by impact on citable workflow comparisons and dependency safety.
   - Updated [lab/ledger/remedies/M-001.md](../lab/ledger/remedies/M-001.md) (`home` → `raidar/test-evidence@1`, contrast against `raidar/verify` with no coverage minimum) and relaxed `RemedyRecord.home` to accept `<ns>/<name>@<N>`.
   - Transitioned [lab/ledger/faults/FCR-004.md](../lab/ledger/faults/FCR-004.md) to `targeted` (`declared-wheels/1`, awaiting live trial verification), regenerated `lab/ledger/README.md`, and refreshed all stale `docs/reboot/*` and `split-design.md` citations to `raidar@c673718f:...`.
 
-### Workstream 2 — Statistical Core (Core Complete; Controls Deferred to WS5)
+### Workstream 2 — Statistical Core & Phase 9 Controls (Core & Definitions Complete; Range Audit Deferred to WS5)
 
 _Pulled forward from original Phases 8 & 9 to unblock citable workflow verdicts:_
 
 - [x] **Wilson 95% confidence intervals** for independent per-trial single-arm binary proportions (`stats.py`, `curves.py`, `ranking.py`).
 - [x] **Equivalence testing (TOST) + `equivalent` verdict:** Pre-registered per-metric `equivalence_margins` in `AnalysisSpec` (`design/experiment/schema.py`, CLI `--equivalence-margin`), Newcombe-Wilson paired CI for binary outcomes and paired Student-t (with `SE == 0` guard) for continuous/aggregate outcomes (`stats.py`, `effects.py`), rendering `equivalent` in `markdown.py` and `review-surface`.
 - [x] **Discrimination reading:** Per-problem solvable-set checkpoint solve-rate share strictly between 10% and 90% (`curves.py`, `report.py`, `markdown.py`), flagging ceiling/wall problems and suppressing `<5` trials as underpowered.
+- [x] **Control experiment definitions:** Authored and registered `lab/workflows/raidar/degraded-control/` (`raidar/degraded-control@1`) and locked Phase 9 A/A (`lab/experiments/ab-test/python__circuit_eval-cp1__phase9-aa-control/`) and degraded control (`lab/experiments/ab-test/python__circuit_eval-cp1__phase9-degraded-control/`) specs with pre-registered `primary_outcome: solve_rate`, `max_exclusion_difference: 0.2`, and TOST `equivalence_margins` (`solve_rate: 0.25`, `correctness: 0.15`).
 - [ ] **Range audit helper (deferred to WS5):** Defer until real-model trial stores exist (`.validation.json` holds only 100%/0% reference oracle runs).
-- [ ] **Control experiment definitions (deferred to WS5):** Defer `lab/workflows/raidar/degraded-control/` (irreversible `lab/releases.yaml` registration) and A/A + degraded control specs until after workflow primitive simplification.
 
 ### Workstream 3 — Health Unification (Complete — No LLM spend, no RT7 impact)
 
@@ -74,15 +74,13 @@ _Pulled forward from original Phases 8 & 9 to unblock citable workflow verdicts:
 - [x] **Structured provider-failure classification (no retry):** Added `provider_failure(turn_dir)` across `NativeAgent`, `codex_audit.py` (with recovered-reconnect guard), `claude_audit.py` (excluding agent outcomes `error_max_turns` / `error_max_budget_usd` / context limits), `WorkflowRunner` (short-circuiting on dead provider), `collect.py`, and `H-provider` health check / fault candidates.
 - [x] **Retired `process-compliance@12`:** Deleted `scoring/process_checks/`, kept `evaluation/analysis/manipulation.py` backed by `verification-effort@1` (`gate_clean_at_step_end`), moved the v1 Jev shadow manifest fixture into tests, and updated/relocked the 6 `lab/experiments/smoke/python__forge__*/` specs.
 
-### Workstream 4 — `raidar/test-evidence` Stage Package (Deferred Pending Workflow Simplification)
+### Workstream 4 — `raidar/test-evidence` Stage Package (Complete — No LLM spend, no RT7 impact)
 
-_Deferred until after the upcoming workflow-primitive simplification (also requires adding `fixtures/<case>/base/` support to `stage_check.py` so `changed-lines` diffs against a populated base commit rather than an empty repo):_
-
-- [ ] **Author `lab/stages/raidar/test-evidence/`** as a pure `stage/1` package (`requires: {gate: gate/1}`, using existing root-owned `base` in `RAIDAR_STAGE_CONTEXT`, zero `orchestrator/src` or `raidar-contract` changes):
-  - Port changed-line coverage (`changed-lines`) and hollow-test refusal (`hollow-tests`) from FXL `ac5db0f`.
-  - Provide deterministic passing/refusing fixtures, register in `lab/releases.yaml`, and pass `make stage-check NAME=raidar/test-evidence TARGET=mbp`.
-  - Watch the 300 s per-check `stage/1` cap when running coverage pytest after `raidar/verify`.
-- [ ] **Author comparison workflow** composing `raidar/verify` + `raidar/test-evidence` so `verify` remains the clean control (per M-001).
+- [x] **Added optional `fixtures/<case>/base/` support to `stage_check.py`** so gate fixtures can prepare on a populated `base` commit and seal on modified `state/` files with zero `raidar-contract` changes.
+- [x] **Authored `lab/stages/raidar/test-evidence/`** as a pure `stage/1` package (`requires: {gate: gate/1}`, using existing root-owned `base` in `RAIDAR_STAGE_CONTEXT`, zero stage types in `orchestrator/src`):
+  - Ported changed-line coverage (`changed-lines`, running `coverage run -m pytest` in `$TMPDIR` with short-circuit when zero production lines changed and pragma/exclusion-evasion checks) and hollow-test refusal (`hollow-tests`) from FXL `ac5db0f`.
+  - Added 7 deterministic passing/refusing fixtures, locked Linux 3.12 wheels (`coverage==7.13.4`, `pytest==9.1.1`), registered `raidar/test-evidence@1` in `lab/releases.yaml`, and passed `make stage-check NAME=raidar/test-evidence TARGET=mbp` (installed-tree evidence tracked in `lab/stage-checks/`).
+- [x] **Authored comparison workflow** `lab/workflows/raidar/one-shot-verify-test-evidence/` (`raidar/one-shot-verify-test-evidence@1`) composing `raidar/verify@1` + `raidar/test-evidence@1` so `raidar/verify` remains the clean control (per M-001).
 
 ### Workstream 5 — Real-Model Smokes & Lab Controls (Gated on Owner Approval & Provider Spend)
 
@@ -96,11 +94,11 @@ _Run on `mbp` only after Workstreams 1–4 land and owner approves model spend:_
 
 ### Workstream 6 — External-Dependency & Batched RT7 Items
 
-- [ ] **`mocked_http` varying hidden test:** Investigate the varying test across checkpoints 3–6 and 8 before any measured experiment binds `mocked_http` or `datagate`.
+- [x] **`mocked_http` / `datagate` varying hidden tests diagnosed:** Confirmed `mocked_http`'s sole varying test is `checkpoint_5::test_delete_fs_only_key_returns_404` (1/5 negative repeat on `checkpoint_8`, already excluded from `solvable` across checkpoints 5–8; `checkpoint_7` excluded for `no_new_scoreable_tests`; `checkpoint_1` also has 2 `spec_determinacy` sensitivities needing errata review before measured runs) and `datagate`'s is `checkpoint_6::TestCore::test_allowlist_blocks_upload_export` (1/5 positive repeat on cp6–cp7, already excluded from `solvable` and flagged `neutral_error_text`-sensitive).
 - [ ] **Native SCB parity (`validated_partial` → `validated`) + batched `contract/uv.py` fix:**
-  - Fix the external `slop-code-bench` runner interpreter-identity check (`collection.py:190-198`) on `mbp`.
-  - Batch the `orchestrator/src/raidar/contract/uv.py` (`locked_uv()`) strict venv enforcement (removing silent fallback to `~/.local/bin/uv`) into that same single revalidation pass across all 9 problems so RT7 is paid once.
-- [ ] **Import `fxl/*` stages & workflows (Phase 10b):** Once `factory-x-loops` exports `stage/1` packages (list rule, golden/example probes), import via `make stage-import` / `make workflow-import`, run `make stage-check`, and re-register FXL iteration 2 (`FXL-E-011`, `FXL-Q-009`) with new locks, TOST margins, and `max_exclusion_difference`.
+  - Fix the external `slop-code-bench` runner interpreter-identity check (`collection.py:190-198`) on `mbp` (currently calls `session.exec(command="python -c ...")` with container-vs-host path assumptions).
+  - Batch the `orchestrator/src/raidar/contract/uv.py` (`locked_uv()`) strict venv enforcement (removing silent fallback to `~/.local/bin/uv`) into that same single revalidation pass across all 9 problems (~6 hours, zero LLM spend) so RT7 is paid once.
+- [ ] **Import `fxl/*` stages & workflows (Phase 10b):** Blocked externally — `/Users/adamjackson/Projects/work/factory-x-loops` currently contains no `stage.yaml` or `workflow.yaml` `stage/1` exports (`HEAD` `1db2a4e`). Once exported, import via `make stage-import` / `make workflow-import`, run `make stage-check`, and re-register FXL iteration 2 (`FXL-E-011`, `FXL-Q-009`) with new locks, TOST margins, and `max_exclusion_difference`.
 - [ ] **Enable Claude Code arms (when needed for cross-harness comparisons):** Provision `CLAUDE_CODE_OAUTH_TOKEN` in Infisical + credits, raise `lab/agents/claude-code.yaml` `isolation_proof` from `partial` to `full`, and run cross-harness robustness checks.
 - [ ] **Judge calibration (only if citing judge/coverage quality claims):** Validate `definition-coverage` / `test-coverage` against held-out independent blind labels (arm- and verdict-blind) with pre-registered agreement thresholds before promoting coverage readings from diagnostic to citable claims.
 

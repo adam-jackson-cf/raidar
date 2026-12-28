@@ -118,6 +118,7 @@ SEAM_SUBPROCESS_WRAPPERS: dict[str, set[str]] = {
     "orchestrator/src/raidar/subject/workflow/package_checks.py": {"uv_lock_stale"},
     "orchestrator/src/raidar/subject/workflow/stage_container.py": {"PackContainer._run"},
     "lab/stages/raidar/verify/tool/src/verify_tool/checks.py": {"run"},
+    "lab/stages/raidar/test-evidence/tool/src/test_evidence_tool/scope.py": {"run_command"},
     "scripts/checks/check-mypy-coverage.py": {"main"},
     "scripts/checks/check-ruff-suppressions.py": {"main"},
     "scripts/checks/check-ruff.py": {"main"},
@@ -812,8 +813,7 @@ def _collaborator_diagnostics(
     callables = {"typing.Callable", "collections.abc.Callable", "Callable"}
     if _annotation_contains(annotation, names, {}, callables):
         msg = (
-            "collaborator annotation uses an inline Callable; "
-            "define and use a named callable alias"
+            "collaborator annotation uses an inline Callable; define and use a named callable alias"
         )
         findings.append(Diagnostic("PYQ230", relpath, line, msg))
     data_annotation = CONTRACT_DATA_ANNOTATIONS.get(relpath, {}).get(binding)

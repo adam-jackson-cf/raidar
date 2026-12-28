@@ -1,0 +1,34 @@
+schema_version: 3
+kind: ab-test
+id: python__circuit_eval-cp1__phase9-aa-control
+description: Phase 9 A/A lab control comparing identical raidar/one-shot@2 arms with pre-registered TOST margins.
+problems:
+  - ref: scb/circuit_eval.checkpoint_1@38d627ecf668
+runtime: python
+agents:
+  - id: codex
+    release: codex@3
+    model: gpt-6-luna
+    reasoning: low
+protocol:
+  agent_timeout_sec: 1800
+arms:
+  - id: baseline
+    agent: codex
+    workflow: raidar/one-shot@2
+  - id: duplicate
+    agent: codex
+    workflow: raidar/one-shot@2
+assessment:
+  scorers: [correctness@10, resource-usage@8]
+  metric: scb-canonical-oneshot@1
+analysis:
+  baseline_arm: baseline
+  attempts: 5
+  seed: 20261102
+  min_pairs: 5
+  max_exclusion_difference: 0.2
+  primary_outcome: solve_rate
+  equivalence_margins:
+    solve_rate: 0.25
+    correctness: 0.15

@@ -1,0 +1,55 @@
+{
+  "arm64": {
+    "tree_digest": "d0d2d206a61ddbf5505421a9a8b7cda7970789a472851da90a99e1410d4b6417",
+    "wheels": [
+      {
+        "filename": "colorama-0.4.6-py2.py3-none-any.whl",
+        "name": "colorama",
+        "sha256": "4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6",
+        "version": "0.4.6"
+      },
+      {
+        "filename": "coverage-7.13.4-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl",
+        "name": "coverage",
+        "sha256": "b7b38448866e83176e28086674fe7368ab8590e4610fb662b44e345b86d63ffa",
+        "version": "7.13.4"
+      },
+      {
+        "filename": "coverage-7.13.4-py3-none-any.whl",
+        "name": "coverage",
+        "sha256": "1af1641e57cf7ba1bd67d677c9abdbcd6cc2ab7da3bca7fa1e2b7e50e65f2ad0",
+        "version": "7.13.4"
+      },
+      {
+        "filename": "iniconfig-2.3.1-py3-none-any.whl",
+        "name": "iniconfig",
+        "sha256": "9121e2c1fdb355232495be3194c8dfe87ccc2d5dee45947b78e68f499790d7a7",
+        "version": "2.3.1"
+      },
+      {
+        "filename": "packaging-26.4-py3-none-any.whl",
+        "name": "packaging",
+        "sha256": "81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2",
+        "version": "26.4"
+      },
+      {
+        "filename": "pluggy-1.7.0-py3-none-any.whl",
+        "name": "pluggy",
+        "sha256": "7dd7b0d8832ba3cb632c306926ded123429211b83641b35dc5c41ad2d34f9bec",
+        "version": "1.7.0"
+      },
+      {
+        "filename": "pygments-2.21.1-py3-none-any.whl",
+        "name": "pygments",
+        "sha256": "25abec17e464ad42ce80606a0f2f9d9097c59868e168ec41f28620c1d74f15e6",
+        "version": "2.21.1"
+      },
+      {
+        "filename": "pytest-9.1.1-py3-none-any.whl",
+        "name": "pytest",
+        "sha256": "37a86b45efb9a47a61a36449063e8e18d0cab3161329fc099eb21783169c4f0c",
+        "version": "9.1.1"
+      }
+    ]
+  }
+}

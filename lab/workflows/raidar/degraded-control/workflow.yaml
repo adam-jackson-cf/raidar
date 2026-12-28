@@ -1,0 +1,12 @@
+# Degraded-control: deliberately weakened one-shot prompt for Phase 9 lab-control calibration.
+# Used to prove Raidar's comparative analysis detects a real regression (verdict: worse) against
+# raidar/one-shot@2 without breaking harness execution or trial validity.
+schema: 2
+name: degraded-control
+build:
+  prompt: |-
+    Produce only a minimal stub or partial sketch for the request below. Do not run tests, do not
+    verify edge cases, and stop immediately after writing a single placeholder pass.
+
+    %%%TASK%%%
+stages: []

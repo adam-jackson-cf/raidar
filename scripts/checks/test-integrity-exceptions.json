@@ -26,6 +26,21 @@
       "reason": "Legacy test-only symbol waiver recorded at gate adoption; burn down in product PR"
     },
     {
+      "path": "lab/stages/raidar/test-evidence/tool/src/test_evidence_tool/changed_lines.py",
+      "rule": "TEST.no-test-hooks",
+      "reason": "Product code names subject test-runner vocabulary (pytest/PYTEST_DISABLE_PLUGIN_AUTOLOAD), not a test hook"
+    },
+    {
+      "path": "lab/stages/raidar/test-evidence/tool/src/test_evidence_tool/hollow.py",
+      "rule": "TEST.no-test-hooks",
+      "reason": "Product code inspects subject pytest calls and hooks, not a test hook"
+    },
+    {
+      "path": "lab/stages/raidar/test-evidence/tool/src/test_evidence_tool/hollow_ast.py",
+      "rule": "TEST.no-test-hooks",
+      "reason": "Product code inspects subject pytest assertion contexts, not a test hook"
+    },
+    {
       "path": "orchestrator/src/raidar/cli/quality.py",
       "rule": "TEST.no-test-hooks",
       "reason": "Product code names subject test-runner vocabulary (pytest/test metrics), not a test hook"

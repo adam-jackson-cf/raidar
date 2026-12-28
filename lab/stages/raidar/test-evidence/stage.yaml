@@ -1,0 +1,11 @@
+contract: stage/1
+name: test-evidence
+summary: Gate every commit and the final tree on changed-line coverage and hollow-test refusal.
+requires: {gate: gate/1}
+params: {test_timeout: 60}
+tool:
+  project: tool
+  commands: {test-evidence: [python, -I, -B, -m, test_evidence_tool]}
+gate:
+  - {name: hollow-tests, run: [test-evidence, hollow-tests], timeout_s: 300}
+  - {name: changed-lines, run: [test-evidence, changed-lines], timeout_s: 300}

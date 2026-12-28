@@ -1,47 +1,7 @@
 {
   "files": {
-    ".agents/skills/code-structure/SKILL.md": ".agents/skills/code-structure",
-    ".agents/skills/testing-approach/SKILL.md": ".agents/skills/testing-approach",
-    ".agents/skills/testing-approach/references/boundary-tests.md": ".agents/skills/testing-approach/references",
-    ".agents/skills/testing-approach/references/flaky-tests.md": ".agents/skills/testing-approach/references",
-    ".agents/skills/testing-approach/references/golden-files.md": ".agents/skills/testing-approach/references",
-    ".agents/skills/testing-approach/references/suite-maintenance.md": ".agents/skills/testing-approach/references",
-    ".agents/skills/testing-approach/references/writing-tests.md": ".agents/skills/testing-approach/references",
-    ".githooks/pre-commit": "repository commit gate",
-    "orchestrator/tests/test_isolation_guards.py": "pytest process and user-data isolation",
-    "orchestrator/tests/user_data_guard_support.py": "pytest user-data isolation",
-    "scripts/audit-dependencies.sh": "dependency audit policy",
-    "scripts/run-ci-quality-gates.sh": "repository tiered gates",
-    "scripts/checks/git_inventory.py": "repository file inventory",
-    "orchestrator/tests/test_toolchain_parity.py": "toolchain parity policy",
-    "package-lock.json": "locked maintenance toolchain",
-    "package.json": "maintenance toolchain",
-    "scripts/checks/check-toolchain-parity.py": "toolchain parity policy",
-    "scripts/checks/dependency-audit-exceptions.json": "dependency audit exceptions",
-    "orchestrator/tests/test_dependency_audit.py": "dependency audit policy",
-    "scripts/checks/check-analyzer-scope.py": "analyzer scope policy",
-    "orchestrator/tests/test_analyzer_scope_reports.py": "analyzer finding reports",
-    "orchestrator/tests/test_analyzer_scope_rules.py": "analyzer scope rules",
-    "orchestrator/tests/test_execution_boundary_rules.py": "Python collaborator boundaries",
-    "orchestrator/tests/test_python_policy_rules.py": "Python structural policy",
-    "scripts/checks/check-test-hygiene.py": "repository test hygiene",
-    "orchestrator/tests/test_repository_process_bindings.py": "test process binding resolution",
-    "orchestrator/tests/test_repository_seam_evidence.py": "stage seam evidence",
-    "orchestrator/tests/test_repository_skill_metadata.py": "skill metadata",
-    "orchestrator/tests/test_repository_subprocess_timeouts.py": "test subprocess timeouts",
-    "scripts/checks/check-feature-map.py": "feature map and journeys",
-    "orchestrator/tests/test_repository_feature_map.py": "feature map and journeys",
-    "scripts/checks/check-test-integrity.py": "test integrity",
-    "scripts/checks/test-integrity-exceptions.json": "test integrity",
-    "orchestrator/tests/test_repository_test_integrity.py": "test integrity",
-    "orchestrator/tests/test_mypy_gate_quality.py": "strict mypy gate",
-    "orchestrator/tests/test_mypy_package_coverage.py": "strict mypy scope",
-    "scripts/checks/check-mypy-coverage.py": "strict mypy scope",
-    "orchestrator/tests/test_ruff_full_quality.py": "ruff quality gate",
-    "orchestrator/tests/test_ruff_suppressions.py": "ruff suppression policy",
-    "scripts/checks/check-ruff-suppressions.py": "scripts/checks",
-    "scripts/checks/check-ruff.py": "scripts/checks",
     ".agents/skills/autoresearch-branch-sync/SKILL.md": ".agents/skills/autoresearch-branch-sync",
+    ".agents/skills/code-structure/SKILL.md": ".agents/skills/code-structure",
     ".agents/skills/experiment-assessment/SKILL.md": ".agents/skills/experiment-assessment",
     ".agents/skills/experiment-design/SKILL.md": ".agents/skills/experiment-design",
     ".agents/skills/experiment-execution/SKILL.md": ".agents/skills/experiment-execution",
@@ -64,8 +24,15 @@
     ".agents/skills/raidar-performance/SKILL.md": ".agents/skills/raidar-performance",
     ".agents/skills/raidar-release/SKILL.md": ".agents/skills/raidar-release",
     ".agents/skills/raidar-smoke/SKILL.md": ".agents/skills/raidar-smoke",
+    ".agents/skills/testing-approach/SKILL.md": ".agents/skills/testing-approach",
+    ".agents/skills/testing-approach/references/boundary-tests.md": ".agents/skills/testing-approach/references",
+    ".agents/skills/testing-approach/references/flaky-tests.md": ".agents/skills/testing-approach/references",
+    ".agents/skills/testing-approach/references/golden-files.md": ".agents/skills/testing-approach/references",
+    ".agents/skills/testing-approach/references/suite-maintenance.md": ".agents/skills/testing-approach/references",
+    ".agents/skills/testing-approach/references/writing-tests.md": ".agents/skills/testing-approach/references",
     ".agents/skills/wireframe-conventions/SKILL.md": ".agents/skills/wireframe-conventions",
     ".claude/skills": ".claude",
+    ".githooks/pre-commit": "repository commit gate",
     ".github/workflows/ci-quality-gates-incremental.yml": ".github/workflows",
     ".github/workflows/perf-fixture.yml": ".github/workflows",
     ".gitignore": "repository",
@@ -106,6 +73,12 @@
     "lab/environments/python/pack.yaml": "lab/environments/python",
     "lab/environments/python/tools.lock.yaml": "lab/environments/python",
     "lab/experiments/AGENTS.md": "lab/experiments",
+    "lab/experiments/ab-test/python__circuit_eval-cp1__phase9-aa-control/experiment.lock.json": "lab/experiments/ab-test/python__circuit_eval-cp1__phase9-aa-control",
+    "lab/experiments/ab-test/python__circuit_eval-cp1__phase9-aa-control/experiment.yaml": "lab/experiments/ab-test/python__circuit_eval-cp1__phase9-aa-control",
+    "lab/experiments/ab-test/python__circuit_eval-cp1__phase9-aa-control/rationale.md": "lab/experiments/ab-test/python__circuit_eval-cp1__phase9-aa-control",
+    "lab/experiments/ab-test/python__circuit_eval-cp1__phase9-degraded-control/experiment.lock.json": "lab/experiments/ab-test/python__circuit_eval-cp1__phase9-degraded-control",
+    "lab/experiments/ab-test/python__circuit_eval-cp1__phase9-degraded-control/experiment.yaml": "lab/experiments/ab-test/python__circuit_eval-cp1__phase9-degraded-control",
+    "lab/experiments/ab-test/python__circuit_eval-cp1__phase9-degraded-control/rationale.md": "lab/experiments/ab-test/python__circuit_eval-cp1__phase9-degraded-control",
     "lab/experiments/benchmark/python__circuit_eval-cp1__agents/experiment.lock.json": "lab/experiments/benchmark/python__circuit_eval-cp1__agents",
     "lab/experiments/benchmark/python__circuit_eval-cp1__agents/experiment.yaml": "lab/experiments/benchmark/python__circuit_eval-cp1__agents",
     "lab/experiments/smoke/python__circuit_eval-cp1__agent-health/experiment.lock.json": "lab/experiments/smoke/python__circuit_eval-cp1__agent-health",
@@ -224,10 +197,11 @@
     "lab/problems/registry/scb/mocked_http/38d627ecf668.validation.json": "lab/problems/registry/scb/mocked_http",
     "lab/problems/sources.yaml": "lab/problems",
     "lab/releases.yaml": "lab",
+    "lab/stage-checks/517b57850d1ef748cf5985320ce6d805be5b5fd0a2fa2971983b97de0df5a827.installed.json": "lab/stage-checks",
     "lab/stage-checks/7eda6ae10aca7b23072d199d089bca05b973a64e9b226d8d76569e17e3e2e970.installed.json": "lab/stage-checks",
     "lab/stage-checks/7eda6ae10aca7b23072d199d089bca05b973a64e9b226d8d76569e17e3e2e970.json": "lab/stage-checks",
-    "lab/stage-checks/517b57850d1ef748cf5985320ce6d805be5b5fd0a2fa2971983b97de0df5a827.installed.json": "lab/stage-checks",
     "lab/stage-checks/8b8a9af4e2f57491e0a9fabecfd9c8301ca5bbdb8982d6638ace605337d43128.installed.json": "lab/stage-checks",
+    "lab/stage-checks/35950931fd6757262fdf6e89f7cee55eb4898b4048c1f60f9be262e9eb243b74.installed.json": "lab/stage-checks",
     "lab/stages/README.md": "lab/stages",
     "lab/stages/raidar/define/fixtures/closed-questions-exhausted/context.json": "lab/stages/raidar/define/fixtures/closed-questions-exhausted",
     "lab/stages/raidar/define/fixtures/closed-questions-exhausted/expect.yaml": "lab/stages/raidar/define/fixtures/closed-questions-exhausted",
@@ -305,6 +279,17 @@
     "lab/stages/raidar/docs-check/stage.yaml": "lab/stages/raidar/docs-check",
     "lab/stages/raidar/docs-check/tool/pyproject.toml": "lab/stages/raidar/docs-check/tool",
     "lab/stages/raidar/docs-check/tool/uv.lock": "lab/stages/raidar/docs-check/tool",
+    "lab/stages/raidar/test-evidence/instructions.md": "lab/stages/raidar/test-evidence",
+    "lab/stages/raidar/test-evidence/prompt.md": "lab/stages/raidar/test-evidence",
+    "lab/stages/raidar/test-evidence/stage.yaml": "lab/stages/raidar/test-evidence",
+    "lab/stages/raidar/test-evidence/tool/pyproject.toml": "lab/stages/raidar/test-evidence/tool",
+    "lab/stages/raidar/test-evidence/tool/src/test_evidence_tool/__init__.py": "lab/stages/raidar/test-evidence/tool/src/test_evidence_tool",
+    "lab/stages/raidar/test-evidence/tool/src/test_evidence_tool/__main__.py": "lab/stages/raidar/test-evidence/tool/src/test_evidence_tool",
+    "lab/stages/raidar/test-evidence/tool/src/test_evidence_tool/changed_lines.py": "lab/stages/raidar/test-evidence/tool/src/test_evidence_tool",
+    "lab/stages/raidar/test-evidence/tool/src/test_evidence_tool/hollow.py": "lab/stages/raidar/test-evidence/tool/src/test_evidence_tool",
+    "lab/stages/raidar/test-evidence/tool/src/test_evidence_tool/hollow_ast.py": "lab/stages/raidar/test-evidence/tool/src/test_evidence_tool",
+    "lab/stages/raidar/test-evidence/tool/src/test_evidence_tool/scope.py": "lab/stages/raidar/test-evidence/tool/src/test_evidence_tool",
+    "lab/stages/raidar/test-evidence/tool/uv.lock": "lab/stages/raidar/test-evidence/tool",
     "lab/stages/raidar/verify/fixtures/pass-excluded-directories/context.json": "lab/stages/raidar/verify/fixtures/pass-excluded-directories",
     "lab/stages/raidar/verify/fixtures/pass-excluded-directories/expect.yaml": "lab/stages/raidar/verify/fixtures/pass-excluded-directories",
     "lab/stages/raidar/verify/fixtures/pass-excluded-directories/state/build/generated.py": "lab/stages/raidar/verify/fixtures/pass-excluded-directories/state/build",
@@ -352,7 +337,9 @@
     "lab/stages/raidar/verify/tool/src/verify_tool/checks.py": "lab/stages/raidar/verify/tool/src/verify_tool",
     "lab/stages/raidar/verify/tool/uv.lock": "lab/stages/raidar/verify/tool",
     "lab/workflows/raidar/define-build-verify/workflow.yaml": "lab/workflows/raidar/define-build-verify",
+    "lab/workflows/raidar/degraded-control/workflow.yaml": "lab/workflows/raidar/degraded-control",
     "lab/workflows/raidar/docs-fix-smoke/workflow.yaml": "lab/workflows/raidar/docs-fix-smoke",
+    "lab/workflows/raidar/one-shot-verify-test-evidence/workflow.yaml": "lab/workflows/raidar/one-shot-verify-test-evidence",
     "lab/workflows/raidar/one-shot-verify/workflow.yaml": "lab/workflows/raidar/one-shot-verify",
     "lab/workflows/raidar/one-shot/workflow.yaml": "lab/workflows/raidar/one-shot",
     "orchestrator/.env.example": "orchestrator",
@@ -902,6 +889,8 @@
     "orchestrator/tests/test_analysis_solvable_excluded_steps.py": "orchestrator/tests",
     "orchestrator/tests/test_analysis_stats.py": "orchestrator/tests",
     "orchestrator/tests/test_analysis_verification_effort.py": "orchestrator/tests",
+    "orchestrator/tests/test_analyzer_scope_reports.py": "analyzer finding reports",
+    "orchestrator/tests/test_analyzer_scope_rules.py": "analyzer scope rules",
     "orchestrator/tests/test_assessment_store_behaviors.py": "orchestrator/tests",
     "orchestrator/tests/test_assessment_store_concurrency.py": "orchestrator/tests",
     "orchestrator/tests/test_audit_remaining_fixes.py": "orchestrator/tests",
@@ -944,6 +933,7 @@
     "orchestrator/tests/test_define_stage.py": "orchestrator/tests",
     "orchestrator/tests/test_define_status.py": "orchestrator/tests",
     "orchestrator/tests/test_define_tool.py": "orchestrator/tests",
+    "orchestrator/tests/test_dependency_audit.py": "dependency audit policy",
     "orchestrator/tests/test_dependency_readings.py": "orchestrator/tests",
     "orchestrator/tests/test_dependency_resolver.py": "orchestrator/tests",
     "orchestrator/tests/test_dependency_resolver_slow.py": "orchestrator/tests",
@@ -974,6 +964,7 @@
     "orchestrator/tests/test_imports.py": "orchestrator/tests",
     "orchestrator/tests/test_inventory_invalid_evidence.py": "orchestrator/tests",
     "orchestrator/tests/test_isolated_codex.py": "orchestrator/tests",
+    "orchestrator/tests/test_isolation_guards.py": "pytest process and user-data isolation",
     "orchestrator/tests/test_jev_calibration_workflow.py": "orchestrator/tests",
     "orchestrator/tests/test_jev_client_and_cache.py": "orchestrator/tests",
     "orchestrator/tests/test_jev_client_and_cache_slow.py": "orchestrator/tests",
@@ -988,6 +979,8 @@
     "orchestrator/tests/test_ledger.py": "orchestrator/tests",
     "orchestrator/tests/test_make_targets.py": "orchestrator/tests",
     "orchestrator/tests/test_metric_behaviors.py": "orchestrator/tests",
+    "orchestrator/tests/test_mypy_gate_quality.py": "strict mypy gate",
+    "orchestrator/tests/test_mypy_package_coverage.py": "strict mypy scope",
     "orchestrator/tests/test_native_agent_api.py": "orchestrator/tests",
     "orchestrator/tests/test_native_agents.py": "orchestrator/tests",
     "orchestrator/tests/test_offline_coverage_decisions.py": "orchestrator/tests",
@@ -1036,6 +1029,7 @@
     "orchestrator/tests/test_python_fanout_check.py": "orchestrator/tests",
     "orchestrator/tests/test_python_pack_image.py": "orchestrator/tests",
     "orchestrator/tests/test_python_pack_provisioning.py": "orchestrator/tests",
+    "orchestrator/tests/test_python_policy_rules.py": "Python structural policy",
     "orchestrator/tests/test_quality_gate_commands.py": "orchestrator/tests",
     "orchestrator/tests/test_quality_projection.py": "orchestrator/tests",
     "orchestrator/tests/test_records_manifest.py": "orchestrator/tests",
@@ -1047,9 +1041,15 @@
     "orchestrator/tests/test_release_register_quality.py": "orchestrator/tests",
     "orchestrator/tests/test_release_register_slow.py": "orchestrator/tests",
     "orchestrator/tests/test_repository_contract_boundaries.py": "orchestrator/tests",
+    "orchestrator/tests/test_repository_feature_map.py": "feature map and journeys",
     "orchestrator/tests/test_repository_gate_quality.py": "orchestrator/tests",
     "orchestrator/tests/test_repository_gate_rules.py": "orchestrator/tests",
     "orchestrator/tests/test_repository_path_ownership.py": "orchestrator/tests",
+    "orchestrator/tests/test_repository_process_bindings.py": "test process binding resolution",
+    "orchestrator/tests/test_repository_seam_evidence.py": "stage seam evidence",
+    "orchestrator/tests/test_repository_skill_metadata.py": "skill metadata",
+    "orchestrator/tests/test_repository_subprocess_timeouts.py": "test subprocess timeouts",
+    "orchestrator/tests/test_repository_test_integrity.py": "test integrity",
     "orchestrator/tests/test_rescore_store_bindings.py": "orchestrator/tests",
     "orchestrator/tests/test_resource_judge_spend.py": "orchestrator/tests",
     "orchestrator/tests/test_resource_primitive_records.py": "orchestrator/tests",
@@ -1057,6 +1057,8 @@
     "orchestrator/tests/test_review_projection_contracts.py": "orchestrator/tests",
     "orchestrator/tests/test_review_projection_from_runs.py": "orchestrator/tests",
     "orchestrator/tests/test_review_projection_integrity.py": "orchestrator/tests",
+    "orchestrator/tests/test_ruff_full_quality.py": "ruff quality gate",
+    "orchestrator/tests/test_ruff_suppressions.py": "ruff suppression policy",
     "orchestrator/tests/test_run_scoped_docker_environment.py": "orchestrator/tests",
     "orchestrator/tests/test_run_scoped_docker_environment_slow.py": "orchestrator/tests",
     "orchestrator/tests/test_runtime_gate_refusals.py": "orchestrator/tests",
@@ -1085,6 +1087,7 @@
     "orchestrator/tests/test_target_selection_and_trust.py": "orchestrator/tests",
     "orchestrator/tests/test_target_tunnel_and_ensure.py": "orchestrator/tests",
     "orchestrator/tests/test_tool_tree_hashing.py": "orchestrator/tests",
+    "orchestrator/tests/test_toolchain_parity.py": "toolchain parity policy",
     "orchestrator/tests/test_toolchain_pin_check.py": "orchestrator/tests",
     "orchestrator/tests/test_trial_classification.py": "orchestrator/tests",
     "orchestrator/tests/test_trial_configuration_outcomes.py": "orchestrator/tests",
@@ -1127,11 +1130,14 @@
     "orchestrator/tests/test_workspace_seed.py": "orchestrator/tests",
     "orchestrator/tests/test_workspace_seed_slow.py": "orchestrator/tests",
     "orchestrator/tests/trace_trial_support.py": "orchestrator/tests",
+    "orchestrator/tests/user_data_guard_support.py": "pytest user-data isolation",
     "orchestrator/tests/verification_effort_support.py": "orchestrator/tests",
     "orchestrator/tests/verifier_support.py": "orchestrator/tests",
     "orchestrator/tests/workflow_attack_support.py": "orchestrator/tests",
     "orchestrator/tests/workflow_support.py": "orchestrator/tests",
     "orchestrator/uv.lock": "orchestrator",
+    "package-lock.json": "locked maintenance toolchain",
+    "package.json": "maintenance toolchain",
     "review-surface/.gitignore": "review-surface",
     "review-surface/AGENTS.md": "review-surface",
     "review-surface/LICENSE-THIRD-PARTY.md": "review-surface",
@@ -1140,7 +1146,6 @@
     "review-surface/journeys/compare-experiments.journey.mjs": "review-surface/journeys",
     "review-surface/journeys/plan-experiment.journey.mjs": "review-surface/journeys",
     "review-surface/journeys/trace-and-annotate.journey.mjs": "review-surface/journeys",
-    "scripts/surface/lever.mjs": "scripts/surface",
     "review-surface/package-lock.json": "review-surface",
     "review-surface/package.json": "review-surface",
     "review-surface/playwright.config.ts": "review-surface",
@@ -1234,22 +1239,37 @@
     "review-surface/wireframe-artifacts/patterns-panel/variation-3.html": "review-surface/wireframe-artifacts/patterns-panel",
     "review-surface/wireframe-artifacts/patterns-panel/variation-4.html": "review-surface/wireframe-artifacts/patterns-panel",
     "review-surface/wireframe-check.mjs": "review-surface",
+    "scripts/audit-dependencies.sh": "dependency audit policy",
+    "scripts/checks/check-analyzer-scope.py": "analyzer scope policy",
+    "scripts/checks/check-feature-map.py": "feature map and journeys",
+    "scripts/checks/check-mypy-coverage.py": "strict mypy scope",
     "scripts/checks/check-python-fanout.py": "scripts/checks",
     "scripts/checks/check-python-quality.py": "scripts/checks",
     "scripts/checks/check-repository-paths.py": "scripts/checks",
+    "scripts/checks/check-ruff-suppressions.py": "scripts/checks",
+    "scripts/checks/check-ruff.py": "scripts/checks",
     "scripts/checks/check-structure.py": "scripts/checks",
+    "scripts/checks/check-test-hygiene.py": "repository test hygiene",
+    "scripts/checks/check-test-integrity.py": "test integrity",
+    "scripts/checks/check-toolchain-parity.py": "toolchain parity policy",
     "scripts/checks/check_toolchain_pins.py": "scripts/checks",
+    "scripts/checks/dependency-audit-exceptions.json": "dependency audit exceptions",
+    "scripts/checks/git_inventory.py": "repository file inventory",
+    "scripts/checks/repository-owners.json": "scripts/checks",
+    "scripts/checks/run-affected-seams.py": "scripts/checks",
+    "scripts/checks/test-integrity-exceptions.json": "test integrity",
     "scripts/release/bump-version.py": "scripts/release",
     "scripts/release/verify-version-wiring.py": "scripts/release",
+    "scripts/run-ci-quality-gates.sh": "repository tiered gates",
     "scripts/setup/install-pre-commit.sh": "scripts/setup",
-    "skills-lock.json": "repository",
-    "scripts/checks/repository-owners.json": "scripts/checks",
-    "scripts/checks/run-affected-seams.py": "scripts/checks"
+    "scripts/surface/lever.mjs": "scripts/surface",
+    "skills-lock.json": "repository"
   },
   "source_directories": {
     "contract/src/raidar_contract/": "contract/src/raidar_contract",
     "contract/src/raidar_contract/package/": "contract/src/raidar_contract/package",
     "lab/stages/raidar/define/tool/src/define_tool/": "lab/stages/raidar/define/tool/src/define_tool",
+    "lab/stages/raidar/test-evidence/tool/src/test_evidence_tool/": "lab/stages/raidar/test-evidence/tool/src/test_evidence_tool",
     "lab/stages/raidar/verify/tool/src/verify_tool/": "lab/stages/raidar/verify/tool/src/verify_tool",
     "orchestrator/src/raidar/": "orchestrator/src/raidar",
     "orchestrator/src/raidar/cli/": "orchestrator/src/raidar/cli",
@@ -1305,7 +1325,9 @@
     "orchestrator/tests/user_data_guard_support.py": [],
     "orchestrator/tests/test_toolchain_parity.py": [],
     "orchestrator/tests/test_dependency_audit.py": [],
-    "orchestrator/tests/test_analyzer_scope_reports.py": ["quality"],
+    "orchestrator/tests/test_analyzer_scope_reports.py": [
+      "quality"
+    ],
     "orchestrator/tests/test_analyzer_scope_rules.py": [],
     "orchestrator/tests/test_execution_boundary_rules.py": [],
     "orchestrator/tests/test_python_policy_rules.py": [],
@@ -1315,9 +1337,13 @@
     "orchestrator/tests/test_repository_subprocess_timeouts.py": [],
     "orchestrator/tests/test_repository_feature_map.py": [],
     "orchestrator/tests/test_repository_test_integrity.py": [],
-    "orchestrator/tests/test_mypy_gate_quality.py": ["quality"],
+    "orchestrator/tests/test_mypy_gate_quality.py": [
+      "quality"
+    ],
     "orchestrator/tests/test_mypy_package_coverage.py": [],
-    "orchestrator/tests/test_ruff_full_quality.py": ["quality"],
+    "orchestrator/tests/test_ruff_full_quality.py": [
+      "quality"
+    ],
     "orchestrator/tests/test_ruff_suppressions.py": [],
     "contract/conformance/check.py": [],
     "orchestrator/tests/__init__.py": [],
@@ -1375,43 +1401,65 @@
     "orchestrator/tests/scorer_support.py": [],
     "orchestrator/tests/stage_check_support.py": [],
     "orchestrator/tests/test_acceptance_reply_parity.py": [],
-    "orchestrator/tests/test_affected_seam_gate_quality.py": ["quality"],
+    "orchestrator/tests/test_affected_seam_gate_quality.py": [
+      "quality"
+    ],
     "orchestrator/tests/test_affected_seam_selection.py": [],
     "orchestrator/tests/test_agent_boundary_outcomes.py": [],
     "orchestrator/tests/test_agent_exclusions_never_hide_code.py": [],
     "orchestrator/tests/test_agent_liveness_monitor.py": [],
-    "orchestrator/tests/test_agent_liveness_monitor_docker.py": ["docker"],
-    "orchestrator/tests/test_agent_liveness_monitor_slow.py": ["slow"],
+    "orchestrator/tests/test_agent_liveness_monitor_docker.py": [
+      "docker"
+    ],
+    "orchestrator/tests/test_agent_liveness_monitor_slow.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_agent_process_reaping.py": [],
-    "orchestrator/tests/test_analysis_bound_prefix.py": ["slow"],
+    "orchestrator/tests/test_analysis_bound_prefix.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_analysis_boundaries.py": [],
     "orchestrator/tests/test_analysis_cli_coverage.py": [],
-    "orchestrator/tests/test_analysis_command.py": ["slow"],
+    "orchestrator/tests/test_analysis_command.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_analysis_effects.py": [],
     "orchestrator/tests/test_analysis_outcomes.py": [],
     "orchestrator/tests/test_analysis_primary_outcome.py": [],
     "orchestrator/tests/test_analysis_reporting_boundaries.py": [],
-    "orchestrator/tests/test_analysis_solvable_excluded_steps.py": ["slow"],
+    "orchestrator/tests/test_analysis_solvable_excluded_steps.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_analysis_stats.py": [],
     "orchestrator/tests/test_analysis_verification_effort.py": [],
     "orchestrator/tests/test_assessment_store_behaviors.py": [],
-    "orchestrator/tests/test_assessment_store_concurrency.py": ["slow"],
+    "orchestrator/tests/test_assessment_store_concurrency.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_audit_remaining_fixes.py": [],
     "orchestrator/tests/test_benchmark_ranking.py": [],
     "orchestrator/tests/test_claude_code_cli_adapter.py": [],
     "orchestrator/tests/test_cli_commands.py": [],
     "orchestrator/tests/test_cli_execution_outcomes.py": [],
     "orchestrator/tests/test_code_quality_boundaries.py": [],
-    "orchestrator/tests/test_code_quality_boundaries_slow.py": ["slow"],
+    "orchestrator/tests/test_code_quality_boundaries_slow.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_code_quality_coverage.py": [],
-    "orchestrator/tests/test_code_quality_coverage_slow.py": ["slow"],
+    "orchestrator/tests/test_code_quality_coverage_slow.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_code_quality_evidence_closure.py": [],
     "orchestrator/tests/test_code_quality_fork_parity.py": [],
-    "orchestrator/tests/test_code_quality_fork_parity_slow.py": ["slow"],
+    "orchestrator/tests/test_code_quality_fork_parity_slow.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_code_quality_invariants.py": [],
     "orchestrator/tests/test_code_quality_measurement_closure.py": [],
     "orchestrator/tests/test_code_quality_scorer.py": [],
-    "orchestrator/tests/test_code_quality_scorer_slow.py": ["slow"],
+    "orchestrator/tests/test_code_quality_scorer_slow.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_code_quality_snapshot_tool_closure.py": [],
     "orchestrator/tests/test_code_quality_transition_closure.py": [],
     "orchestrator/tests/test_codex_cli_adapter.py": [],
@@ -1424,7 +1472,10 @@
     "orchestrator/tests/test_coverage_test_source.py": [],
     "orchestrator/tests/test_credential_preflight.py": [],
     "orchestrator/tests/test_criteria_contract.py": [],
-    "orchestrator/tests/test_declared_wheels_docker.py": ["docker", "security"],
+    "orchestrator/tests/test_declared_wheels_docker.py": [
+      "docker",
+      "security"
+    ],
     "orchestrator/tests/test_define_block.py": [],
     "orchestrator/tests/test_define_compact.py": [],
     "orchestrator/tests/test_define_compact_replay.py": [],
@@ -1432,35 +1483,50 @@
     "orchestrator/tests/test_define_issuetext.py": [],
     "orchestrator/tests/test_define_owed.py": [],
     "orchestrator/tests/test_define_review_fixes.py": [],
-    "orchestrator/tests/test_define_shim.py": ["slow"],
+    "orchestrator/tests/test_define_shim.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_define_stage.py": [],
     "orchestrator/tests/test_define_status.py": [],
     "orchestrator/tests/test_define_tool.py": [],
     "orchestrator/tests/test_dependency_readings.py": [],
     "orchestrator/tests/test_dependency_resolver.py": [],
-    "orchestrator/tests/test_dependency_resolver_slow.py": ["slow"],
+    "orchestrator/tests/test_dependency_resolver_slow.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_detach_job.py": [],
     "orchestrator/tests/test_detached_supervisor_outcomes.py": [],
-    "orchestrator/tests/test_execution_boundary_rules.py": [],
     "orchestrator/tests/test_experiment_lock_behaviors.py": [],
     "orchestrator/tests/test_experiment_override_unset.py": [],
     "orchestrator/tests/test_experiment_schema_rules.py": [],
-    "orchestrator/tests/test_experiment_schema_rules_quality.py": ["quality"],
+    "orchestrator/tests/test_experiment_schema_rules_quality.py": [
+      "quality"
+    ],
     "orchestrator/tests/test_experiment_spec_behaviors.py": [],
     "orchestrator/tests/test_experiment_spec_to_run_config.py": [],
     "orchestrator/tests/test_forge_ordering_sensitivities.py": [],
     "orchestrator/tests/test_framework_evidence_safety.py": [],
-    "orchestrator/tests/test_framework_evidence_safety_slow.py": ["slow"],
-    "orchestrator/tests/test_gate_base_context.py": ["slow"],
+    "orchestrator/tests/test_framework_evidence_safety_slow.py": [
+      "slow"
+    ],
+    "orchestrator/tests/test_gate_base_context.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_gate_tool_witness.py": [],
     "orchestrator/tests/test_generated_artifact_guard.py": [],
     "orchestrator/tests/test_grader_identity_and_canary.py": [],
-    "orchestrator/tests/test_grader_identity_and_canary_slow.py": ["slow"],
+    "orchestrator/tests/test_grader_identity_and_canary_slow.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_grading_execution_identity.py": [],
-    "orchestrator/tests/test_grading_execution_identity_slow.py": ["slow"],
+    "orchestrator/tests/test_grading_execution_identity_slow.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_harness_contracts.py": [],
     "orchestrator/tests/test_health_coverage_close.py": [],
-    "orchestrator/tests/test_health_evidence.py": ["slow"],
+    "orchestrator/tests/test_health_evidence.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_health_isolation.py": [],
     "orchestrator/tests/test_health_judge.py": [],
     "orchestrator/tests/test_imports.py": [],
@@ -1468,7 +1534,9 @@
     "orchestrator/tests/test_isolated_codex.py": [],
     "orchestrator/tests/test_jev_calibration_workflow.py": [],
     "orchestrator/tests/test_jev_client_and_cache.py": [],
-    "orchestrator/tests/test_jev_client_and_cache_slow.py": ["slow"],
+    "orchestrator/tests/test_jev_client_and_cache_slow.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_jev_coverage_closure.py": [],
     "orchestrator/tests/test_jev_judge_parity.py": [],
     "orchestrator/tests/test_jev_label_export.py": [],
@@ -1478,16 +1546,25 @@
     "orchestrator/tests/test_job_admission_outcomes.py": [],
     "orchestrator/tests/test_job_completion_outcomes.py": [],
     "orchestrator/tests/test_ledger.py": [],
-    "orchestrator/tests/test_make_targets.py": ["slow"],
+    "orchestrator/tests/test_make_targets.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_metric_behaviors.py": [],
     "orchestrator/tests/test_native_agent_api.py": [],
     "orchestrator/tests/test_native_agents.py": [],
     "orchestrator/tests/test_offline_coverage_decisions.py": [],
     "orchestrator/tests/test_offline_coverage_runs.py": [],
-    "orchestrator/tests/test_offline_coverage_runs_slow.py": ["slow"],
+    "orchestrator/tests/test_offline_coverage_runs_slow.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_offline_grading_concurrency.py": [],
-    "orchestrator/tests/test_overhead_budget_check.py": ["slow"],
-    "orchestrator/tests/test_overhead_fixture_run.py": ["docker", "perf"],
+    "orchestrator/tests/test_overhead_budget_check.py": [
+      "slow"
+    ],
+    "orchestrator/tests/test_overhead_fixture_run.py": [
+      "docker",
+      "perf"
+    ],
     "orchestrator/tests/test_overhead_report_gate.py": [],
     "orchestrator/tests/test_package_failure_attribution_docker.py": [
       "docker",
@@ -1495,54 +1572,92 @@
     ],
     "orchestrator/tests/test_package_identity.py": [],
     "orchestrator/tests/test_package_lock.py": [],
-    "orchestrator/tests/test_package_lock_slow.py": ["slow"],
+    "orchestrator/tests/test_package_lock_slow.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_package_never_runs_on_host.py": [],
     "orchestrator/tests/test_package_stage_install.py": [],
     "orchestrator/tests/test_plan_outcomes.py": [],
     "orchestrator/tests/test_pooling_gate.py": [],
     "orchestrator/tests/test_pre_fix_grading_decisions.py": [],
-    "orchestrator/tests/test_pre_fix_snapshot_grading_slow.py": ["slow"],
-    "orchestrator/tests/test_primitive_calls.py": ["slow"],
+    "orchestrator/tests/test_pre_fix_snapshot_grading_slow.py": [
+      "slow"
+    ],
+    "orchestrator/tests/test_primitive_calls.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_primitive_calls_shape.py": [],
     "orchestrator/tests/test_primitive_canary.py": [],
     "orchestrator/tests/test_primitive_frame.py": [],
-    "orchestrator/tests/test_primitive_gate.py": ["slow"],
+    "orchestrator/tests/test_primitive_gate.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_primitive_gate_attribution.py": [],
-    "orchestrator/tests/test_primitive_install.py": ["slow"],
+    "orchestrator/tests/test_primitive_install.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_primitive_outputs.py": [],
     "orchestrator/tests/test_primitive_payload_boundaries.py": [],
-    "orchestrator/tests/test_primitive_payload_supervisor_slow.py": ["slow"],
+    "orchestrator/tests/test_primitive_payload_supervisor_slow.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_primitive_setup.py": [],
     "orchestrator/tests/test_primitive_stop.py": [],
-    "orchestrator/tests/test_problem_bulk.py": ["slow"],
+    "orchestrator/tests/test_problem_bulk.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_problem_cli_decisions.py": [],
-    "orchestrator/tests/test_problem_dependencies.py": ["slow"],
+    "orchestrator/tests/test_problem_dependencies.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_problem_errata.py": [],
-    "orchestrator/tests/test_problem_errata_slow.py": ["slow"],
-    "orchestrator/tests/test_problem_import_behaviors.py": ["slow"],
+    "orchestrator/tests/test_problem_errata_slow.py": [
+      "slow"
+    ],
+    "orchestrator/tests/test_problem_import_behaviors.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_problem_record_decisions.py": [],
     "orchestrator/tests/test_problem_spec_determinacy.py": [],
-    "orchestrator/tests/test_problem_spec_determinacy_slow.py": ["slow"],
+    "orchestrator/tests/test_problem_spec_determinacy_slow.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_problem_validation_behaviors.py": [],
-    "orchestrator/tests/test_problem_validation_behaviors_slow.py": ["slow"],
+    "orchestrator/tests/test_problem_validation_behaviors_slow.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_problem_validation_decisions.py": [],
-    "orchestrator/tests/test_process_guard_quality.py": ["quality"],
+    "orchestrator/tests/test_process_guard_quality.py": [
+      "quality"
+    ],
     "orchestrator/tests/test_process_manipulation_check.py": [],
-    "orchestrator/tests/test_python_fanout_check.py": ["quality"],
+    "orchestrator/tests/test_python_fanout_check.py": [
+      "quality"
+    ],
     "orchestrator/tests/test_python_pack_image.py": [],
     "orchestrator/tests/test_python_pack_provisioning.py": [],
     "orchestrator/tests/test_quality_gate_commands.py": [],
     "orchestrator/tests/test_quality_projection.py": [],
-    "orchestrator/tests/test_records_manifest.py": ["slow"],
+    "orchestrator/tests/test_records_manifest.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_registry_inspection_commands.py": [],
-    "orchestrator/tests/test_release_bump_version.py": ["quality"],
+    "orchestrator/tests/test_release_bump_version.py": [
+      "quality"
+    ],
     "orchestrator/tests/test_release_cutover.py": [],
     "orchestrator/tests/test_release_definitions.py": [],
     "orchestrator/tests/test_release_register.py": [],
-    "orchestrator/tests/test_release_register_quality.py": ["quality"],
-    "orchestrator/tests/test_release_register_slow.py": ["slow"],
+    "orchestrator/tests/test_release_register_quality.py": [
+      "quality"
+    ],
+    "orchestrator/tests/test_release_register_slow.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_repository_contract_boundaries.py": [],
-    "orchestrator/tests/test_repository_gate_quality.py": ["quality"],
+    "orchestrator/tests/test_repository_gate_quality.py": [
+      "quality"
+    ],
     "orchestrator/tests/test_repository_gate_rules.py": [],
     "orchestrator/tests/test_repository_path_ownership.py": [],
     "orchestrator/tests/test_rescore_store_bindings.py": [],
@@ -1550,33 +1665,55 @@
     "orchestrator/tests/test_resource_primitive_records.py": [],
     "orchestrator/tests/test_resource_usage_scorer.py": [],
     "orchestrator/tests/test_review_projection_contracts.py": [],
-    "orchestrator/tests/test_review_projection_from_runs.py": ["slow"],
-    "orchestrator/tests/test_review_projection_integrity.py": ["slow"],
+    "orchestrator/tests/test_review_projection_from_runs.py": [
+      "slow"
+    ],
+    "orchestrator/tests/test_review_projection_integrity.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_run_scoped_docker_environment.py": [],
-    "orchestrator/tests/test_run_scoped_docker_environment_slow.py": ["slow"],
+    "orchestrator/tests/test_run_scoped_docker_environment_slow.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_runtime_gate_refusals.py": [],
     "orchestrator/tests/test_scorer_framework_rules.py": [],
     "orchestrator/tests/test_scorer_outcome_catalog.py": [],
     "orchestrator/tests/test_scorer_sdk_contract.py": [],
     "orchestrator/tests/test_scorer_store_and_trial_ids.py": [],
     "orchestrator/tests/test_smoke_admission.py": [],
-    "orchestrator/tests/test_smoke_admission_stored_slow.py": ["slow"],
+    "orchestrator/tests/test_smoke_admission_stored_slow.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_solvable_set_scoring.py": [],
     "orchestrator/tests/test_source_digest_ignores_cosmetic_edits.py": [],
     "orchestrator/tests/test_stage_authoring_cli.py": [],
-    "orchestrator/tests/test_stage_authoring_cli_slow.py": ["slow"],
+    "orchestrator/tests/test_stage_authoring_cli_slow.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_stage_check_outcomes.py": [],
     "orchestrator/tests/test_stage_command_outcomes.py": [],
-    "orchestrator/tests/test_stage_container_lifecycle.py": ["slow"],
+    "orchestrator/tests/test_stage_container_lifecycle.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_stage_package.py": [],
     "orchestrator/tests/test_step_reset.py": [],
-    "orchestrator/tests/test_step_reset_docker.py": ["docker"],
-    "orchestrator/tests/test_step_reset_script.py": ["slow"],
-    "orchestrator/tests/test_structure_check.py": ["quality"],
+    "orchestrator/tests/test_step_reset_docker.py": [
+      "docker"
+    ],
+    "orchestrator/tests/test_step_reset_script.py": [
+      "slow"
+    ],
+    "orchestrator/tests/test_structure_check.py": [
+      "quality"
+    ],
     "orchestrator/tests/test_submission_dependencies.py": [],
-    "orchestrator/tests/test_submission_dependencies_slow.py": ["slow"],
+    "orchestrator/tests/test_submission_dependencies_slow.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_target_loss_job_guard.py": [],
-    "orchestrator/tests/test_target_loss_job_guard_slow.py": ["slow"],
+    "orchestrator/tests/test_target_loss_job_guard_slow.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_target_selection_and_trust.py": [],
     "orchestrator/tests/test_target_tunnel_and_ensure.py": [],
     "orchestrator/tests/test_tool_tree_hashing.py": [],
@@ -1584,7 +1721,9 @@
     "orchestrator/tests/test_trial_classification.py": [],
     "orchestrator/tests/test_trial_configuration_outcomes.py": [],
     "orchestrator/tests/test_trial_execution.py": [],
-    "orchestrator/tests/test_trial_execution_slow.py": ["slow"],
+    "orchestrator/tests/test_trial_execution_slow.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_trial_health_audit.py": [],
     "orchestrator/tests/test_trial_health_audit_docker.py": [
       "docker",
@@ -1595,35 +1734,58 @@
     "orchestrator/tests/test_trial_network.py": [],
     "orchestrator/tests/test_trial_parity.py": [],
     "orchestrator/tests/test_trial_planning.py": [],
-    "orchestrator/tests/test_trial_planning_slow.py": ["slow"],
+    "orchestrator/tests/test_trial_planning_slow.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_trial_project_cleanup.py": [],
     "orchestrator/tests/test_trial_provision_outcomes.py": [],
     "orchestrator/tests/test_trial_provisioning.py": [],
     "orchestrator/tests/test_verification_effort_boundaries.py": [],
     "orchestrator/tests/test_verification_effort_consumers.py": [],
     "orchestrator/tests/test_verification_effort_scorer.py": [],
-    "orchestrator/tests/test_verifier_and_regrade.py": ["slow"],
+    "orchestrator/tests/test_verifier_and_regrade.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_verifier_bundle_and_isolation.py": [],
-    "orchestrator/tests/test_verifier_bundle_and_isolation_slow.py": ["slow"],
+    "orchestrator/tests/test_verifier_bundle_and_isolation_slow.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_verifier_copy_sandbox.py": [],
-    "orchestrator/tests/test_verifier_copy_sandbox_docker.py": ["docker"],
+    "orchestrator/tests/test_verifier_copy_sandbox_docker.py": [
+      "docker"
+    ],
     "orchestrator/tests/test_verifier_coverage_protocol.py": [],
-    "orchestrator/tests/test_verifier_docker_boundary.py": ["slow"],
+    "orchestrator/tests/test_verifier_docker_boundary.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_verifier_grading_behaviors.py": [],
-    "orchestrator/tests/test_verifier_grading_behaviors_slow.py": ["slow"],
+    "orchestrator/tests/test_verifier_grading_behaviors_slow.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_verifier_plugin_behaviors.py": [],
-    "orchestrator/tests/test_verifier_plugin_behaviors_slow.py": ["slow"],
+    "orchestrator/tests/test_verifier_plugin_behaviors_slow.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_verifier_regrade_decisions.py": [],
     "orchestrator/tests/test_workflow_judge_contract.py": [],
     "orchestrator/tests/test_workflow_judging.py": [],
     "orchestrator/tests/test_workflow_package.py": [],
-    "orchestrator/tests/test_workflow_package_runner.py": ["slow"],
+    "orchestrator/tests/test_workflow_package_runner.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_workflow_reply.py": [],
     "orchestrator/tests/test_workflow_runner.py": [],
-    "orchestrator/tests/test_workflow_runner_slow.py": ["slow"],
-    "orchestrator/tests/test_workflow_verify_docker.py": ["docker", "security"],
+    "orchestrator/tests/test_workflow_runner_slow.py": [
+      "slow"
+    ],
+    "orchestrator/tests/test_workflow_verify_docker.py": [
+      "docker",
+      "security"
+    ],
     "orchestrator/tests/test_workspace_seed.py": [],
-    "orchestrator/tests/test_workspace_seed_slow.py": ["slow"],
+    "orchestrator/tests/test_workspace_seed_slow.py": [
+      "slow"
+    ],
     "orchestrator/tests/trace_trial_support.py": [],
     "orchestrator/tests/verification_effort_support.py": [],
     "orchestrator/tests/verifier_support.py": [],
@@ -1688,6 +1850,8 @@
       "visit_Attribute",
       "visit_Name"
     ],
-    "orchestrator/tests/test_jev_client_and_cache_slow.py": ["do_POST"]
+    "orchestrator/tests/test_jev_client_and_cache_slow.py": [
+      "do_POST"
+    ]
   }
 }
