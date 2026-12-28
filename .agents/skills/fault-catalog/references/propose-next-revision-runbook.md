@@ -25,9 +25,9 @@ locked but not executed.
 - **Measurement faults are not targets.** Say which records are left to the
   verifier, problem, harness or analysis owner, and what that means for the
   outcome the candidate can move.
-- **Process check.** For each process change, name the process-compliance
-  check it should move and whether the analysis can detect it under the chosen
-  baseline arm.
+- **Manipulation check.** For each process change, name the host-written gate
+  or workflow evidence (`verification-effort@1` / `W*` health checks) it should move
+  and whether the analysis can detect it under the chosen baseline arm.
 
 ## Steps
 

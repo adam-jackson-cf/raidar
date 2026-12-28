@@ -11,11 +11,14 @@ from raidar.evaluation.analysis.stats import (
     BOOTSTRAP_MIN_PAIRS,
     IntervalMethod,
     mcnemar_exact,
+    normal_quantile,
     pairs_for_power,
     sign_flip_exact,
     summarise,
+    summarise_binary,
     t_cdf,
     t_quantile,
+    wilson_interval,
 )
 
 
@@ -110,3 +113,32 @@ def test_pairs_for_power_is_the_ceiling_of_7_84_sd_over_delta_squared(
 def test_pairs_for_power_rejects_a_non_positive_effect() -> None:
     with pytest.raises(ValueError, match="positive"):
         pairs_for_power(1.0, 0.0)
+
+
+def test_wilson_interval_matches_published_bounds_and_stays_within_unit_interval() -> None:
+    assert normal_quantile(0.975) == pytest.approx(1.959964, abs=1e-5)
+    zero = wilson_interval(0, 5)
+    assert zero.method is IntervalMethod.WILSON
+    assert zero.low == 0.0
+    assert zero.high == pytest.approx(0.4345, abs=1e-3)
+    full = wilson_interval(5, 5)
+    assert full.low == pytest.approx(0.5655, abs=1e-3)
+    assert full.high == 1.0
+    mid = wilson_interval(5, 10)
+    assert mid.low == pytest.approx(0.2366, abs=1e-3)
+    assert mid.high == pytest.approx(0.7634, abs=1e-3)
+
+    assert summarise_binary([]).mean is None
+    one = summarise_binary([1.0])
+    assert (one.mean, one.sd, one.interval) == (1.0, None, None)
+    two = summarise_binary([1.0, 0.0])
+    assert two.mean == 0.5
+    assert two.interval is not None
+    assert two.interval.method is IntervalMethod.WILSON
+
+    with pytest.raises(ValueError, match="probability"):
+        normal_quantile(0.5)
+    with pytest.raises(ValueError, match="invalid binomial"):
+        wilson_interval(2, 1)
+    with pytest.raises(ValueError, match="confidence"):
+        wilson_interval(1, 2, confidence=1.0)

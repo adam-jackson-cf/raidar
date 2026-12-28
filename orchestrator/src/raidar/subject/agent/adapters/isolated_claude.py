@@ -42,6 +42,7 @@ from harbor.models.agent.context import AgentContext
 from raidar.subject.agent.adapters.claude_audit import (
     SESSIONS_DIR,
     claude_last_message,
+    claude_provider_failure,
     claude_session_audit,
     claude_turn_usage,
 )
@@ -221,6 +222,9 @@ class IsolatedClaudeCode(ClaudeCode):
 
     def session_audit(self, turn_dir: Path) -> dict[str, Any]:
         return claude_session_audit(turn_dir)
+
+    def provider_failure(self, turn_dir: Path) -> dict[str, str] | None:
+        return claude_provider_failure(turn_dir)
 
     @classmethod
     def credentials(cls, env: Mapping[str, str]) -> Credentials:

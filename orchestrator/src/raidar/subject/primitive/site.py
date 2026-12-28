@@ -19,6 +19,7 @@ from typing import Literal
 
 from pydantic import JsonValue
 
+from raidar.contract.activity import host_window
 from raidar.subject.primitive.calls import (
     CallOptions,
     CallResult,
@@ -154,18 +155,19 @@ async def invoke(
         return Invocation(None, before.violation, {"before": before.digest, "after": None})
     bounded = before is not None and before.violation is None
     try:
-        result = await site.runner.run(
-            site.reference,
-            primitive,
-            call.run,
-            context,
-            CallOptions(
-                timeout_s=call.timeout_s,
-                path=site.installed.path,
-                installed=[site.installed],
-                state=site.watch if bounded else None,
-            ),
-        )
+        with host_window(site.environment, "idle.tool", call.timeout_s):
+            result = await site.runner.run(
+                site.reference,
+                primitive,
+                call.run,
+                context,
+                CallOptions(
+                    timeout_s=call.timeout_s,
+                    path=site.installed.path,
+                    installed=[site.installed],
+                    state=site.watch if bounded else None,
+                ),
+            )
     except TransportError as error:
         raise TrialInvalidError(
             "integrity", f"{primitive} call transport failed: {error}"

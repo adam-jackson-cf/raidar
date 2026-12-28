@@ -15,6 +15,16 @@ from raidar.judge.client import (
     TransportTimeoutError,
 )
 from raidar.judge.protocol import JEV_PINNED_MODEL
+from raidar.scoring.framework.manifest import (
+    Direction,
+    EvidenceInput,
+    Exactness,
+    MetricLevel,
+    MetricSpec,
+    MetricType,
+    ScorerManifest,
+    Tier,
+)
 from raidar.scoring.judge.audit import AuditLog, InputSufficiency, SufficiencyLevel
 from raidar.scoring.judge.cache import DecisionCache
 from raidar.scoring.judge.policies import (
@@ -29,6 +39,34 @@ from raidar.scoring.judge.runtime import JevRuntime
 
 TEST_KEY = "sk-or-v1-testkey-0123456789abcdef"
 PARKED_MODE = 'mode: "off"'
+
+JEV_SHADOW_MANIFEST = ScorerManifest(
+    id="jev-shadow-fixture",
+    version="1",
+    description="Deterministic plus shadow Jev metric fixture for Jev gating tests.",
+    runtimes=("*",),
+    evidence_required=(EvidenceInput.TRACE, EvidenceInput.SNAPSHOT_CURRENT),
+    metrics=(
+        MetricSpec(
+            id="plan_written",
+            description="Deterministic check fixture.",
+            level=MetricLevel.CHECKPOINT,
+            type=MetricType.BOOLEAN,
+            direction=Direction.HIGHER_BETTER,
+            tier=Tier.DETERMINISTIC,
+            exactness=Exactness.NATIVE,
+        ),
+        MetricSpec(
+            id="jev_ambiguous_compliance",
+            description="Shadow Jev probability metric fixture.",
+            level=MetricLevel.CHECKPOINT,
+            type=MetricType.PROBABILITY,
+            direction=Direction.HIGHER_BETTER,
+            tier=Tier.JEV,
+            exactness=Exactness.NATIVE,
+        ),
+    ),
+)
 
 
 def shadow_policy_dir(target: Path) -> Path:
@@ -148,6 +186,7 @@ def make_runtime(
 
 
 __all__ = [
+    "JEV_SHADOW_MANIFEST",
     "SUFFICIENT",
     "TEST_KEY",
     "RecordedTransport",

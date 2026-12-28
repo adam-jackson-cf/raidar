@@ -42,7 +42,7 @@ def _echo(report: HealthReport) -> None:
     violations = len(report.violations)
     click.echo(f"{report.trial_id}: {violations} violation(s), {len(report.unmeasured)} unmeasured")
     for check in report.checks:
-        click.echo(f"  {check.status:10} {check.id:9} {check.detail}")
+        click.echo(f"  {check.status:14} {check.id:10} {check.detail}")
 
 
 @click.command("health")

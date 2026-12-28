@@ -67,6 +67,7 @@ from raidar.subject.workflow.package_stage import PackageStage
 from raidar.subject.workflow.stage import (
     DEADLINE,
     FIRST_BUILD,
+    PROVIDER_FAILURE,
     TURN_ERROR,
     Checkpoint,
     Resume,
@@ -81,6 +82,7 @@ from raidar.subject.workflow.turns import (
     native_audit,
     native_last_message,
     native_observe,
+    native_provider_failure,
     native_session_store,
     now,
     session_id,
@@ -388,7 +390,7 @@ class WorkflowRunner(BaseAgent):
             checkpoint = Checkpoint(
                 environment, self.staging, instruction, deadline, session_paths=paths
             )
-            await self._work(checkpoint, state, package)
+            cut = await self._work(checkpoint, state, package)
         except asyncio.CancelledError:
             cut = DEADLINE
             raise
@@ -404,15 +406,17 @@ class WorkflowRunner(BaseAgent):
             await asyncio.shield(_lock_container_logs(environment, self.environment_logs_dir))
             self._finish(context, state, package)
 
-    async def _work(self, checkpoint: Checkpoint, state: Run, package: PackageStage) -> None:
+    async def _work(self, checkpoint: Checkpoint, state: Run, package: PackageStage) -> str | None:
         """Prepare the package runtime, run the one prompt, then resume while its checks ask."""
         await package.prepare(checkpoint)
         await self._turn(checkpoint, state, package, None)
         while True:
+            if state.turns[-1].provider_failure is not None:
+                return PROVIDER_FAILURE
             resume = await package.check(checkpoint, state.turns[-1].log_dir)
             await self._rewatch(state.turns[-1])
             if resume is None:
-                break
+                return None
             await self._turn(checkpoint, state, package, resume)
 
     async def _rewatch(self, turn: Turn) -> None:
@@ -511,6 +515,7 @@ class WorkflowRunner(BaseAgent):
         turn.session_id = session_id(turn_dir)
         native_account(turn, state, inner, context)
         native_audit(turn, inner, turn_dir)
+        native_provider_failure(turn, inner, turn_dir)
         ctimes = await _read_remote_ctimes(
             environment, self.environment_logs_dir, turn, self.integrity, turn.log_dir
         )

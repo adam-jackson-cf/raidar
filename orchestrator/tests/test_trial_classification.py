@@ -18,10 +18,11 @@ from harbor.trial.multi_step import MultiStepTrial
 
 from raidar.contract.trial import CheckpointState, ProgressionRule, StepResult
 from raidar.design.experiment.schema import ProtocolSpec
+from raidar.engine.health.base import agent_version_health_check
+from raidar.engine.health.model import NOT_APPLICABLE, PASS, VIOLATION
 from raidar.engine.trial.collect import (
     TrialEvidence,
     ValidityTerms,
-    agent_version_check,
     classify_evidence,
     classify_trial,
     execution_validity,
@@ -216,18 +217,18 @@ def test_a_trial_that_started_no_step_is_not_completed() -> None:
 def test_the_harness_check_reads_what_harbor_installed(log: str, passed: bool, detail: str) -> None:
     """Harbor reports the configured version, so the install log is the evidence."""
     lines = [f"Running command: set -euo pipefail; {log}", "unrelated codex@9 line"] if log else []
-    check = agent_version_check(
+    check = agent_version_health_check(
         {"agent_info": {"name": "codex", "version": "1"}}, "0.156.1", installed_versions(lines)
     )
-    assert check.passed is passed
+    assert check.status == (PASS if passed else VIOLATION)
     assert detail in check.detail
 
 
 def test_a_no_llm_override_has_no_harness_to_pin() -> None:
-    check = agent_version_check(None, None, ["9.9"])
-    assert check.passed
+    check = agent_version_health_check(None, None, ["9.9"])
+    assert check.status == NOT_APPLICABLE
     assert "no agent CLI" in check.detail
-    assert agent_version_check(None, "0.156.1", []).detail.startswith(
+    assert agent_version_health_check(None, "0.156.1", []).detail.startswith(
         "pinned '0.156.1'; agent None"
     )
 

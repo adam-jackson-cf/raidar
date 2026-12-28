@@ -3,5 +3,4 @@
 - A scorer implementation change, including its imports, requires relocking every tracked experiment.
   Semantic changes to `framework/metrics.py` do too.
 - Keep scorers offline: write Assessments outside the job and never rerun agents.
-- Use process-compliance@8 for process assessment; decide from deterministic trace evidence only.
-  An undecidable check is `insufficient_evidence` with an `undetermined: ...` reason, never a numeric zero.
+- Use `verification-effort@1` for host-written `gate/1` manipulation checks and fix-round effort.

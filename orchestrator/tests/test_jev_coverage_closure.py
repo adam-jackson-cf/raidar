@@ -27,7 +27,6 @@ from raidar.judge.client import (
     state_text,
 )
 from raidar.judge.protocol import JEV_PINNED_MODEL, JEV_STATE_CHAR_LIMIT, NoulQuestion
-from raidar.scoring.framework.builtin_manifests import PROCESS_COMPLIANCE
 from raidar.scoring.framework.result import AssessResult, AssessStatus, Observation, Provenance
 from raidar.scoring.judge import rubric as rubric_module
 from raidar.scoring.judge.audit import (
@@ -62,6 +61,7 @@ from raidar.scoring.judge.rubric_questions import (
 )
 from raidar.scoring.judge.symbols import SymbolKind, extract_symbols
 from tests.jev_support import (
+    JEV_SHADOW_MANIFEST,
     SUFFICIENT,
     TEST_KEY,
     RecordedTransport,
@@ -311,8 +311,8 @@ def test_metrics_a_manifest_does_not_declare_never_reach_verdicts() -> None:
         ),
         provenance=Provenance(policy_modes={}),
     )
-    assert {o.metric for o in verdict_observations(PROCESS_COMPLIANCE, result)} == {"plan_written"}
-    assert {o.metric for o in uncalibrated_observations(PROCESS_COMPLIANCE, result)} == {
+    assert {o.metric for o in verdict_observations(JEV_SHADOW_MANIFEST, result)} == {"plan_written"}
+    assert {o.metric for o in uncalibrated_observations(JEV_SHADOW_MANIFEST, result)} == {
         "ghost_metric"
     }
 

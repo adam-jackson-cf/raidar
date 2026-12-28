@@ -7,7 +7,7 @@ metric per inertia component at its policy weight; both shares are read from the
 policy (``policy_shares``). A scorer area is shown only when its
 value is measured; unmeasured components stay visible as ``metric:*`` spans with
 their reasons under ``scoring``, never as zero. Scorers the policy does not
-weigh (resource usage, process compliance) are observations under
+weigh (resource usage, verification effort) are observations under
 ``process metrics``.
 """
 

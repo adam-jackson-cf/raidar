@@ -17,7 +17,8 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Callable
+import re
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -25,11 +26,27 @@ from typing import Any
 from raidar.contract.file_io import load_bytes, load_text
 from raidar.contract.snapshot import APP_SOURCE
 from raidar.engine.health.base import Audit, make_check
-from raidar.engine.health.model import PASS, UNMEASURED, VIOLATION, HealthCheck
+from raidar.engine.health.model import NOT_APPLICABLE, PASS, UNMEASURED, VIOLATION, HealthCheck
+from raidar.judge.secrets import JUDGE_KEY_ENV
 
+SECRET_ISOLATION_FILE = "raidar-secret-isolation.json"
 WORKFLOW_FILE = "workflow/workflow.json"
 AGENTS_FILES = ("AGENTS.md", "AGENTS.override.md", "CLAUDE.md")
 _SHOWN = 3
+_PROXY_OR_BASE_URL_VARS = frozenset(
+    {"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "OPENAI_BASE_URL", "ANTHROPIC_BASE_URL"}
+)
+_SECRET_VAR = re.compile(
+    r"(?:_API_KEY|_AUTH_TOKEN|_OAUTH_TOKEN|_ACCESS_TOKEN|_SECRET(?:_KEY)?|_PRIVATE_KEY|_PASSWORD)$",
+    re.IGNORECASE,
+)
+_HARNESS_CREDENTIALS: Mapping[str, frozenset[str]] = {
+    "codex": frozenset({"OPENAI_API_KEY"}),
+    "claude-code": frozenset(
+        {"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"}
+    ),
+}
+_ALL_HARNESS_CREDENTIALS = frozenset().union(*_HARNESS_CREDENTIALS.values())
 
 
 _ReadBytes = Callable[[PurePosixPath], bytes | None]
@@ -340,10 +357,132 @@ def _verdict(findings: _Findings) -> HealthCheck:
     )
 
 
+def _harness_from_text(value: Any) -> str | None:
+    if not isinstance(value, str):
+        return None
+    lower = value.lower()
+    if "codex" in lower:
+        return "codex"
+    if "claude" in lower:
+        return "claude-code"
+    return None
+
+
+def _harness_from_config(config: Any) -> str | None:
+    agent = config.get("agent") if isinstance(config, dict) else None
+    if not isinstance(agent, dict):
+        return None
+    inner = (agent.get("kwargs") or {}).get("inner_agent")
+    inner_dict = inner if isinstance(inner, dict) else {}
+    candidates = (
+        inner_dict.get("import_path"),
+        inner_dict.get("name"),
+        agent.get("import_path"),
+        agent.get("name"),
+    )
+    return next((found for c in candidates if (found := _harness_from_text(c)) is not None), None)
+
+
+def _harness_from_workflow(wf: Any) -> str | None:
+    turns = wf.get("turns") if isinstance(wf, dict) else None
+    if not isinstance(turns, list) or not turns or not isinstance(turns[0], dict):
+        return None
+    sa = turns[0].get("session_audit")
+    return _harness_from_text(sa.get("harness")) if isinstance(sa, dict) else None
+
+
+def _trial_harness(a: Audit) -> str | None:
+    if a.record.agent_override:
+        return "override"
+    if (found := _harness_from_config(_json(a.trial_dir / "config.json"))) is not None:
+        return found
+    for step in a.attempted:
+        wf = _json(a.trial_dir / "steps" / step.step / "agent" / WORKFLOW_FILE)
+        if (found := _harness_from_workflow(wf)) is not None:
+            return found
+    return None
+
+
+def _p6_secret_violation(
+    source: str,
+    name: str,
+    harness: str | None,
+    seen_exec_harnesses: set[str],
+) -> str | None:
+    if not source.startswith("exec:"):
+        return f"{source} persists secret variable {name}"
+    if harness == "override":
+        return f"{source} sets unexpected secret {name} for {harness}"
+    allowed = _HARNESS_CREDENTIALS.get(harness) if harness is not None else None
+    if allowed is not None:
+        return None if name in allowed else f"{source} sets unexpected secret {name} for {harness}"
+    for h_name, creds in _HARNESS_CREDENTIALS.items():
+        if name in creds:
+            seen_exec_harnesses.add(h_name)
+            return None
+    return f"{source} sets unexpected secret {name}"
+
+
+def _p6_source_violations(
+    source: str, names: list[str], harness: str | None, seen_exec_harnesses: set[str]
+) -> list[str]:
+    violations: list[str] = []
+    for name in names:
+        upper = name.upper()
+        if upper == JUDGE_KEY_ENV:
+            violations.append(f"{source} sets judge key {name}")
+        elif upper in _PROXY_OR_BASE_URL_VARS:
+            violations.append(f"{source} sets forbidden proxy/endpoint override {name}")
+        elif (
+            _SECRET_VAR.search(name)
+            and (found := _p6_secret_violation(source, name, harness, seen_exec_harnesses))
+            is not None
+        ):
+            violations.append(found)
+    return violations
+
+
+def check_p6(a: Audit) -> HealthCheck:
+    """Audit ``raidar-secret-isolation.json`` for judge key, proxy, and secret leaks."""
+    raw = _json(a.trial_dir / SECRET_ISOLATION_FILE)
+    if not isinstance(raw, dict):
+        return make_check("P6", UNMEASURED, f"no readable {SECRET_ISOLATION_FILE}")
+    env_sources = raw.get("sandbox_env_names")
+    if not isinstance(env_sources, dict):
+        return make_check("P6", UNMEASURED, f"{SECRET_ISOLATION_FILE} lacks sandbox_env_names")
+    harness = _trial_harness(a)
+    violations: list[str] = []
+    if raw.get("judge_key_in_sandbox"):
+        violations.append(f"{JUDGE_KEY_ENV} flagged in sandbox")
+    seen_exec_harnesses: set[str] = set()
+    for source, names in sorted(env_sources.items()):
+        if isinstance(names, list):
+            violations.extend(
+                _p6_source_violations(
+                    str(source), [str(n) for n in names], harness, seen_exec_harnesses
+                )
+            )
+    if len(seen_exec_harnesses) > 1:
+        harnesses = sorted(seen_exec_harnesses)
+        violations.append(f"exec commands carried credentials for multiple harnesses: {harnesses}")
+    if violations:
+        unique = list(dict.fromkeys(violations))
+        return make_check(
+            "P6", VIOLATION, "; ".join(unique[:_SHOWN]), findings=unique, harness=harness
+        )
+    detail = (
+        f"sandbox env names isolated across {len(env_sources)} source(s) "
+        f"(harness: {harness or 'unknown'})"
+    )
+    return make_check("P6", PASS, detail, sources=sorted(env_sources), harness=harness)
+
+
 def check_p8(a: Audit) -> HealthCheck:
     if a.record.agent_override:
         return make_check(
-            "P8", UNMEASURED, f"agent override {a.record.agent_override!r} runs no native session"
+            "P8",
+            NOT_APPLICABLE,
+            f"agent override {a.record.agent_override!r} runs no native session",
         )
     found = _Findings()
     for attempted in a.attempted:

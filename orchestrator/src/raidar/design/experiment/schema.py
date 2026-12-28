@@ -249,6 +249,7 @@ class AnalysisSpec(SpecModel):
     Unset, analysis refuses every comparative verdict (a non-significant difference never
     establishes acceptable attrition); Raidar supplies no default value."""
     min_effects: dict[str, PositiveFiniteFloat] = Field(default_factory=dict)
+    equivalence_margins: dict[str, PositiveFiniteFloat] = Field(default_factory=dict)
     rank_by: str | None = None
     primary_outcome: str | None = None
 
@@ -298,12 +299,18 @@ class ExperimentSpec(SpecModel):
             "metric": (metric,) if metric is not None else (),
         }
 
-    def to_json(self) -> dict[str, object]:
-        # Optional fields left unset are omitted, so a spec that does not set them keeps
-        # its bytes (and so its lock digests) as they were before the field existed.
+    def _unset_analysis_fields(self) -> set[str]:
         unset = {
             name for name in ("rank_by", "primary_outcome") if getattr(self.analysis, name) is None
         }
+        if not self.analysis.equivalence_margins:
+            unset.add("equivalence_margins")
+        return unset
+
+    def to_json(self) -> dict[str, object]:
+        # Optional fields left unset are omitted, so a spec that does not set them keeps
+        # its bytes (and so its lock digests) as they were before the field existed.
+        unset = self._unset_analysis_fields()
         exclude: dict[str, Any] = {"analysis": unset} if unset else {}
         if not self.varies:
             exclude["varies"] = True

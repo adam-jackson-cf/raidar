@@ -137,7 +137,11 @@ class TargetGuard:
             }
         )
         trial_id = record.trial.trial_id
-        reaped: dict[str, Any] = {"trial": trial_id, "docker_context": self.target.docker_context}
+        reaped: dict[str, Any] = {
+            "trial": trial_id,
+            "docker_context": self.target.docker_context,
+            "detail": detail,
+        }
         try:
             await self._reconnect()
             reaped |= {

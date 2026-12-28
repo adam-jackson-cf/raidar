@@ -14,6 +14,7 @@ import pytest
 
 from raidar.engine.health.base import Audit
 from raidar.engine.health.isolation import (
+    SECRET_ISOLATION_FILE,
     _agent_reader,
     _audit_findings,
     _before_snapshot,
@@ -31,11 +32,13 @@ from raidar.engine.health.isolation import (
     _stored_snapshot,
     _turn_findings,
     _verdict,
+    check_p6,
     check_p8,
 )
-from raidar.engine.health.model import HealthCheck, HealthReport
-from raidar.engine.trial.collect import health_validity
+from raidar.engine.health.model import PASS, UNMEASURED, VIOLATION, HealthCheck, HealthReport
+from raidar.engine.trial.collect import HEALTH_VALIDITY, health_validity
 from raidar.subject.agent.config import Harness
+from tests.health_support import healthy_trial
 from tests.native_support import session_audit
 
 STEP = "checkpoint_1"
@@ -175,10 +178,10 @@ def test_unmeasured_reasons_are_deduplicated_in_the_verdict() -> None:
     assert check.evidence["unmeasured"] == ["same", "other"]
 
 
-def test_an_agent_override_runs_no_native_session_and_is_unmeasured() -> None:
+def test_an_agent_override_runs_no_native_session_and_is_not_applicable() -> None:
     stub = SimpleNamespace(record=SimpleNamespace(agent_override="oracle"))
     check = check_p8(cast(Audit, stub))
-    assert check.status == "unmeasured"
+    assert check.status == "not_applicable"
     assert "oracle" in check.detail
 
 
@@ -777,3 +780,133 @@ def test_a_claude_turn_without_a_stream_init_is_unmeasured(tmp_path: Path) -> No
     check = p8_of(tmp_path, Harness.CLAUDE_CODE, before={"CLAUDE.md": "use uv\n"})
     assert check.status == "unmeasured"
     assert "no system init event" in check.detail
+
+
+def _write_json(path: Path, payload: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+
+def _p6_audit(
+    tmp_path: Path, *, override: str | None = None, config: dict[str, Any] | None = None
+) -> Audit:
+    trial = healthy_trial(tmp_path)
+    record = trial.record.model_copy(update={"agent_override": override})
+    if config is not None:
+        _write_json(trial.trial_dir / "config.json", config)
+    return Audit(trial.job_dir, trial.trial_dir, record, trial.job(), result=None, ledgers={})
+
+
+def test_p6_unmeasured_without_record_or_malformed_record(tmp_path: Path) -> None:
+    audit_ctx = _p6_audit(tmp_path)
+    assert check_p6(audit_ctx).status == UNMEASURED
+    _write_json(audit_ctx.trial_dir / SECRET_ISOLATION_FILE, {"judge_key_in_sandbox": False})
+    assert check_p6(audit_ctx).status == UNMEASURED
+
+
+def test_p6_allows_active_harness_exec_credential_and_rejects_leaks(tmp_path: Path) -> None:
+    codex_cfg = {"agent": {"kwargs": {"inner_agent": {"name": "codex"}}}}
+    audit_ctx = _p6_audit(tmp_path / "codex", config=codex_cfg)
+    _write_json(
+        audit_ctx.trial_dir / SECRET_ISOLATION_FILE,
+        {
+            "judge_key_in_sandbox": False,
+            "sandbox_env_names": {
+                "persistent": ["PATH", "HOME"],
+                "exec:CODEX_HOME,OPENAI_API_KEY": ["CODEX_HOME", "OPENAI_API_KEY"],
+            },
+        },
+    )
+    ok = check_p6(audit_ctx)
+    assert ok.status == PASS
+    assert ok.evidence["harness"] == "codex"
+
+    _write_json(
+        audit_ctx.trial_dir / SECRET_ISOLATION_FILE,
+        {
+            "judge_key_in_sandbox": False,
+            "sandbox_env_names": {"exec:ANTHROPIC_API_KEY": ["ANTHROPIC_API_KEY"]},
+        },
+    )
+    bad_cross = check_p6(audit_ctx)
+    assert bad_cross.status == VIOLATION
+    assert "ANTHROPIC_API_KEY" in bad_cross.detail
+    assert "P6" in HEALTH_VALIDITY["health_isolation"]
+    iso = next(
+        c
+        for c in health_validity(HealthReport(trial_id="t0", checks=(bad_cross,)))
+        if c.name == "health_isolation"
+    )
+    assert not iso.passed
+
+    claude_cfg = {"agent": {"import_path": "raidar:IsolatedClaudeCode"}}
+    claude_audit = _p6_audit(tmp_path / "claude", config=claude_cfg)
+    _write_json(
+        claude_audit.trial_dir / SECRET_ISOLATION_FILE,
+        {
+            "judge_key_in_sandbox": False,
+            "sandbox_env_names": {
+                "exec:CLAUDE_CODE_OAUTH_TOKEN": ["CLAUDE_CODE_OAUTH_TOKEN"],
+                "ignored_meta": "not-a-list",
+            },
+        },
+    )
+    assert check_p6(claude_audit).status == PASS
+
+    # Harness fallback from workflow.json session_audit when config.json names a generic agent
+    wf_audit = _p6_audit(tmp_path / "wf-fallback", config={"agent": {"name": "generic-agent"}})
+    step = wf_audit.record.step_results[0].step
+    _write_json(
+        wf_audit.trial_dir / "steps" / step / "agent" / "workflow" / "workflow.json",
+        {"turns": [{"session_audit": {"harness": "codex"}}]},
+    )
+    _write_json(
+        wf_audit.trial_dir / SECRET_ISOLATION_FILE,
+        {
+            "judge_key_in_sandbox": False,
+            "sandbox_env_names": {"exec:OPENAI_API_KEY": ["OPENAI_API_KEY"]},
+        },
+    )
+    wf_ok = check_p6(wf_audit)
+    assert wf_ok.status == PASS
+    assert wf_ok.evidence["harness"] == "codex"
+
+
+def test_p6_flags_judge_key_proxies_persistent_secrets_and_override_creds(tmp_path: Path) -> None:
+    override_audit = _p6_audit(tmp_path / "override", override="oracle")
+    _write_json(
+        override_audit.trial_dir / SECRET_ISOLATION_FILE,
+        {
+            "judge_key_in_sandbox": False,
+            "sandbox_env_names": {"exec:OPENAI_API_KEY": ["OPENAI_API_KEY"]},
+        },
+    )
+    assert check_p6(override_audit).status == VIOLATION
+
+    unknown_audit = _p6_audit(tmp_path / "unknown", config={})
+    step = unknown_audit.record.step_results[0].step
+    wf = unknown_audit.trial_dir / "steps" / step / "agent" / "workflow" / "workflow.json"
+    if wf.is_file():
+        wf.unlink()
+    _write_json(
+        unknown_audit.trial_dir / SECRET_ISOLATION_FILE,
+        {
+            "judge_key_in_sandbox": True,
+            "sandbox_env_names": {
+                "persistent": ["OPENAI_API_KEY", "HTTPS_PROXY", "OPENROUTER_API_KEY"],
+                "exec:OPENAI_API_KEY,ANTHROPIC_API_KEY,CUSTOM_SECRET": [
+                    "OPENAI_API_KEY",
+                    "ANTHROPIC_API_KEY",
+                    "CUSTOM_SECRET",
+                ],
+            },
+        },
+    )
+    bad = check_p6(unknown_audit)
+    assert bad.status == VIOLATION
+    findings = "\n".join(bad.evidence["findings"])
+    assert "OPENROUTER_API_KEY" in findings
+    assert "HTTPS_PROXY" in findings
+    assert "persists secret variable OPENAI_API_KEY" in findings
+    assert "CUSTOM_SECRET" in findings
+    assert "multiple harnesses" in findings

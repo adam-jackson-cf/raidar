@@ -127,7 +127,7 @@ def test_report_retains_rawless_primary_and_omits_unavailable_power_rows() -> No
                             effect.model_copy(update={"sample_size": None})
                             for effect in comparison.effects
                         ),
-                        "process_note": "The declared process scorer measured no paired trials",
+                        "gate_note": "The declared gate scorer measured no paired trials",
                     }
                 ),
             ),
@@ -137,7 +137,7 @@ def test_report_retains_rawless_primary_and_omits_unavailable_power_rows() -> No
     text = render_markdown(report)
     assert "**Primary outcome** `solve_rate`" in text
     assert "**Raw (beside the primary)**" not in text
-    assert "The declared process scorer measured no paired trials" in text
+    assert "The declared gate scorer measured no paired trials" in text
     assert "no steps" in text
 
 

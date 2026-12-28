@@ -1,36 +1,11 @@
 """Paired effects: treatment minus baseline per attempt, per problem (F10, memo §2.3).
 
-A *slot* is one (problem, attempt) the plan scheduled for both arms. Each slot
-either yields a pair ``D = Y[treatment] − Y[baseline]`` or is excluded, and
-every exclusion is counted by cause:
-
-- ``not_run``: an arm's trial is absent from the analysed runs;
-- ``infra_error``: an arm's trial failed the execution-validity gate or
-  has an ``infra_error`` checkpoint;
-- ``unassessed``: the Assessment store has no result for the needed scorer;
-- ``ineligible``: the value exists as a statused gap (``ineligible``,
-  ``unavailable``, ...), tallied per status.
-
-Verdicts (memo §2.3), in precedence order:
-
-1. ``insufficient``: fewer pairs than the minimum, the excluded share of planned slots above
-   the limit, or per-arm exclusion rates (each arm's excluded slots over planned slots, by
-   cause) differing by more than the lock's pre-registered ``max_exclusion_difference``, or
-   that difference being unpinned (a non-significant difference never establishes acceptable
-   attrition). ``Settings.origin`` says whether a value came from the lock, a command-line
-   override or the default;
-2. ``inconclusive``: the exact test's p-value exceeds alpha. The test follows the outcome's
-   *declared* type, never its observed values: McNemar for binary outcomes, an exact
-   sign-flip permutation test on the paired deltas otherwise. Aggregates test across problems
-   (see ``aggregate_effect``). The ``1 - alpha`` interval only describes the estimate. There is
-   no zero-spread rule: five one-way binary pairs give p = 0.0625, six give 0.03125;
-3. ``improved`` / ``worse``: p <= alpha, read through the metric's direction.
-
-Cost is estimated on the same pairs and shown beside every effect; it never
-gets a verdict of its own. The J2 projection ``n = 7.84·(SD/δ)²`` uses the
-effect's pilot SD. The equal-weight aggregate projects the pairs per problem
-that give its equal-weight mean the same power, and costs one more attempt
-across every problem.
+Each planned (problem, attempt) slot yields either ``D = Y[treatment] − Y[baseline]`` or a
+counted exclusion (``not_run``, ``infra_error``, ``unassessed``, ``ineligible``). Verdicts in
+precedence order: ``insufficient`` (short pairs, high/uneven/unpinned exclusions),
+``improved``/``worse`` (exact test p <= alpha on the lock's declared type: McNemar for binary,
+exact sign-flip otherwise), ``equivalent`` (pre-registered TOST margin met when inconclusive),
+or ``inconclusive``. Cost and J2 sample-size projections sit beside every effect.
 """
 
 from __future__ import annotations
@@ -55,12 +30,16 @@ from raidar.evaluation.analysis.stats import (
     CONFIDENCE,
     POWER_CONSTANT,
     SIGN_FLIP_STATE_LIMIT,
+    EquivalenceTest,
     Interval,
     IntervalMethod,
     Summary,
+    aggregate_equivalence,
+    format_tost_reason,
     mcnemar_exact,
     mean,
     pairs_for_power,
+    problem_equivalence,
     seed_for,
     sign_flip_exact,
     summarise,
@@ -76,19 +55,17 @@ AGGREGATE = "*"
 class Verdict(StrEnum):
     IMPROVED = "improved"
     WORSE = "worse"
+    EQUIVALENT = "equivalent"
     INCONCLUSIVE = "inconclusive"
     INSUFFICIENT = "insufficient"
 
 
 @dataclass(frozen=True)
 class Settings:
-    """Verdict thresholds and resampling settings; all of them are echoed into the report.
+    """Verdict thresholds and resampling settings echoed into the report (memo §2.3).
 
-    The thresholds are pre-registered (memo §2.3): ``raidar.evaluation.analysis.thresholds``
-    reads them from the lock's ``analysis`` section (``pinned_by_lock``) and
-    names each one a command-line option replaced (``overridden``). ``source``
-    summarises that; the report also lists every value that differs from the
-    documented default, so a post-hoc change is visible.
+    ``thresholds.settings_from_lock`` reads lock pins (``pinned_by_lock``) and records CLI
+    overrides (``overridden``) so post-hoc threshold changes stay visible.
     """
 
     min_pairs: int = DEFAULT_MIN_PAIRS
@@ -97,6 +74,7 @@ class Settings:
     bootstrap_samples: int = BOOTSTRAP_SAMPLES
     seed: int = 0
     min_effects: Mapping[str, float] = field(default_factory=dict)
+    equivalence_margins: Mapping[str, float] = field(default_factory=dict)
     max_exclusion_difference: float | None = None
     """Pre-registered largest difference in per-arm exclusion rates; None: unpinned, so no
     comparative verdict is possible."""
@@ -127,14 +105,16 @@ class Settings:
         }
         changed = [name for name, value in defaults.items() if getattr(self, name) != value]
         changed += [f"min_effect.{name}" for name in sorted(self.min_effects)]
+        changed += [f"equivalence_margin.{name}" for name in sorted(self.equivalence_margins)]
         return tuple(changed)
 
     def __post_init__(self) -> None:
         self._validate_counts()
         self._validate_fractions()
-        bad = {name: value for name, value in self.min_effects.items() if value <= 0}
-        if bad:
+        if bad := {name: value for name, value in self.min_effects.items() if value <= 0}:
             raise ValueError(f"effects of interest must be positive: {bad}")
+        if bad_m := {name: value for name, value in self.equivalence_margins.items() if value <= 0}:
+            raise ValueError(f"equivalence margins must be positive: {bad_m}")
 
     def _validate_counts(self) -> None:
         if self.min_pairs < 2:
@@ -326,6 +306,7 @@ class Effect(AnalysisModel):
     exclusions: Exclusions
     mcnemar: McNemar | None = None
     test: ExactTest | None = None
+    equivalence: EquivalenceTest | None = None
     cost: CostBeside
     sample_size: SampleSize | None = None
     pairs: tuple[Pair, ...] = ()
@@ -572,12 +553,7 @@ def decide(
     settings: Settings,
     test: ExactTest | str,
 ) -> tuple[Verdict, str]:
-    """The verdict and why, in the documented precedence.
-
-    The test comes from the outcome's declared type, never from the observed values; the
-    interval in ``summary`` is not consulted. ``test`` is a refusal reason when the lock
-    declares no usable type.
-    """
+    """The verdict and why, in the documented precedence."""
     if summary.n < settings.min_pairs:
         return Verdict.INSUFFICIENT, (
             f"{summary.n} pairs < minimum {settings.min_pairs} ({settings.origin('min_pairs')})"
@@ -593,6 +569,16 @@ def decide(
         return Verdict.INCONCLUSIVE, f"{test.label} p={test.p_value:.4g} > {settings.alpha}"
     reason = f"{test.label} p={test.p_value:.4g} <= {settings.alpha}"
     return _directed(metric.direction, test.statistic, reason)
+
+
+def _with_equivalence(
+    verdict: Verdict, reason: str, eq: EquivalenceTest | None
+) -> tuple[Verdict, str]:
+    if verdict is not Verdict.INCONCLUSIVE or eq is None:
+        return verdict, reason
+    return (
+        Verdict.EQUIVALENT if eq.equivalent else Verdict.INCONCLUSIVE
+    ), f"{reason}; {format_tost_reason(eq)}"
 
 
 def mean_or_none(values: Sequence[float]) -> float | None:
@@ -703,7 +689,16 @@ def problem_effect(
         )
     else:
         test = kind
-    verdict, reason = decide(metric, summary, exclusions, settings, test)
+    equivalence = problem_equivalence(
+        summary,
+        mcnemar,
+        margin=settings.equivalence_margins.get(metric.id),
+        alpha=settings.alpha,
+        is_continuous=kind is Kind.CONTINUOUS,
+    )
+    verdict, reason = _with_equivalence(
+        *decide(metric, summary, exclusions, settings, test), equivalence
+    )
     cost = cost_beside(pairs, slots, settings, label=f"{label}:{problem}:{metric.id}")
     return Effect(
         metric=metric.id,
@@ -723,6 +718,7 @@ def problem_effect(
         exclusions=exclusions,
         mcnemar=mcnemar,
         test=test if isinstance(test, ExactTest) else None,
+        equivalence=equivalence,
         cost=cost,
         sample_size=sample_size(metric, summary, _per_pair_cost(cost), settings),
         pairs=pairs,
@@ -840,14 +836,8 @@ def _equal_weight_terms(effects: Sequence[Effect]) -> list[Fraction]:
 def aggregate_effect(metric: MetricDef, effects: Sequence[Effect], settings: Settings) -> Effect:
     """Across problems: estimate within each problem, then weight problems equally.
 
-    ``n_pairs`` is the smallest problem's pair count, so ``insufficient``
-    applies when any problem is short; exclusions are summed per arm and cause.
-    The test is chosen from the lock's declared type of the aggregate, which is continuous
-    (a mean over problems never has {0, 1} support): the exact sign-flip test on every pair's
-    delta weighted by 1 / its problem's pair count, i.e. on the equal-weight mean's own terms,
-    so the verdict and the mean beside it estimate one thing. The pair (problem, attempt) is
-    the exchangeable unit. The equal-weight interval stays a description. A missing
-    declaration, or one that declares the aggregate binary, refuses the verdict.
+    Uses min problem ``n_pairs``, summed per-arm exclusions, and an exact sign-flip test on the
+    equal-weight mean's terms (requiring a continuous lock declaration).
     """
     summary = _equal_weight_summary(effects, 1.0 - settings.alpha)
     exclusions = _summed_exclusions(effects)
@@ -859,7 +849,16 @@ def aggregate_effect(metric: MetricDef, effects: Sequence[Effect], settings: Set
         test = "the lock declares the aggregate binary, which has no defined test"
     else:
         test = kind
-    verdict, reason = decide(metric, summary, exclusions, settings, test)
+    equivalence = aggregate_equivalence(
+        margin=settings.equivalence_margins.get(metric.id),
+        alpha=settings.alpha,
+        mean_delta=summary.mean,
+        problem_spreads=[(e.n_pairs, e.sd_delta) for e in effects],
+        is_continuous=kind is Kind.CONTINUOUS,
+    )
+    verdict, reason = _with_equivalence(
+        *decide(metric, summary, exclusions, settings, test), equivalence
+    )
     return Effect(
         metric=metric.id,
         label=metric.label,
@@ -877,6 +876,7 @@ def aggregate_effect(metric: MetricDef, effects: Sequence[Effect], settings: Set
         verdict_reason=reason,
         exclusions=exclusions,
         test=test if isinstance(test, ExactTest) else None,
+        equivalence=equivalence,
         cost=_aggregate_cost([effect.cost for effect in effects]),
         sample_size=_aggregate_sample_size(metric, effects, settings),
     )

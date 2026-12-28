@@ -22,12 +22,9 @@ every row is then a violation (the workflow instrument cannot say what it owed),
 to what the records name.
 
 Distinct on purpose:
-
-- an *inapplicable* row: the primitive is not locked, or the arm is a no-native override
-  (``oracle``/``nop``), which runs no workflow at all: ``pass`` with the reason;
-- *agent outcomes* that leave their evidence in place stay valid: a refused gate, a closed stop, an
-  agent-attributed gate error, a ``deadline`` cut. Terminal outcomes excuse exactly the artifacts
-  they cannot have (no seal after a cut; no judge pass without criteria) and nothing else.
+- an *inapplicable* row (primitive not locked, or ``oracle``/``nop`` override): ``not_applicable``;
+- valid *agent outcomes* (refused gate, closed stop, agent-attributed gate error, ``deadline`` cut)
+  excuse only the artifacts they cannot have.
 
 The generic families over declared triggers, calls and outputs are phase 6; these rows read the
 records ``PackageCheckpoint.record`` and the judge and reply wiring write at the root of
@@ -86,7 +83,7 @@ from raidar.contract.harbor_result import RESULT_FILE
 from raidar.engine.health.base import make_check
 from raidar.engine.health.isolation import _agent_reader, _source_findings
 from raidar.engine.health.judge import JudgeStep, _call_evidence, _closure, _undecided
-from raidar.engine.health.model import PASS, UNMEASURED, VIOLATION, HealthCheck
+from raidar.engine.health.model import NOT_APPLICABLE, PASS, UNMEASURED, VIOLATION, HealthCheck
 from raidar_contract.workflow import PACKAGE_SCHEMA, PackageWorkflowDefinition
 
 CONFIG_FILE = "config.json"
@@ -960,10 +957,13 @@ def _check(row: Row, steps: Sequence[Step], expected: Expected) -> HealthCheck:
         return make_check(row.id, gap_status, f"applicability unknown: {expected.why}")
     ruled = [s for s in steps if _applies(row, s.expected)]
     if not ruled:
-        owed = " or ".join(row.primitives)
-        return make_check(row.id, PASS, f"not applicable: {owed} is not locked ({row.evidence})")
-    report = _gap_report(row, ruled)
-    if report is not None:
+        why = (
+            "no workflow runs"
+            if not expected.runs_workflow
+            else f"{' or '.join(row.primitives)} is not locked"
+        )
+        return make_check(row.id, NOT_APPLICABLE, f"not applicable: {why} ({row.evidence})")
+    if (report := _gap_report(row, ruled)) is not None:
         return make_check(row.id, gap_status, report)
     return make_check(row.id, PASS, f"{row.evidence}: present", steps=[s.name for s in ruled])
 

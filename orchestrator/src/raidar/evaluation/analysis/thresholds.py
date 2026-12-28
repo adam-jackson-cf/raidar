@@ -74,6 +74,7 @@ def settings_from_lock(
         bootstrap_samples=bootstrap_samples,
         seed=int(section.get("seed", 0)),
         min_effects=values["min_effects"],
+        equivalence_margins=values["equivalence_margins"],
         outcome_types=section.get("outcome_types"),
         sign_flip_state_limit=(
             SIGN_FLIP_STATE_LIMIT if exact_state_limit is None else exact_state_limit
@@ -90,6 +91,7 @@ def _lock_values(section: Mapping[str, Any]) -> dict[str, Any]:
         "max_exclusion_fraction": DEFAULT_MAX_EXCLUSION_FRACTION,
         "alpha": DEFAULT_ALPHA,
         "min_effects": {},
+        "equivalence_margins": _min_effects(section.get("equivalence_margins")),
         "max_exclusion_difference": section.get("max_exclusion_difference"),
     }
     values.update({name: section[name] for name in VERDICT_THRESHOLDS if name in section})
@@ -104,6 +106,10 @@ def _apply_overrides(values: dict[str, Any], overrides: Mapping[str, Any]) -> li
             for metric, delta in _min_effects(value).items():
                 values["min_effects"][metric] = delta
                 overridden.append(f"min_effect.{metric}")
+        elif name == "equivalence_margins":
+            for metric, margin in _min_effects(value).items():
+                values["equivalence_margins"][metric] = margin
+                overridden.append(f"equivalence_margin.{metric}")
         elif value is not None:
             values[name] = value
             overridden.append(name)

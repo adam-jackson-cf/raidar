@@ -51,6 +51,8 @@ async def finish_trial(ctx: JobContext, trial: PlannedTrial, record: TrialRecord
         )
     trial_dir.mkdir(parents=True, exist_ok=True)
     checks = await asyncio.to_thread(audit_and_write, ctx.job_dir, trial_dir, record)
-    validity = ExecutionValidity(checks=(*record.validity.checks, *checks))
+    projected_names = {check.name for check in checks}
+    preserved = tuple(c for c in record.validity.checks if c.name not in projected_names)
+    validity = ExecutionValidity(checks=(*preserved, *checks))
     audited = record.model_copy(update={"validity": validity})
     return write_record(ctx.job_dir / TRIAL_RECORDS_DIR / f"{trial.trial_id}.json", audited)

@@ -14,7 +14,7 @@ from typing import Any
 
 from raidar.contract.file_io import load_text
 from raidar.contract.job_layout import TRIAL_RECORDS_DIR, TRIALS_DIR
-from raidar.engine.health.base import Audit, make_check
+from raidar.engine.health.base import PHASE_LIMITS, Audit, make_check
 from raidar.engine.health.liveness import LIVENESS_REPORT
 from raidar.engine.health.model import PASS, UNMEASURED, VIOLATION, HealthCheck, HealthStatus
 from raidar.engine.health.reaper import load_reap_report
@@ -80,7 +80,7 @@ def _l2_kill_failed(phases: list[dict[str, Any]]) -> HealthCheck | None:
     steps = [str(f["step"]) for f in failed]
     return make_check(
         "L2", VIOLATION, f"the idle agent uid could not be killed in {steps}", steps=steps,
-        findings=failed,
+        findings=failed, limit_id=PHASE_LIMITS["idle_s"],
     )  # fmt: skip
 
 
@@ -113,8 +113,21 @@ def _l2_findings(phases: list[dict[str, Any]]) -> HealthCheck:
     killed = [_finding(p) for p in phases if p.get("decision") == "idle_killed"]
     if blind:
         detail = f"every liveness sample was unmeasured in {blind}"
-        return make_check("L2", UNMEASURED, detail, steps=blind, findings=observed + killed)
-    return make_check("L2", PASS, _l2_detail(observed, killed), findings=observed + killed)
+        return make_check(
+            "L2",
+            UNMEASURED,
+            detail,
+            steps=blind,
+            findings=observed + killed,
+            limit_id=PHASE_LIMITS["idle_s"],
+        )
+    return make_check(
+        "L2",
+        PASS,
+        _l2_detail(observed, killed),
+        findings=observed + killed,
+        limit_id=PHASE_LIMITS["idle_s"],
+    )
 
 
 def _own_peak(a: Audit) -> int | None:

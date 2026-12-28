@@ -11,9 +11,16 @@ from __future__ import annotations
 import dataclasses
 from collections.abc import Iterable, Sequence
 from fractions import Fraction
+from pathlib import Path
 
 import pytest
 
+from raidar.design.experiment.loader import load_experiment
+from raidar.design.experiment.validation import SpecValidationError
+from raidar.evaluation.analysis.curves import (
+    problem_discrimination,
+    render_discrimination_markdown,
+)
 from raidar.evaluation.analysis.effects import (
     ArmExclusions,
     Effect,
@@ -34,9 +41,22 @@ from raidar.evaluation.analysis.outcomes import (
     Value,
 )
 from raidar.evaluation.analysis.report import AnalysisReport, DevRun, analyse
-from raidar.evaluation.analysis.stats import IntervalMethod, summarise
+from raidar.evaluation.analysis.stats import (
+    EquivalenceMethod,
+    IntervalMethod,
+    PairedEstimate,
+    PairedTable,
+    binary_equivalence,
+    continuous_equivalence,
+    equal_weight_se,
+    format_tost_reason,
+    problem_equivalence,
+    summarise,
+)
+from raidar.evaluation.analysis.thresholds import settings_from_lock
 from raidar.scoring.catalog.outcomes import (
     OUTCOME_METRICS,
+    SOLVED_SOLVABLE,
     VERIFIER_DISAGREEMENTS,
     Kind,
     declared_kind,
@@ -49,12 +69,14 @@ from tests.analysis_support import (
     BASELINE,
     GUIDED,
     OUTCOME_TYPES,
+    STEPS,
     checkpoint_trial,
     gap,
     inputs,
     paired_arms,
     trial,
 )
+from tests.experiment_spec_support import experiment_document, write_experiment
 
 SETTINGS = Settings(
     outcome_types=OUTCOME_TYPES,
@@ -448,20 +470,26 @@ def test_the_baseline_arm_must_be_planned_with_a_treatment() -> None:
         Settings(min_pairs=1)
 
 
-def _compliance(share: float) -> AssessResult:
-    observations = tuple(
-        Observation(metric=check, subject="checkpoint_1", status=AssessStatus.OK, value=share)
-        for check in ("tests_run_before_finish", "plan_written")
+def _gate_signal(share: float) -> AssessResult:
+    return AssessResult(
+        status=AssessStatus.OK,
+        observations=(
+            Observation(
+                metric="gate_clean_at_step_end",
+                subject="checkpoint_1",
+                status=AssessStatus.OK,
+                value=share,
+            ),
+        ),
     )
-    return AssessResult(status=AssessStatus.OK, observations=observations)
 
 
-def test_process_compliance_results_add_a_manipulation_check_per_comparison() -> None:
+def test_verification_effort_results_add_a_manipulation_check_per_comparison() -> None:
     outcomes = paired_arms("solve_rate", [0.2] * 5, [0.6] * 5)
     outcomes.append(trial(GUIDED, 5, {}, infra=True))
-    process = {o.trial_id: _compliance(1.0 if o.arm == GUIDED else 0.0) for o in outcomes}
+    gate = {o.trial_id: _gate_signal(1.0 if o.arm == GUIDED else 0.0) for o in outcomes}
     base = inputs(outcomes, 6)
-    report = analyse(dataclasses.replace(base, process_results=process), SETTINGS)
+    report = analyse(dataclasses.replace(base, gate_results=gate), SETTINGS)
     manipulation = report.comparisons[0].manipulation
     assert manipulation is not None
     assert manipulation.verdict.value == "separated"
@@ -775,3 +803,236 @@ def test_the_report_shows_dependency_readings_errata_and_material_arm_difference
     assert "Problem errata" in text
     assert "2 exclude-from-solved" in text
     assert all(arm.verifier_diagnostics is not None for arm in report.arms)
+
+
+def test_single_arm_binary_curves_and_binary_ranking_use_wilson_ci() -> None:
+    outcomes = [checkpoint_trial(BASELINE, i, [1.0, 0.0, 1.0, 0.0]) for i in range(5)] + [
+        checkpoint_trial(GUIDED, i, [1.0, 1.0, 0.0, 0.0]) for i in range(5)
+    ]
+    settings = Settings(outcome_types=OUTCOME_TYPES, max_exclusion_difference=0.5, seed=1)
+    report = analyse(inputs(outcomes, 5), settings)
+    solved_curve = next(c for c in report.comparisons[0].curves if c.series == "solved")
+    assert solved_curve.points[0].baseline.ci is not None
+    assert solved_curve.points[0].baseline.ci.method is IntervalMethod.WILSON
+    assert 0.5 < solved_curve.points[0].baseline.ci.low < 1.0
+
+    binary_trials = [trial(BASELINE, i, {"final_solved": 1.0}) for i in range(5)] + [
+        trial(GUIDED, i, {"final_solved": 0.0}) for i in range(5)
+    ]
+    bin_report = analyse(
+        dataclasses.replace(inputs(binary_trials, 5), kind="benchmark", rank_by="final_solved"),
+        settings,
+    )
+    assert bin_report.ranking is not None
+    assert all(
+        row.interval is not None and row.interval.method is IntervalMethod.WILSON
+        for row in bin_report.ranking.rows
+    )
+
+    rate_trials = [trial(BASELINE, i, {"solve_rate": 0.5}) for i in range(5)] + [
+        trial(GUIDED, i, {"solve_rate": 0.75}) for i in range(5)
+    ]
+    rate_report = analyse(
+        dataclasses.replace(inputs(rate_trials, 5), kind="benchmark", rank_by="solve_rate"),
+        settings,
+    )
+    assert rate_report.ranking is not None
+    assert all(
+        row.interval is not None and row.interval.method is IntervalMethod.PAIRED_T
+        for row in rate_report.ranking.rows
+    )
+
+
+def test_binary_tost_guards_small_tied_samples_and_passes_large_tied_samples() -> None:
+    small = binary_equivalence(PairedTable(5, 0, 0, 0), margin=0.10, alpha=0.05)
+    assert small.method is EquivalenceMethod.NEWCOMBE_WILSON_PAIRED
+    assert small.equivalent is False
+    assert small.ci is not None
+    assert small.ci.high > 0.30
+
+    large = binary_equivalence(PairedTable(50, 0, 0, 0), margin=0.10, alpha=0.05)
+    assert large.equivalent is True
+    assert large.ci is not None
+    assert large.ci.low > -0.10
+    assert large.ci.high < 0.10
+
+    correlated = binary_equivalence(PairedTable(20, 0, 0, 20), margin=0.10, alpha=0.05)
+    assert correlated.equivalent is True
+    assert binary_equivalence(PairedTable(1, 0, 0, 0), margin=0.10, alpha=0.05).equivalent is False
+    assert binary_equivalence(PairedTable(5, 0, 0, 0), margin=0.10, alpha=0.5).equivalent is False
+    balanced = binary_equivalence(PairedTable(5, 5, 5, 5), margin=0.50, alpha=0.05)
+    assert balanced.ci is not None
+
+
+def test_continuous_tost_guards_zero_variance_and_handles_aggregates() -> None:
+    zero_sd = continuous_equivalence(PairedEstimate(0.0, 0.0, 4), margin=0.10, alpha=0.05)
+    assert zero_sd.equivalent is False
+    assert "zero observed variance" in (zero_sd.note or "")
+    assert "unavailable" in format_tost_reason(zero_sd)
+
+    within = continuous_equivalence(PairedEstimate(0.01, 0.01, 9), margin=0.10, alpha=0.05)
+    assert within.equivalent is True
+    assert "within ±0.1" in format_tost_reason(within)
+
+    wide = continuous_equivalence(PairedEstimate(0.01, 0.08, 9), margin=0.10, alpha=0.05)
+    assert wide.equivalent is False
+    assert "not within ±0.1" in format_tost_reason(wide)
+
+    assert (
+        continuous_equivalence(PairedEstimate(0.0, 0.01, 4), margin=0.1, alpha=0.5).equivalent
+        is False
+    )
+    assert (
+        continuous_equivalence(PairedEstimate(None, None, 0), margin=0.1, alpha=0.05).equivalent
+        is False
+    )
+    assert equal_weight_se([]) == (0, None)
+    assert equal_weight_se([(1, 0.1)]) == (1, None)
+    assert equal_weight_se([(5, 0.2), (5, 0.2)])[0] == 5
+    assert (
+        problem_equivalence(
+            summarise([0.1, 0.2], seed=0, bootstrap_samples=100),
+            None,
+            margin=0.1,
+            alpha=0.05,
+            is_continuous=False,
+        )
+        is None
+    )
+
+
+def test_tost_verdicts_in_problem_and_aggregate_effects() -> None:
+    base = [0.50, 0.50, 0.50, 0.50, 0.50, 0.50, 0.50, 0.50]
+    treat = [0.51, 0.49, 0.51, 0.49, 0.50, 0.50, 0.51, 0.49]
+    outcomes = paired_arms("solve_rate", base, treat, problem="a@1") + paired_arms(
+        "solve_rate", base, treat, problem="b@1"
+    )
+    settings = Settings(
+        outcome_types=OUTCOME_TYPES,
+        min_pairs=5,
+        max_exclusion_difference=0.5,
+        equivalence_margins={"solve_rate": 0.10},
+        bootstrap_samples=200,
+    )
+    report = analyse(inputs(outcomes, 8, ("a@1", "b@1")), settings)
+    eff_a = next(
+        e for e in report.comparisons[0].effects if e.metric == "solve_rate" and e.problem == "a@1"
+    )
+    eff_agg = next(
+        e for e in report.comparisons[0].effects if e.metric == "solve_rate" and e.problem == "*"
+    )
+    assert eff_a.verdict is Verdict.EQUIVALENT
+    assert eff_agg.verdict is Verdict.EQUIVALENT
+    assert eff_agg.equivalence is not None
+    assert eff_agg.equivalence.method is EquivalenceMethod.PROBLEM_EQUAL_WEIGHT_TOST
+    md = render_markdown(report)
+    assert "**equivalent**" in md
+    assert "TOST margins: solve_rate=±0.1" in md
+
+    bin_types = declared_outcome_types({"toy@1": 1})
+    bin_outcomes = paired_arms("final_solved", [1.0] * 50, [1.0] * 50)
+    bin_settings = Settings(
+        outcome_types=bin_types,
+        min_pairs=5,
+        max_exclusion_difference=0.5,
+        equivalence_margins={"final_solved": 0.10},
+        bootstrap_samples=200,
+    )
+    bin_report = analyse(inputs(bin_outcomes, 50), bin_settings)
+    bin_eff = next(e for e in bin_report.comparisons[0].effects if e.metric == "final_solved")
+    assert bin_eff.verdict is Verdict.EQUIVALENT
+
+
+def test_equivalence_margins_schema_validation_and_thresholds(tmp_path: Path) -> None:
+    doc = experiment_document()
+    doc["analysis"]["equivalence_margins"] = {"solve_rate_solvable": 0.10}
+    spec = load_experiment(write_experiment(tmp_path / "ok", doc)).spec
+    assert spec.analysis.equivalence_margins == {"solve_rate_solvable": 0.10}
+    spec_analysis = spec.to_json()["analysis"]
+    assert isinstance(spec_analysis, dict)
+    assert spec_analysis["equivalence_margins"] == {"solve_rate_solvable": 0.10}
+
+    plain = load_experiment(write_experiment(tmp_path / "plain", experiment_document())).spec
+    plain_analysis = plain.to_json()["analysis"]
+    assert isinstance(plain_analysis, dict)
+    assert "equivalence_margins" not in plain_analysis
+
+    bad = experiment_document()
+    bad["analysis"]["equivalence_margins"] = {"no_such_metric": 0.10}
+    with pytest.raises(SpecValidationError, match="equivalence_margins"):
+        load_experiment(write_experiment(tmp_path / "bad", bad))
+
+    with pytest.raises(ValueError, match="equivalence margins must be positive"):
+        Settings(equivalence_margins={"solve_rate": 0.0})
+
+    parsed = settings_from_lock(
+        {"equivalence_margins": {"solve_rate": 0.10}},
+        overrides={"equivalence_margins": {"headline_score": 5.0}},
+    )
+    assert parsed.equivalence_margins == {"solve_rate": 0.10, "headline_score": 5.0}
+    assert "equivalence_margin.headline_score" in parsed.overridden
+    assert "equivalence_margin.solve_rate" in parsed.changed_from_defaults()
+
+
+def test_discrimination_uses_solvable_series_flags_ceiling_wall_and_guards_small_n() -> None:
+    def _solvable_trial(
+        attempt: int, values: tuple[float, ...], arm: str = BASELINE
+    ) -> TrialOutcome:
+        return TrialOutcome(
+            trial_id=f"p-{arm}-{attempt}",
+            job_id="j1",
+            arm=arm,
+            attempt=attempt,
+            problem="p@1",
+            steps=STEPS,
+            infra_error=False,
+            series={
+                SOLVED_SOLVABLE: tuple(Value.ok(v) for v in values),
+                "solved": tuple(Value.ok(0.0) for _ in values),
+            },
+        )
+
+    mixed = [
+        _solvable_trial(0, (1.0, 1.0, 0.0, 1.0)),
+        _solvable_trial(1, (1.0, 1.0, 0.0, 1.0)),
+        _solvable_trial(2, (1.0, 1.0, 0.0, 0.0)),
+        _solvable_trial(3, (1.0, 0.0, 0.0, 0.0)),
+        _solvable_trial(4, (1.0, 0.0, 0.0, 0.0)),
+    ]
+    ceil_trials = [_solvable_trial(i, (1.0, 1.0, 1.0, 1.0), arm="ceil") for i in range(5)]
+    wall_trials = [_solvable_trial(i, (0.0, 0.0, 0.0, 0.0), arm="wall") for i in range(5)]
+    small_trials = [checkpoint_trial("small", i, [1.0, 0.0, 1.0, 0.0]) for i in range(3)]
+    both_extremes = [_solvable_trial(i, (1.0, 1.0, 0.0, 0.0), arm="split") for i in range(5)]
+    infra_ignored = [
+        TrialOutcome(
+            trial_id="bad",
+            job_id="j1",
+            arm="infra",
+            attempt=0,
+            problem="p@1",
+            steps=STEPS,
+            infra_error=True,
+        )
+    ]
+
+    rows = problem_discrimination(
+        [*mixed, *ceil_trials, *wall_trials, *small_trials, *both_extremes, *infra_ignored]
+    )
+    by_arm = {row.arm: row for row in rows}
+    assert by_arm[BASELINE].basis == "solved_solvable"
+    assert by_arm[BASELINE].share == pytest.approx(0.5)
+    assert by_arm[BASELINE].flag is None
+    assert by_arm["ceil"].flag == "ceiling"
+    assert by_arm["wall"].flag == "wall"
+    assert by_arm["split"].flag == "ceiling"
+    assert by_arm["small"].basis == "solved"
+    assert by_arm["small"].flag == "underpowered"
+    assert by_arm["small"].share is None
+    assert "infra" not in by_arm
+
+    md = "\n".join(render_discrimination_markdown(rows))
+    assert "Checkpoint discrimination (10%–90%)" in md
+    assert "**ceiling**" in md
+    assert "**wall**" in md
+    assert "**underpowered**" in md
+    assert render_discrimination_markdown([]) == []

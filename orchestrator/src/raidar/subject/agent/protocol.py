@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, Protocol, cast
@@ -70,6 +71,8 @@ class NativeAgent(Protocol):
     def session_store(self) -> tuple[str, ...]: ...
 
     def session_audit(self, turn_dir: Path) -> dict[str, Any]: ...
+
+    def provider_failure(self, turn_dir: Path) -> dict[str, str] | None: ...
 
     @classmethod
     def credentials(cls, env: Mapping[str, str]) -> Credentials: ...
@@ -129,3 +132,89 @@ def unread_json_lines(path: Path, understood: RowUnderstood) -> int:
             continue
         unread += not (isinstance(record, dict) and understood(record))
     return unread
+
+
+_AGENT_OUTCOME_ERROR = re.compile(
+    r"context[_\s-]*(?:length|window)|maximum context length|prompt is too long"
+    r"|max_output_tokens|output token|content[_\s-]*(?:filter|policy)|safety refusal",
+    re.IGNORECASE,
+)
+_PROVIDER_ERROR_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "auth",
+        re.compile(
+            r"\b(?:401|403|unauthorized|forbidden|invalid[_\s-]*api[_\s-]*key"
+            r"|authentication[_\s-]*(?:failed|error)|not logged in|invalid[_\s-]*token"
+            r"|expired[_\s-]*token|permission[_\s-]*denied)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "quota",
+        re.compile(
+            r"\b(?:402|insufficient[_\s-]*quota|quota[_\s-]*exceeded|billing[_\s-]*error"
+            r"|credit balance|usage limit|spend limit|payment required)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "rate_limit",
+        re.compile(
+            r"\b(?:429|rate[_\s-]*limit|too many requests|overloaded_error|resource_exhausted)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "server_error",
+        re.compile(
+            r"\b(?:500|502|503|504|internal server error|bad gateway|service unavailable"
+            r"|gateway timeout|api_error|server_error|overloaded)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "network",
+        re.compile(
+            r"\b(?:econnrefused|econnreset|enotfound|etimedout|connection refused"
+            r"|connection reset|fetch failed|network error|socket hang up)\b",
+            re.IGNORECASE,
+        ),
+    ),
+)
+_MAX_DETAIL_CHARS = 240
+
+
+def split_stream_lines(stream: str) -> tuple[list[dict[str, Any]], list[str]]:
+    """Split a CLI stream into parsed JSON event dicts and non-JSON text lines."""
+    events: list[dict[str, Any]] = []
+    non_json: list[str] = []
+    for raw in stream.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if line.startswith("{"):
+            try:
+                events.append(json.loads(line))
+            except ValueError:
+                non_json.append(line)
+            continue
+        non_json.append(line)
+    return events, non_json
+
+
+def classify_provider_error(text: str, *, default_kind: str | None = None) -> dict[str, str] | None:
+    """Classify an agent stream error into a structured provider failure, or ``None``.
+
+    Agent-outcome failures (context window, output token limit, safety refusal) always return
+    ``None`` so they remain graded agent outcomes rather than infrastructure errors.
+    """
+    detail = " ".join(text.split())
+    if not detail or _AGENT_OUTCOME_ERROR.search(detail):
+        return None
+    snippet = detail[:_MAX_DETAIL_CHARS]
+    for kind, pattern in _PROVIDER_ERROR_PATTERNS:
+        if pattern.search(detail):
+            return {"kind": kind, "detail": snippet}
+    if default_kind is not None:
+        return {"kind": default_kind, "detail": snippet}
+    return None

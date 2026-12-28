@@ -1,21 +1,21 @@
 // Quality projection contract (raidar-quality-projection, schema_version 1),
 // emitted by orchestrator/src/raidar/evaluation/review/quality/models.py.
 
-export const COMPONENTS = ['C', 'V', 'E', 'H', 'R', 'G', 'I', 'S'] as const;
+export const COMPONENTS = ["C", "V", "E", "H", "R", "G", "I", "S"] as const;
 export type Component = (typeof COMPONENTS)[number];
-export const DRILLDOWN_COMPONENTS = ['V', 'E', 'H', 'R', 'G'] as const;
+export const DRILLDOWN_COMPONENTS = ["V", "E", "H", "R", "G"] as const;
 export type DrilldownComponent = (typeof DRILLDOWN_COMPONENTS)[number];
 
 export type CellStatus =
-  | 'ok'
-  | 'not_applicable'
-  | 'ineligible'
-  | 'insufficient_evidence'
-  | 'unsupported'
-  | 'unavailable'
-  | 'error'
-  | 'unassessed'
-  | 'truncated';
+  | "ok"
+  | "not_applicable"
+  | "ineligible"
+  | "insufficient_evidence"
+  | "unsupported"
+  | "unavailable"
+  | "error"
+  | "unassessed"
+  | "truncated";
 
 export interface Cell {
   status: CellStatus;
@@ -25,7 +25,7 @@ export interface Cell {
 
 export interface PolicyInfo {
   ref: string;
-  source: 'lock' | 'default_by_k';
+  source: "lock" | "default_by_k";
   inertia_weights: Record<string, number>;
   not_applicable: string[];
 }
@@ -64,8 +64,17 @@ export interface ExclusionItem {
   reason: string;
 }
 
-export type JevLabel = 'correct' | 'false_positive' | 'false_negative' | 'uncertain';
-export const JEV_LABELS: JevLabel[] = ['correct', 'false_positive', 'false_negative', 'uncertain'];
+export type JevLabel =
+  | "correct"
+  | "false_positive"
+  | "false_negative"
+  | "uncertain";
+export const JEV_LABELS: JevLabel[] = [
+  "correct",
+  "false_positive",
+  "false_negative",
+  "uncertain",
+];
 
 export interface JevDecisionItem {
   request_id: string;
@@ -97,7 +106,7 @@ export interface QualityRunSummary {
 export interface GateRound {
   run: number;
   after: string;
-  verdict: 'passed' | 'refused' | 'error';
+  verdict: "passed" | "refused" | "error";
   attribution: string;
   seconds: number | null;
   error: string | null;
@@ -146,7 +155,12 @@ export interface CurvePoint {
   interval_method: string | null;
 }
 
-export type Verdict = 'improved' | 'worse' | 'inconclusive' | 'insufficient';
+export type Verdict =
+  | "improved"
+  | "worse"
+  | "equivalent"
+  | "inconclusive"
+  | "insufficient";
 
 export interface PairedDelta {
   component: Component;
@@ -194,7 +208,7 @@ export interface HeadToHeadSignal {
 export interface HeadToHead {
   arm_a: string;
   arm_b: string;
-  aggregation: 'median_across_attempts';
+  aggregation: "median_across_attempts";
   signals: HeadToHeadSignal[];
 }
 
@@ -260,7 +274,7 @@ export interface JevLabelRecord {
   policy: string;
   label: JevLabel;
   note: string | null;
-  source: 'user';
-  category: 'jev_label';
+  source: "user";
+  category: "jev_label";
   created_at: number;
 }

@@ -627,14 +627,19 @@ def test_a_row_is_owed_exactly_when_its_primitive_is_locked(
     tmp_path: Path, locked: dict[str, bool], owed: frozenset[str]
 ) -> None:
     workflow = _workflow(tmp_path, **locked)
-    assert {c.status for c in _rows(tmp_path, workflow, _config(**locked)).values()} == {"pass"}
+    baseline_rows = _rows(tmp_path, workflow, _config(**locked))
+    expected_pass = owed | {"W1", "W2", "W11"}
+    assert {i for i, c in baseline_rows.items() if c.status == "pass"} == expected_pass
+    assert {c.status for i, c in baseline_rows.items() if i not in expected_pass} <= {
+        "not_applicable"
+    }
 
     for primitive in (GATE, "setup/1", "stop/1", "outputs/1", JUDGE, REPLY):
         workflow.pop(primitive, None)
     (tmp_path / HOOK_LOG).unlink(missing_ok=True)
 
     rows = _rows(tmp_path, workflow, _config(**locked))
-    affected = {i for i, c in rows.items() if c.status != "pass"}
+    affected = {i for i, c in rows.items() if c.status not in {"pass", "not_applicable"}}
     # W7 evaluates a recorded setup result; W6 owns an absent result.
     assert affected - {"W1"} == owed - {"W7"}
 
@@ -648,8 +653,8 @@ def test_an_unlocked_primitive_leaves_no_row_owed_though_its_record_is_gone(
 
     rows = _rows(tmp_path, workflow, _config(**locked))
 
-    assert rows["W3"].status == "pass"
-    assert rows["W10"].status == "pass"
+    assert rows["W3"].status == "not_applicable"
+    assert rows["W10"].status == "not_applicable"
     assert rows["W8"].status == "violation"  # outputs/1 is locked: its record is owed
 
 
@@ -661,7 +666,8 @@ def test_a_stage_named_gate_or_judge_owes_nothing_unless_the_lock_says_so(
 
     rows = _rows(tmp_path, workflow, _config(**locked))
 
-    assert {c.status for c in rows.values()} == {"pass"}
+    assert {i for i, c in rows.items() if c.status == "pass"} == {"W1", "W2", "W11"}
+    assert {c.status for i, c in rows.items() if i not in {"W1", "W2", "W11"}} == {"not_applicable"}
 
 
 def _relock(change: Callable[[dict[str, Any]], None]) -> dict[str, Any]:
@@ -791,7 +797,7 @@ def test_a_no_native_override_owes_no_workflow_evidence(
 ) -> None:
     rows = _rows(tmp_path / "gone", None, agent, override)
 
-    assert {c.status for c in rows.values()} == {"pass"}
+    assert {c.status for c in rows.values()} == {"not_applicable"}
     assert all("not applicable" in c.detail for c in rows.values())
 
 
@@ -812,9 +818,9 @@ def test_a_complete_package_free_trial_owes_only_build_and_session_evidence(
 ) -> None:
     rows = _rows(tmp_path, _package_free(tmp_path), PACKAGE_FREE)
 
-    owed = {i for i, c in rows.items() if "not applicable" not in c.detail}
+    owed = {i for i, c in rows.items() if c.status != "not_applicable"}
     assert owed == {"W1", "W2", "W11"}
-    assert {c.status for c in rows.values()} == {"pass"}
+    assert {rows[i].status for i in owed} == {"pass"}
 
 
 @pytest.mark.parametrize("evidence", [_drop("turns"), _rollout], ids=["turns", "rollout"])

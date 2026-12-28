@@ -5,7 +5,7 @@ root_packages =
     tests
 
 # Tiers of the top-level groups, highest first. A group imports only groups below it, directly
-# or through other modules (docs/reboot/repo-structure-design.md §8).
+# or through other modules (raidar@c673718f:docs/reboot/repo-structure-design.md §8).
 [importlinter:contract:tiers]
 name = Each group imports only groups below it
 type = layers
@@ -36,7 +36,7 @@ name = Scoring: the catalog imports independent scorers over shared evidence and
 type = layers
 layers =
     raidar.scoring.catalog
-    raidar.scoring.code_quality | raidar.scoring.correctness | raidar.scoring.definition_coverage | raidar.scoring.process_checks | raidar.scoring.resource_usage | raidar.scoring.test_coverage | raidar.scoring.verification_effort
+    raidar.scoring.code_quality | raidar.scoring.correctness | raidar.scoring.definition_coverage | raidar.scoring.resource_usage | raidar.scoring.test_coverage | raidar.scoring.verification_effort
     raidar.scoring.coverage_inputs | raidar.scoring.judge
     raidar.scoring.framework
 
@@ -116,15 +116,6 @@ forbidden_modules =
     raidar.subject.workflow
     raidar.subject.primitive
     raidar_contract.package
-
-[importlinter:contract:deterministic-process-checks]
-name = process-compliance decides only deterministically: no Jev import, direct or indirect
-type = forbidden
-source_modules =
-    raidar.scoring.process_checks
-forbidden_modules =
-    raidar.scoring.judge
-    raidar.judge
 
 [importlinter:contract:ledger-boundary]
 name = Ledger stays independent of every other raidar layer

@@ -40,10 +40,24 @@ from typing import Any
 from raidar.contract.harbor_result import span_s
 from raidar.contract.snapshot import tree_digest
 from raidar.contract.trial import CheckpointState, StepResult, TrialRecord
-from raidar.engine.health.base import Audit, make_check
+from raidar.engine.health.base import (
+    PHASE_LIMITS,
+    Audit,
+    execution_checks,
+    make_check,
+    step_provider_failure,
+    target_reap_detail,
+)
 from raidar.engine.health.dependencies import check_d1, check_d2
-from raidar.engine.health.isolation import check_p8
-from raidar.engine.health.model import PASS, UNMEASURED, VIOLATION, HealthCheck, HealthReport
+from raidar.engine.health.isolation import check_p6, check_p8
+from raidar.engine.health.model import (
+    NOT_APPLICABLE,
+    PASS,
+    UNMEASURED,
+    VIOLATION,
+    HealthCheck,
+    HealthReport,
+)
 from raidar.engine.health.signals import (
     check_l1,
     check_l2,
@@ -215,18 +229,24 @@ def _scaled(a: Audit, key: str, multiplier: str) -> float | None:
 
 def _wall_time(
     check_id: str,
-    a: Audit,
     limit: float | None,
     spans: Sequence[tuple[str | None, float | None]],
     what: str,
+    *,
+    limit_id: str,
 ) -> HealthCheck:
     if limit is None:
         return make_check(
-            check_id, UNMEASURED, f"no recorded {what} limit (the task's own default applies)"
+            check_id,
+            UNMEASURED,
+            f"no recorded {what} limit (the task's own default applies)",
+            limit_id=limit_id,
         )
     measured = [(step, span) for step, span in spans if span is not None]
     if not measured:
-        return make_check(check_id, UNMEASURED, f"no {what} timing in result.json")
+        return make_check(
+            check_id, UNMEASURED, f"no {what} timing in result.json", limit_id=limit_id
+        )
     over = [(step, span) for step, span in measured if span > limit + DEADLINE_GRACE_S]
     if over:
         return make_check(
@@ -235,12 +255,14 @@ def _wall_time(
             f"{what} ran {over} s past the {limit:g} s limit (grace {DEADLINE_GRACE_S:g} s)",
             steps=[step for step, _ in over if step],
             limit_s=limit,
+            limit_id=limit_id,
         )
     return make_check(
         check_id,
         PASS,
         f"{what} within {limit:g} s (longest {max(s for _, s in measured):.1f} s)",
         limit_s=limit,
+        limit_id=limit_id,
     )
 
 
@@ -249,24 +271,34 @@ def check_h4(a: Audit) -> HealthCheck:
         (s.step, span_s((a.items.get(s.step) or {}).get("agent_execution"))) for s in a.attempted
     ]
     return _wall_time(
-        "H4", a, _scaled(a, "agent_s", "agent_timeout_multiplier"), spans, "agent phase"
+        "H4",
+        _scaled(a, "agent_s", "agent_timeout_multiplier"),
+        spans,
+        "agent phase",
+        limit_id=PHASE_LIMITS["agent_s"],
     )
 
 
 def check_h5(a: Audit) -> HealthCheck:
     spans = [(None, span_s((a.result or {}).get("agent_setup")))]
     limit = _scaled(a, "agent_setup_s", "agent_setup_timeout_multiplier")
-    return _wall_time("H5", a, limit, spans, "agent setup")
+    return _wall_time("H5", limit, spans, "agent setup", limit_id=PHASE_LIMITS["agent_setup_s"])
 
 
 def check_h6(a: Audit) -> HealthCheck:
     spans = [(s.step, span_s((a.items.get(s.step) or {}).get("verifier"))) for s in a.attempted]
     return _wall_time(
-        "H6", a, _scaled(a, "verifier_s", "verifier_timeout_multiplier"), spans, "verifier phase"
+        "H6",
+        _scaled(a, "verifier_s", "verifier_timeout_multiplier"),
+        spans,
+        "verifier phase",
+        limit_id=PHASE_LIMITS["verifier_s"],
     )
 
 
 def check_h_target(a: Audit) -> HealthCheck:
+    if (detail := target_reap_detail(a)) is not None:
+        return make_check("H-target", VIOLATION, detail)
     lost = [c for c in a.record.validity.checks if c.name == "target_reachable" and not c.passed]
     if lost:
         return make_check("H-target", VIOLATION, lost[0].detail)
@@ -278,11 +310,33 @@ def check_h_target(a: Audit) -> HealthCheck:
     )
 
 
+def check_h_provider(a: Audit) -> HealthCheck:
+    if a.record.agent_override:
+        return make_check(
+            "H-provider",
+            NOT_APPLICABLE,
+            f"agent override {a.record.agent_override!r} uses no model provider",
+        )
+    failures = {
+        step.step: pf
+        for step in a.attempted
+        if (pf := step_provider_failure(a.trial_dir, step.step)) is not None
+    }
+    if failures:
+        summary = "; ".join(
+            f"{step}: {pf['kind']} ({pf['detail']})" for step, pf in failures.items()
+        )
+        return make_check("H-provider", VIOLATION, summary, steps=list(failures), failures=failures)
+    if not a.attempted:
+        return make_check("H-provider", UNMEASURED, "no attempted steps")
+    return make_check("H-provider", PASS, "no provider failure in agent turn records")
+
+
 CHECKS: tuple[Callable[[Audit], HealthCheck], ...] = (
     check_v1, check_v2, check_v3,
-    check_h1, check_h3, check_h4, check_h5, check_h6, check_h_target,
+    check_h1, check_h3, check_h4, check_h5, check_h6, check_h_target, check_h_provider,
     check_l1, check_l2,
-    check_p2, check_p3, check_p8,
+    check_p2, check_p3, check_p6, check_p8,
     check_d1, check_d2,
     check_t1, check_t2, check_t3,
 )  # fmt: skip
@@ -293,6 +347,7 @@ def audit_report(audit: Audit) -> HealthReport:
     return HealthReport(
         trial_id=audit.record.trial.trial_id,
         checks=(
+            *execution_checks(audit),
             *(check(audit) for check in CHECKS),
             *check_workflow(audit),
         ),

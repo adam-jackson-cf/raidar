@@ -26,9 +26,6 @@ Two derivations are analysis-owned:
 - the ``gate.*`` outcomes (``verification-effort``, only when the lock declares
   one) are the scorer's trajectory metrics as stored: an arm without the commit
   gate reads ``not_applicable``; only the metrics that version reports are read;
-- the ``process.*`` outcomes (``process.stall_rate``; ``process-compliance``,
-  only when the lock declares it) likewise: an arm without the stall wrapper
-  reads ``not_applicable``;
 - a trial truncated by ``max_checkpoints`` has no trial-level
   outcome (S, C, reached, final solved, quality means): each is statused
   ``truncated``, because its last run checkpoint is not the problem's final
@@ -57,9 +54,6 @@ from raidar.scoring.catalog.outcomes import (
     GATE_PREFIX,
     HEADLINE_SCORE,
     OUTCOME_METRICS,
-    PROCESS_COMPLIANCE_REF,
-    PROCESS_METRICS,
-    PROCESS_PREFIX,
     QUALITY_COMPONENTS,
     REACHED,
     REACHED_ERRATA,
@@ -69,6 +63,7 @@ from raidar.scoring.catalog.outcomes import (
     SOLVE_RATE_ERRATA,
     SOLVE_RATE_SOLVABLE,
     SOLVED,
+    SOLVED_SOLVABLE,
     STRICT_SOLVED,
     VERIFICATION_EFFORT_REF,
     VERIFIER_DISAGREEMENT_SOURCE,
@@ -270,7 +265,12 @@ def headline_score(
 def _series(
     observed: Mapping[str, Observed], steps: tuple[str, ...], reached: Value
 ) -> dict[str, tuple[Value, ...]]:
-    series = {SOLVED: tuple(observed[CORRECTNESS_REF].value(SOLVED, step) for step in steps)}
+    series = {
+        SOLVED: tuple(observed[CORRECTNESS_REF].value(SOLVED, step) for step in steps),
+        SOLVED_SOLVABLE: tuple(
+            observed[CORRECTNESS_REF].value(SOLVED_SOLVABLE, step) for step in steps
+        ),
+    }
     series[STRICT_SOLVED] = tuple(
         Value.ok(1.0 if index < reached.value else 0.0) if reached.value is not None else reached
         for index in range(len(steps))
@@ -283,11 +283,6 @@ def _series(
 def verification_effort_ref(declared: Collection[str]) -> str | None:
     """``verification-effort`` when a lock declares it, else None."""
     return VERIFICATION_EFFORT_REF if VERIFICATION_EFFORT_REF in declared else None
-
-
-def process_compliance_ref(declared: Collection[str]) -> str | None:
-    """``process-compliance`` when a lock declares it, else None."""
-    return PROCESS_COMPLIANCE_REF if PROCESS_COMPLIANCE_REF in declared else None
 
 
 def correctness_result(results: Mapping[str, AssessResult | None]) -> AssessResult | None:
@@ -306,15 +301,6 @@ def gate_metrics(result: AssessResult | None) -> dict[str, Value]:
     }
 
 
-def process_metrics(result: AssessResult | None) -> dict[str, Value]:
-    """The ``process.*`` outcomes from a trial's process-compliance result."""
-    observed = Observed(PROCESS_COMPLIANCE_REF, result)
-    return {
-        metric.id: observed.value(metric.id.removeprefix(PROCESS_PREFIX))
-        for metric in PROCESS_METRICS
-    }
-
-
 def _truncated(record: TrialRecord) -> dict[str, Value]:
     reason = (
         f"run truncated to the first {record.truncated_to} checkpoint(s) (max_checkpoints); "
@@ -329,15 +315,13 @@ def _observed(results: Mapping[str, AssessResult | None]) -> dict[str, Observed]
 
 
 def _effort_metrics(results: Mapping[str, AssessResult | None]) -> dict[str, Value]:
-    """Gate and process outcomes, when the lock declares their scorers.
+    """Gate outcomes and verifier diagnostics, when the lock declares their scorers.
 
     Like cost totals, they describe what ran, truncated or not.
     """
     metrics: dict[str, Value] = {}
     if VERIFICATION_EFFORT_REF in results:
         metrics |= gate_metrics(results[VERIFICATION_EFFORT_REF])
-    if PROCESS_COMPLIANCE_REF in results:
-        metrics |= process_metrics(results[PROCESS_COMPLIANCE_REF])
     if VERIFIER_DISAGREEMENT_SOURCE in results:
         metrics[VERIFIER_DISAGREEMENTS] = disagreements(results[VERIFIER_DISAGREEMENT_SOURCE])
     return metrics

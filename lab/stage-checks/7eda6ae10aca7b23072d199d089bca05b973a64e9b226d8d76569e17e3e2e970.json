@@ -1,7 +1,7 @@
 {
   "floors": {
-    "disk_free": 682825396224,
-    "memory_available": 6059143168
+    "disk_free": 679295553536,
+    "memory_available": 6107746304
   },
   "outputs": {
     "criteria": "cf771a792cbbc5e6439e247a0743e524ce792c981c862817147a76e658a0e91f",
@@ -11,11 +11,11 @@
   "package": "7eda6ae10aca7b23072d199d089bca05b973a64e9b226d8d76569e17e3e2e970",
   "primitives": {
     "frame/1": "343c3d7dcd2aa56fb61dd3cc59dcd397bda954688f0ffae3d0aa11aef695410c",
-    "gate/1": "ab4bdd43a181a1c3b8bfe6b2164dd8e21213b376c91ad6a0f2b964506dc241f2",
-    "install/1": "c90a0e4c65b85a36f5fe50a6342efac13854710bae90f3ea884d162c18d9ddaa",
-    "outputs/1": "1f03076e82517207f57c423f2fd2f075626c0e96da5862603905c9d0db5d4785",
-    "setup/1": "4f71547fe8abcb297230fc071a733b395658fab271a7c92f7940fda495b0cdaa",
-    "stop/1": "6a6b54bd75d852bebf21e5d5fe6861469fd1588f038e3a7b7736be8112bddd66"
+    "gate/1": "8b80b611e2b877b8df61da94de8e13e51f0613ee6d537c96a31a662d578b9b33",
+    "install/1": "6785acd17dd02bab1036432ed16fbf43e9b1109c867bd37f935afe050dde812e",
+    "outputs/1": "b6562ea336b7ff35d56c6151d789a6524dacd13150fb5f6fd8edd62d63338e6a",
+    "setup/1": "6bd0a7b89f030a3b7edfc6f82395c5e8d9f38ea0e6ff82fc41c60cc6ed59f606",
+    "stop/1": "8cdcf8b86e9a5c46f81f1e7efb81d3a57fd5553751da957383cd9a9526f57128"
   },
   "stdout_sha256": "db2a6c90f3e88fff6ffcc05f6efad870cb32b1d54b3a12e7e468788ef2ba07be"
 }

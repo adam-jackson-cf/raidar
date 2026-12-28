@@ -34,7 +34,7 @@ CellStatus = Literal[
     "unassessed",
     "truncated",
 ]
-Verdict = Literal["improved", "worse", "inconclusive", "insufficient"]
+Verdict = Literal["improved", "worse", "equivalent", "inconclusive", "insufficient"]
 
 
 def cell_status(value: str) -> CellStatus:

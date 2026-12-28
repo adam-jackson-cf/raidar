@@ -5,26 +5,64 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from copy import deepcopy
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
 
 import pytest
 
+from raidar.contract.activity import (
+    ALL_LIMITS,
+    HOST_LIMITS,
+    PHASE_LIMITS,
+    observe_host_activity,
+)
 from raidar.contract.trial import (
     CheckpointState,
     ExecutionValidity,
+    ProgressionRule,
     StepResult,
     TrialRecord,
     ValidityCheck,
 )
 from raidar.engine.health import audit as checks, signals
-from raidar.engine.health.base import Audit
-from raidar.engine.health.fault_candidates import FAULT_CANDIDATES, append_fault_candidates
-from raidar.engine.health.model import HealthCheck, HealthReport, load_health
-from raidar.engine.trial.collect import health_validity
+from raidar.engine.health.audit import audit_trial, check_h_provider
+from raidar.engine.health.base import Audit, step_provider_failure
+from raidar.engine.health.fault_candidates import (
+    FAULT_CANDIDATES,
+    append_fault_candidates,
+    candidates,
+)
+from raidar.engine.health.model import (
+    NOT_APPLICABLE,
+    PASS,
+    UNMEASURED,
+    VIOLATION,
+    HealthCheck,
+    HealthReport,
+    load_health,
+)
+from raidar.engine.trial.collect import (
+    TrialEvidence,
+    ValidityTerms,
+    classify_evidence,
+    health_validity,
+    validity_from_evidence,
+)
 from raidar.engine.trial.finish import HEALTH_ERROR_FILE, audit_and_write
-from tests.execution_support import StepOutcome, _record
-from tests.health_support import LIMITS, STEP, TRIAL_ID, _context
+from raidar.subject.agent.config import Harness
+from raidar.subject.agent.protocol import classify_provider_error, split_stream_lines
+from raidar.subject.primitive.site import PackageSite, invoke
+from raidar_contract.package.manifest import Call
+from tests.execution_support import (
+    CLASSIFIED_STEPS,
+    StepOutcome,
+    _record,
+    classification_context,
+    trial_evidence,
+)
+from tests.health_support import LIMITS, STEP, TRIAL_ID, _context, healthy_trial
+from tests.native_support import native_agent
 
 LATE = "2026-09-30T14:00:00+00:00"
 KILL = {"killed": ["42 1000 S node codex", "43 1000 S sleep 9999"], "residual": [], "error": None}
@@ -273,6 +311,7 @@ def test_violations_map_to_validity_checks_and_nothing_else_invalidates() -> Non
             _report(
                 ("V2", "violation"),
                 ("H4", "violation"),
+                ("H-provider", "violation"),
                 ("T3", "violation"),
                 ("L2", "violation"),
                 ("P8", "violation"),
@@ -284,6 +323,7 @@ def test_violations_map_to_validity_checks_and_nothing_else_invalidates() -> Non
     assert not any(c.passed for c in failed.values())
     assert "V2: V2 violation" in failed["health_verdicts"].detail
     assert "H4" in failed["health_budgets"].detail
+    assert "H-provider" in failed["health_provider"].detail
     assert "T3" in failed["health_tamper"].detail
     assert "J2" in failed["health_judge"].detail
     assert "W2" in failed["health_evidence"].detail
@@ -356,3 +396,462 @@ def test_finalization_preserves_health_failures_and_diagnostic_evidence(
         assert stored is not None
         assert [c.id for c in stored.violations] == ["H5"]
         assert (tmp_path / FAULT_CANDIDATES).is_file()
+
+
+def _write_text(path: Path, text: str) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def _write_json_file(path: Path, payload: Any) -> None:
+    _write_text(path, json.dumps(payload))
+
+
+def test_split_stream_lines_and_classify_provider_error() -> None:
+    events, non_json = split_stream_lines(
+        '\n{"type": "ok"}\n{not json}\n[1, 2]\nHTTP 401 Unauthorized\n'
+    )
+    assert events == [{"type": "ok"}]
+    assert non_json == ["{not json}", "[1, 2]", "HTTP 401 Unauthorized"]
+
+    assert classify_provider_error("") is None
+    assert classify_provider_error("maximum context length exceeded") is None
+    assert classify_provider_error("prompt is too long: 210000 tokens") is None
+    assert classify_provider_error("401 invalid_api_key")["kind"] == "auth"  # type: ignore[index]
+    assert classify_provider_error("insufficient_quota")["kind"] == "quota"  # type: ignore[index]
+    assert classify_provider_error("HTTP 429 Too Many Requests")["kind"] == "rate_limit"  # type: ignore[index]
+    assert classify_provider_error("502 Bad Gateway")["kind"] == "server_error"  # type: ignore[index]
+    assert classify_provider_error("ECONNREFUSED 127.0.0.1")["kind"] == "network"  # type: ignore[index]
+    assert classify_provider_error("mystery crash") is None
+    assert classify_provider_error("mystery crash", default_kind="provider_error") == {
+        "kind": "provider_error",
+        "detail": "mystery crash",
+    }
+
+
+def test_codex_provider_failure_cases_and_recovered_reconnect_guard(tmp_path: Path) -> None:
+    agent = native_agent(Harness.CODEX_CLI, tmp_path)
+    assert agent.provider_failure(tmp_path / "missing") is None
+
+    recovered = tmp_path / "recovered"
+    _write_text(
+        recovered / "codex.txt",
+        "\n".join(
+            [
+                json.dumps({"type": "error", "message": "Reconnecting... 1/5 (stream closed)"}),
+                json.dumps(
+                    {
+                        "type": "item.completed",
+                        "item": {"type": "agent_message", "text": "Implemented the fix."},
+                    }
+                ),
+                json.dumps({"type": "turn.completed"}),
+            ]
+        ),
+    )
+    assert agent.provider_failure(recovered) is None
+
+    failed = tmp_path / "failed"
+    _write_text(
+        failed / "codex.txt",
+        json.dumps(
+            {"type": "turn.failed", "error": {"message": "401 Unauthorized: invalid_api_key"}}
+        ),
+    )
+    assert agent.provider_failure(failed)["kind"] == "auth"
+
+    unrecovered = tmp_path / "unrecovered"
+    _write_text(
+        unrecovered / "codex.txt",
+        json.dumps({"type": "error", "error": "insufficient_quota: billing balance empty"}),
+    )
+    assert agent.provider_failure(unrecovered)["kind"] == "quota"
+
+    stderr_only = tmp_path / "stderr_only"
+    _write_text(stderr_only / "codex.txt", "Error: HTTP 429 rate_limit exceeded\n")
+    assert agent.provider_failure(stderr_only)["kind"] == "rate_limit"
+
+    context_limit = tmp_path / "context_limit"
+    _write_text(
+        context_limit / "codex.txt",
+        json.dumps({"type": "turn.failed", "message": "maximum context length exceeded"}),
+    )
+    assert agent.provider_failure(context_limit) is None
+
+    clean = tmp_path / "clean"
+    _write_text(
+        clean / "codex.txt",
+        "\n".join(
+            [
+                json.dumps({"type": "session.started"}),
+                json.dumps(
+                    {
+                        "type": "item.completed",
+                        "item": {"type": "agent_message", "text": "All done"},
+                    }
+                ),
+            ]
+        ),
+    )
+    assert agent.provider_failure(clean) is None
+
+    bare = tmp_path / "bare"
+    _write_text(bare / "codex.txt", json.dumps({"type": "turn.failed"}))
+    assert agent.provider_failure(bare) == {"kind": "provider_error", "detail": "turn.failed"}
+
+
+def test_claude_provider_failure_cases_and_agent_outcome_exclusions(tmp_path: Path) -> None:
+    agent = native_agent(Harness.CLAUDE_CODE, tmp_path)
+    assert agent.provider_failure(tmp_path / "missing") is None
+
+    ok = tmp_path / "ok"
+    _write_text(
+        ok / "claude-code.txt",
+        json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": "Done"}),
+    )
+    assert agent.provider_failure(ok) is None
+
+    for subtype in ("error_max_turns", "error_max_budget_usd"):
+        d = tmp_path / subtype
+        _write_text(
+            d / "claude-code.txt",
+            json.dumps({"type": "result", "subtype": subtype, "is_error": True}),
+        )
+        assert agent.provider_failure(d) is None
+
+    ctx = tmp_path / "ctx"
+    _write_text(
+        ctx / "claude-code.txt",
+        json.dumps(
+            {
+                "type": "result",
+                "subtype": "error_during_execution",
+                "is_error": True,
+                "result": "API Error: prompt is too long",
+            }
+        ),
+    )
+    assert agent.provider_failure(ctx) is None
+
+    auth = tmp_path / "auth"
+    _write_text(
+        auth / "claude-code.txt",
+        json.dumps(
+            {
+                "type": "result",
+                "subtype": "error_during_execution",
+                "is_error": True,
+                "result": "Invalid API key · 401 Unauthorized",
+            }
+        ),
+    )
+    assert agent.provider_failure(auth)["kind"] == "auth"
+
+    errs = tmp_path / "errs"
+    _write_text(
+        errs / "claude-code.txt",
+        json.dumps(
+            {
+                "type": "result",
+                "subtype": "error_during_execution",
+                "is_error": True,
+                "errors": ["503 Service Unavailable"],
+            }
+        ),
+    )
+    assert agent.provider_failure(errs)["kind"] == "server_error"
+
+    bare_res = tmp_path / "bare_res"
+    _write_text(
+        bare_res / "claude-code.txt",
+        json.dumps(
+            {
+                "type": "result",
+                "subtype": "error_during_execution",
+                "is_error": True,
+                "errors": [],
+            }
+        ),
+    )
+    assert agent.provider_failure(bare_res) == {
+        "kind": "provider_error",
+        "detail": "error_during_execution",
+    }
+
+    asst_clean = tmp_path / "asst_clean"
+    _write_text(
+        asst_clean / "claude-code.txt",
+        "\n".join([json.dumps({"type": "system"}), json.dumps({"type": "assistant"})]),
+    )
+    assert agent.provider_failure(asst_clean) is None
+
+    asst_billing = tmp_path / "asst_billing"
+    _write_text(
+        asst_billing / "claude-code.txt",
+        json.dumps({"type": "assistant", "error": "billing_error"}),
+    )
+    assert agent.provider_failure(asst_billing) == {"kind": "quota", "detail": "billing_error"}
+
+    asst_max = tmp_path / "asst_max"
+    _write_text(
+        asst_max / "claude-code.txt",
+        json.dumps({"type": "assistant", "error": "max_output_tokens"}),
+    )
+    assert agent.provider_failure(asst_max) is None
+
+    asst_other = tmp_path / "asst_other"
+    _write_text(
+        asst_other / "claude-code.txt",
+        json.dumps({"type": "assistant", "error": "502 bad gateway"}),
+    )
+    assert agent.provider_failure(asst_other)["kind"] == "server_error"
+
+    stderr_only = tmp_path / "stderr"
+    _write_text(stderr_only / "claude-code.txt", "Error: fetch failed ECONNRESET\n")
+    assert agent.provider_failure(stderr_only)["kind"] == "network"
+
+
+def test_collect_and_health_classify_provider_failure_as_infra_error(tmp_path: Path) -> None:
+    assert step_provider_failure(tmp_path, "00") is None
+    wf_path = tmp_path / "steps" / "00" / "agent" / "workflow" / "workflow.json"
+    _write_text(wf_path, "{bad json")
+    assert step_provider_failure(tmp_path, "00") is None
+    _write_text(wf_path, json.dumps({"turns": "not-a-list"}))
+    assert step_provider_failure(tmp_path, "00") is None
+    _write_text(wf_path, json.dumps({"turns": [{"turn": 1, "provider_failure": None}]}))
+    assert step_provider_failure(tmp_path, "00") is None
+
+    pf = {"kind": "auth", "detail": "401 Unauthorized: invalid_api_key"}
+    _write_text(
+        wf_path, json.dumps({"turns": [{"log_dir": "workflow/build-1", "provider_failure": pf}]})
+    )
+    found = step_provider_failure(tmp_path, "00")
+    assert found == {
+        "kind": "auth",
+        "detail": "401 Unauthorized: invalid_api_key",
+        "turn": "workflow/build-1",
+    }
+
+    gathered = trial_evidence([StepOutcome(name=CLASSIFIED_STEPS[0], passed=False)])
+    with_pf = TrialEvidence(
+        gathered.result,
+        {
+            **gathered.steps,
+            CLASSIFIED_STEPS[0]: replace(
+                gathered.steps[CLASSIFIED_STEPS[0]], provider_failure=found
+            ),
+        },
+        gathered.seed_parent,
+    )
+    rule = ProgressionRule(mode="continue", reward_key="strict_pass_rate")
+    step_results = classify_evidence(classification_context(CLASSIFIED_STEPS[:1], rule), with_pf)
+    assert step_results[0].checkpoint_state is CheckpointState.INFRA_ERROR
+    assert "provider_failure:auth" in step_results[0].infra_reasons
+
+    validity = validity_from_evidence(
+        with_pf.result, (), step_results, ValidityTerms("0.156.1", rule)
+    )
+    assert not validity.passed
+    agent_infra = next(c for c in validity.checks if c.name == "agent_infra")
+    assert not agent_infra.passed
+    assert "provider_failure:auth" in agent_infra.detail
+
+
+def test_health_h_provider_reports_violation_and_fault_candidate(tmp_path: Path) -> None:
+    trial = healthy_trial(tmp_path)
+    step = trial.record.step_results[0].step
+    wf_path = trial.trial_dir / "steps" / step / "agent" / "workflow" / "workflow.json"
+    pf = {"kind": "auth", "detail": "401 Unauthorized: invalid_api_key"}
+    _write_text(
+        wf_path, json.dumps({"turns": [{"log_dir": "workflow/build-1", "provider_failure": pf}]})
+    )
+    audit = Audit(
+        trial.job_dir, trial.trial_dir, trial.record, trial.job(), result=None, ledgers={}
+    )
+    check = check_h_provider(audit)
+    assert check.id == "H-provider"
+    assert check.status == VIOLATION
+    assert check.evidence["steps"] == [step]
+    faults = candidates(HealthReport(trial_id=trial.record.trial.trial_id, checks=(check,)))
+    assert len(faults) == 1
+    assert faults[0]["check_id"] == "H-provider"
+    assert faults[0]["step"] == step
+
+    _write_text(
+        wf_path, json.dumps({"turns": [{"log_dir": "workflow/build-1", "provider_failure": None}]})
+    )
+    assert check_h_provider(audit).status == PASS
+    empty_record = trial.record.model_copy(update={"step_results": ()})
+    empty_audit = Audit(
+        trial.job_dir, trial.trial_dir, empty_record, trial.job(), result=None, ledgers={}
+    )
+    assert check_h_provider(empty_audit).status == UNMEASURED
+
+
+def test_not_applicable_property_and_h_provider_override(tmp_path: Path) -> None:
+    trial = healthy_trial(tmp_path)
+    record = trial.record.model_copy(update={"agent_override": "nop"})
+    audit = Audit(trial.job_dir, trial.trial_dir, record, trial.job(), result=None, ledgers={})
+    check = check_h_provider(audit)
+    assert check.status == NOT_APPLICABLE
+    report = HealthReport(trial_id="t0", checks=(check,))
+    assert report.not_applicable == (check,)
+
+
+def test_unified_limit_ids_on_h4_h5_h6_and_l2(tmp_path: Path) -> None:
+    assert HOST_LIMITS <= ALL_LIMITS
+    assert set(PHASE_LIMITS.values()) <= ALL_LIMITS
+    trial = healthy_trial(tmp_path)
+    report = audit_trial(trial.job_dir, trial.trial_dir, trial.record, trial.job())
+    by_id = {c.id: c for c in report.checks}
+    assert by_id["H4"].evidence["limit_id"] == "limit.agent"
+    assert by_id["H5"].evidence["limit_id"] == "limit.agent_setup"
+    assert by_id["H6"].evidence["limit_id"] == "limit.verifier"
+    assert by_id["L2"].evidence["limit_id"] == "limit.idle"
+
+
+async def test_site_invoke_records_idle_tool_host_window(tmp_path: Path) -> None:
+    class _FakeEnv:
+        pass
+
+    class _FakeInstalled:
+        path = "/usr/bin"
+
+    class _FakeResult:
+        integrity_error = None
+        bounds_violation = None
+        record = {"exit_code": 0}
+
+    class _FakeRunner:
+        async def run(self, *args: Any, **kwargs: Any) -> _FakeResult:
+            return _FakeResult()
+
+    class _FakeManifest:
+        on_stop = None
+        gate = ()
+
+    class _FakePackage:
+        name = "demo"
+        manifest = _FakeManifest()
+
+    env = _FakeEnv()
+    ticks = iter([10.0, 12.5])
+    activity = observe_host_activity(env, lambda: next(ticks))
+    site = PackageSite(
+        environment=env,  # type: ignore[arg-type]
+        runner=_FakeRunner(),  # type: ignore[arg-type]
+        logs_dir=tmp_path,
+        package=_FakePackage(),  # type: ignore[arg-type]
+        reference="raidar/demo",
+        installed=_FakeInstalled(),  # type: ignore[arg-type]
+        task="solve",
+    )
+    await invoke(site, "setup/1", Call(run=("demo",), timeout_s=45), {}, label="setup")
+    assert len(activity.windows) == 1
+    assert activity.windows[0]["limit"] == "idle.tool"
+    assert activity.windows[0]["limit_s"] == 45
+    assert activity.windows[0]["seconds"] == 2.5
+
+
+def test_sole_validity_producer_emits_e1_to_e9_and_reads_target_reap_file(tmp_path: Path) -> None:
+    trial = healthy_trial(tmp_path)
+    _write_json_file(
+        trial.trial_dir / "config.json",
+        {"agent": {"kwargs": {"inner_agent": {"kwargs": {"version": "0.156.1"}}}}},
+    )
+    report = audit_trial(trial.job_dir, trial.trial_dir, trial.record, trial.job())
+    by_id = {c.id: c for c in report.checks}
+    assert {f"E{n}" for n in range(1, 10)} <= set(by_id)
+    assert by_id["E9"].status == PASS
+
+    projected = health_validity(report)
+    names = [c.name for c in projected]
+    assert "lab_checks" in names
+    assert "trial_completed" in names
+    assert "agent_version" in names
+    assert "health_provider" in names
+
+    _write_json_file(
+        trial.trial_dir / "raidar-target-reap.json",
+        {"trial": trial.record.trial.trial_id, "docker_context": "mbp", "detail": "mbp went down"},
+    )
+    reaped_report = audit_trial(trial.job_dir, trial.trial_dir, trial.record, trial.job())
+    h_target = next(c for c in reaped_report.checks if c.id == "H-target")
+    assert h_target.status == VIOLATION
+    assert "mbp went down" in h_target.detail
+
+    (trial.trial_dir / "raidar-target-reap.json").write_text("{bad")
+    assert (
+        next(
+            c
+            for c in audit_trial(trial.job_dir, trial.trial_dir, trial.record, trial.job()).checks
+            if c.id == "H-target"
+        ).status
+        == PASS
+    )
+    _write_json_file(trial.trial_dir / "raidar-target-reap.json", ["not-a-dict"])
+    assert (
+        next(
+            c
+            for c in audit_trial(trial.job_dir, trial.trial_dir, trial.record, trial.job()).checks
+            if c.id == "H-target"
+        ).status
+        == PASS
+    )
+    _write_json_file(trial.trial_dir / "raidar-target-reap.json", {"docker_context": "mbp"})
+    assert (
+        next(
+            c
+            for c in audit_trial(trial.job_dir, trial.trial_dir, trial.record, trial.job()).checks
+            if c.id == "H-target"
+        ).status
+        == VIOLATION
+    )
+
+    # _pinned_harness_version edge cases: override, missing/corrupt/kwargs-less config.json
+    override_rec = trial.record.model_copy(update={"agent_override": "nop"})
+    assert (
+        next(
+            c
+            for c in audit_trial(trial.job_dir, trial.trial_dir, override_rec, trial.job()).checks
+            if c.id == "E9"
+        ).status
+        == NOT_APPLICABLE
+    )
+    (trial.trial_dir / "config.json").unlink()
+    assert (
+        next(
+            c
+            for c in audit_trial(trial.job_dir, trial.trial_dir, trial.record, trial.job()).checks
+            if c.id == "E9"
+        ).status
+        == NOT_APPLICABLE
+    )
+    (trial.trial_dir / "config.json").write_text("{bad")
+    assert (
+        next(
+            c
+            for c in audit_trial(trial.job_dir, trial.trial_dir, trial.record, trial.job()).checks
+            if c.id == "E9"
+        ).status
+        == NOT_APPLICABLE
+    )
+    _write_json_file(trial.trial_dir / "config.json", {"agent": {"name": "custom"}})
+    assert (
+        next(
+            c
+            for c in audit_trial(trial.job_dir, trial.trial_dir, trial.record, trial.job()).checks
+            if c.id == "E9"
+        ).status
+        == NOT_APPLICABLE
+    )
+    _write_json_file(trial.trial_dir / "config.json", {"agent": {"kwargs": {}}})
+    assert (
+        next(
+            c
+            for c in audit_trial(trial.job_dir, trial.trial_dir, trial.record, trial.job()).checks
+            if c.id == "E9"
+        ).status
+        == NOT_APPLICABLE
+    )

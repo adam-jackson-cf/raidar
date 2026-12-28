@@ -56,6 +56,7 @@ class Turn:
     harness_isolation: dict[str, Any] | None = None
     agent_process: dict[str, str | None] | None = None
     session_audit: dict[str, Any] | None = None
+    provider_failure: dict[str, str] | None = None
     session_store: tuple[str, ...] = ()
     integrity: list[dict[str, str]] = field(default_factory=list)
 
@@ -87,6 +88,7 @@ class Turn:
             "harness_isolation": self.harness_isolation,
             "agent_process": self.agent_process,
             "session_audit": self.session_audit,
+            "provider_failure": self.provider_failure,
             "session_store": list(self.session_store),
             "integrity": self.integrity,
         }
@@ -140,6 +142,11 @@ def native_account(turn: Turn, run: Run, inner: object, context: AgentContext) -
 def native_audit(turn: Turn, inner: object, turn_dir: Path) -> None:
     """Set the turn's normalized session audit from the harness's own records."""
     turn.session_audit = cast(NativeAgent, inner).session_audit(turn_dir)
+
+
+def native_provider_failure(turn: Turn, inner: object, turn_dir: Path) -> None:
+    """Set the turn's structured provider failure from the harness's stream, if any."""
+    turn.provider_failure = cast(NativeAgent, inner).provider_failure(turn_dir)
 
 
 def native_last_message(inner: object, turn_dir: Path) -> str | None:

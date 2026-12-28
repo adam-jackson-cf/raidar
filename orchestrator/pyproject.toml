@@ -25,7 +25,7 @@ dependencies = [
     "jsonschema>=4.0",
     # The portable contract (one implementation: a path dependency, never published from here).
     "raidar-contract==2.0.0",
-    # The process checks parse submitted shell scripts in-process (scoring/process_checks/shell.py).
+    # Code-quality snapshot analysis parses submitted source files (scoring/code_quality/snapshot_tool/parser.py).
     "tree-sitter==0.25.2",
     "tree-sitter-language-pack==0.13.0",
 ]

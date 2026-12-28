@@ -9,13 +9,21 @@ from __future__ import annotations
 
 import math
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any
 from weakref import WeakValueDictionary
 
 HOST_LIMITS = frozenset({"request.judge", "idle.gate", "idle.tool", "idle.install"})
+PHASE_LIMITS: Mapping[str, str] = {
+    "agent_s": "limit.agent",
+    "agent_setup_s": "limit.agent_setup",
+    "verifier_s": "limit.verifier",
+    "idle_s": "limit.idle",
+}
+"""Canonical limit IDs for phase wall-time and liveness budgets (``effective_limits`` keys stay)."""
+ALL_LIMITS = HOST_LIMITS | frozenset(PHASE_LIMITS.values())
 
 
 @dataclass

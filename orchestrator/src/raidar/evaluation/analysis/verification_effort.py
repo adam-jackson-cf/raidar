@@ -1,4 +1,4 @@
-"""Verification-effort (and process) outcomes in the analysis report, when the lock has them.
+"""Verification-effort outcomes in the analysis report, when the lock has them.
 
 A commit gate's effort (rounds to clean, first-pass clean, unresolved and
 gate-error rates, blocking checks, fix-turn tokens, cost and time) is a quality
@@ -12,10 +12,6 @@ signal of its own. It is reported two ways:
   other outcome, for each gate metric that both arms of the comparison measured
   in at least one valid trial. A baseline without the gate therefore yields no
   paired gate effect, and the comparison says why (``gate_note``).
-
-The same two views serve the ``process.*`` outcomes (``process-compliance``:
-the stall rate) when the lock declares that scorer: an arm without the stall
-wrapper has no value.
 
 Nothing here gets a verdict that the primary outcome does not already have:
 gate effects carry the usual paired verdict for the metric's declared
@@ -44,10 +40,6 @@ from raidar.scoring.catalog.outcomes import GATE_METRICS, MetricDef
 NO_GATE_NOTE = (
     "no paired gate effect: the {arm} arm measured no verification-effort value (it ran without "
     "the commit gate); see the arms' verification_effort descriptives"
-)
-NO_PROCESS_NOTE = (
-    "no paired process effect: the {arm} arm measured no process outcome (it ran without "
-    "the stall wrapper); see the arms' process_outcomes descriptives"
 )
 
 

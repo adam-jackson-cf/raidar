@@ -42,6 +42,7 @@ from pydantic import Field
 from raidar.subject.agent.adapters.codex_audit import (
     SESSIONS_DIR,
     codex_last_message,
+    codex_provider_failure,
     codex_session_audit,
 )
 from raidar.subject.agent.adapters.codex_auth import (
@@ -212,6 +213,9 @@ class IsolatedCodex(Codex):
 
     def session_audit(self, turn_dir: Path) -> dict[str, Any]:
         return codex_session_audit(turn_dir)
+
+    def provider_failure(self, turn_dir: Path) -> dict[str, str] | None:
+        return codex_provider_failure(turn_dir)
 
     @classmethod
     def credentials(cls, env: Mapping[str, str]) -> Credentials:

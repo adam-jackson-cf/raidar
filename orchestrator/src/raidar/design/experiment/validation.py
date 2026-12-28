@@ -254,16 +254,21 @@ def spec_warnings(spec: ExperimentSpec) -> list[FieldIssue]:
     return warnings
 
 
-def _min_effect_issues(spec: ExperimentSpec) -> list[FieldIssue]:
-    known = {metric.id for metric in ALL_METRICS}
-    issues = [
-        FieldIssue(
-            f"analysis.min_effects.{name}",
-            f"unknown outcome metric {name!r}; known: {', '.join(sorted(known))}",
-        )
-        for name in spec.analysis.min_effects
+def _unknown_metric_issues(prefix: str, names: Iterable[str], known: set[str]) -> list[FieldIssue]:
+    known_list = ", ".join(sorted(known))
+    return [
+        FieldIssue(f"{prefix}.{name}", f"unknown outcome metric {name!r}; known: {known_list}")
+        for name in names
         if name not in known
     ]
+
+
+def _min_effect_issues(spec: ExperimentSpec) -> list[FieldIssue]:
+    known = {metric.id for metric in ALL_METRICS}
+    issues = _unknown_metric_issues("analysis.min_effects", spec.analysis.min_effects, known)
+    issues += _unknown_metric_issues(
+        "analysis.equivalence_margins", spec.analysis.equivalence_margins, known
+    )
     rank_by = spec.analysis.rank_by
     if rank_by is not None and rank_by not in known:
         issues.append(

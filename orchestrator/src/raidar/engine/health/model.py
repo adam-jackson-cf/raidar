@@ -19,12 +19,13 @@ from raidar.contract.file_io import load_text, store_text
 from raidar.contract.trial import ExecutionModel
 
 HEALTH_FILE = "health.json"
-HealthStatus = Literal["pass", "violation", "unmeasured"]
+HealthStatus = Literal["pass", "violation", "unmeasured", "not_applicable"]
 HealthFamily = Literal["V", "H", "L", "P", "T", "G", "E", "J", "W", "D"]
 
 PASS: HealthStatus = "pass"
 VIOLATION: HealthStatus = "violation"
 UNMEASURED: HealthStatus = "unmeasured"
+NOT_APPLICABLE: HealthStatus = "not_applicable"
 
 
 class HealthCheck(ExecutionModel):
@@ -48,6 +49,10 @@ class HealthReport(ExecutionModel):
     @property
     def unmeasured(self) -> tuple[HealthCheck, ...]:
         return tuple(check for check in self.checks if check.status == UNMEASURED)
+
+    @property
+    def not_applicable(self) -> tuple[HealthCheck, ...]:
+        return tuple(check for check in self.checks if check.status == NOT_APPLICABLE)
 
 
 def write_health(trial_dir: Path, report: HealthReport) -> Path:

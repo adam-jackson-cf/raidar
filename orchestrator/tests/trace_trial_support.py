@@ -1,7 +1,7 @@
 """Builders for stored trials with Harbor usage, timing and ATIF trajectories.
 
 They extend ``tests.scorer_support.write_trial`` (verifier bundle, records and
-snapshots) with what the resource-usage and process-compliance scorers read.
+snapshots) with what the resource-usage scorer reads.
 """
 
 from __future__ import annotations

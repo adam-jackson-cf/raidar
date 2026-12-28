@@ -295,54 +295,6 @@ RESOURCE_USAGE = ScorerManifest(
     ),
 )
 
-# Not registered: the metric base ``process-compliance@12`` derives its deterministic metrics
-# from (``process_checks.manifest``); the Jev-tier metric is the fixture of the Jev gating tests.
-PROCESS_COMPLIANCE = ScorerManifest(
-    id="process-compliance",
-    version="1",
-    description="Deterministic trace checks of agent process, with a Jev shadow for ambiguity.",
-    runtimes=("*",),
-    evidence_required=(EvidenceInput.TRACE, EvidenceInput.SNAPSHOT_CURRENT),
-    metrics=(
-        MetricSpec(
-            id="tests_run_before_finish",
-            description="The agent ran the project's tests after its last source edit in the step.",
-            level=_CHECKPOINT,
-            type=MetricType.BOOLEAN,
-            direction=_HIGHER,
-            tier=_DET,
-            exactness=Exactness.NATIVE,
-        ),
-        MetricSpec(
-            id="plan_written",
-            description="The agent wrote a plan before its first source edit in the step.",
-            level=_CHECKPOINT,
-            type=MetricType.BOOLEAN,
-            direction=_HIGHER,
-            tier=_DET,
-            exactness=Exactness.NATIVE,
-        ),
-        MetricSpec(
-            id="compliance_rate",
-            description="Share of deterministic checks passed over the trajectory.",
-            level=_TRAJECTORY,
-            type=MetricType.RATIO,
-            direction=_HIGHER,
-            tier=_DET,
-            exactness=Exactness.NATIVE,
-        ),
-        MetricSpec(
-            id="jev_ambiguous_compliance",
-            description="Jev probability that ambiguous steps complied (shadow; uncalibrated).",
-            level=_CHECKPOINT,
-            type=MetricType.PROBABILITY,
-            direction=_HIGHER,
-            tier=Tier.JEV,
-            exactness=Exactness.NATIVE,
-        ),
-    ),
-)
-
 BUILTIN_MANIFESTS: tuple[ScorerManifest, ...] = (
     CORRECTNESS,
     CODE_QUALITY,

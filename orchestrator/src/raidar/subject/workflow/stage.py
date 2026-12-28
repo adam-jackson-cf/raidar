@@ -18,6 +18,7 @@ from raidar.subject.primitive.calls import Sandbox
 
 DEADLINE = "deadline"
 TURN_ERROR = "turn_error"
+PROVIDER_FAILURE = "provider_failure"
 FIRST_BUILD = "first_build"
 GATE_FIX = "gate_fix"
 REWORK = "rework"

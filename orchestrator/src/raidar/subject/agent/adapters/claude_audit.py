@@ -21,7 +21,12 @@ from pathlib import Path, PurePosixPath
 from typing import Any, cast
 
 from raidar.subject.agent.pricing import price_tokens
-from raidar.subject.agent.protocol import digest, unread_json_lines
+from raidar.subject.agent.protocol import (
+    classify_provider_error,
+    digest,
+    split_stream_lines,
+    unread_json_lines,
+)
 from raidar_contract.agent_records import SessionAudit, Tokens, source_record
 
 HARNESS = "claude-code"
@@ -278,3 +283,64 @@ def _transcript_findings(
             key = (block["path"], block["text"])
             instructions[key] = {"path": block["path"], "text": block["text"]}
         roots.extend(str(PurePosixPath(base["dir"]).parent) for base in SKILL_BASE.finditer(text))
+
+
+_AGENT_OUTCOME_SUBTYPES = frozenset(
+    {"error_max_turns", "error_max_budget_usd", "error_max_structured_output_retries"}
+)
+_ASSISTANT_ERROR_KINDS = {
+    "authentication_failed": "auth",
+    "billing_error": "quota",
+    "rate_limit": "rate_limit",
+    "server_error": "server_error",
+    "unknown": "provider_error",
+}
+
+
+def _result_error_detail(envelope: dict[str, Any]) -> str:
+    result_text = envelope.get("result")
+    if isinstance(result_text, str) and result_text.strip():
+        return result_text
+    errors = envelope.get("errors")
+    if isinstance(errors, list):
+        joined = "; ".join(str(item) for item in errors if item)
+        if joined:
+            return joined
+    return str(envelope.get("subtype") or "claude result error")
+
+
+def _assistant_error(events: list[dict[str, Any]]) -> dict[str, str] | None:
+    for event in reversed(events):
+        if event.get("type") != "assistant":
+            continue
+        raw = event.get("error")
+        if not raw:
+            continue
+        code = raw if isinstance(raw, str) else str(raw)
+        if code == "max_output_tokens":
+            return None
+        mapped = _ASSISTANT_ERROR_KINDS.get(code)
+        if mapped is not None:
+            return {"kind": mapped, "detail": code}
+        return classify_provider_error(code, default_kind="provider_error")
+    return None
+
+
+def claude_provider_failure(turn_dir: Path) -> dict[str, str] | None:
+    """Structured provider failure from ``claude-code.txt``, excluding agent outcomes."""
+    try:
+        stream = (turn_dir / STREAM_FILE).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    events, non_json = split_stream_lines(stream)
+    envelope = _result(events)
+    if envelope is not None:
+        if not envelope.get("is_error") or envelope.get("subtype") in _AGENT_OUTCOME_SUBTYPES:
+            return None
+        return classify_provider_error(
+            _result_error_detail(envelope), default_kind="provider_error"
+        )
+    assistant = _assistant_error(events)
+    if assistant is not None:
+        return assistant
+    return classify_provider_error("\n".join(non_json)) if non_json else None

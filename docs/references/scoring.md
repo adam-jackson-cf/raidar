@@ -28,15 +28,14 @@ T[("<b>Stored trials</b><br/>No agent rerun")]:::store --> R["<b>Resolve</b><br/
 
 _The experiment and lock select versions; this matrix is not a substitute for those pins._
 
-| Scorer pin              | Evidence read                                               | Interpretation                                                                                                             |
-| ----------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `correctness@10`        | Hidden verifier cases and lock-pinned solvable sets         | Reference-solvable success beside raw SCB results, strict case rates and regression failures.                              |
-| `code-quality@9`        | Graded current/prior Python snapshots and verifier coverage | V verbosity, E erosion, H architecture, R rework, G regression breadth; eligibility travels with the reading.              |
-| `resource-usage@8`      | Retained accounting trace                                   | Tokens, agent model cost plus host judge spend, turns and agent wall time.                                                 |
-| `process-compliance@12` | Work-session trace and snapshot                             | Actual tests, tests after edits, requested plans and stalls; undecidable checks are insufficient, never model-adjudicated. |
-| `verification-effort@1` | Host-written `gate/1` records and offline pre-fix grades    | Seals, first-pass/final cleanliness, failed blocking checks, fix turns and their cost; no gate means not applicable.       |
-| `definition-coverage@6` | Required issue units and citing sealed criteria             | Jev reads how fully the criteria capture each required unit; no define means not applicable.                               |
-| `test-coverage@6`       | Sealed criteria and final mapped tests                      | Jev reads whether tests detect wrong behaviour; includes regression criteria; no define means not applicable.              |
+| Scorer pin              | Evidence read                                               | Interpretation                                                                                                       |
+| ----------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `correctness@10`        | Hidden verifier cases and lock-pinned solvable sets         | Reference-solvable success beside raw SCB results, strict case rates and regression failures.                        |
+| `code-quality@9`        | Graded current/prior Python snapshots and verifier coverage | V verbosity, E erosion, H architecture, R rework, G regression breadth; eligibility travels with the reading.        |
+| `resource-usage@8`      | Retained accounting trace                                   | Tokens, agent model cost plus host judge spend, turns and agent wall time.                                           |
+| `verification-effort@1` | Host-written `gate/1` records and offline pre-fix grades    | Seals, first-pass/final cleanliness, failed blocking checks, fix turns and their cost; no gate means not applicable. |
+| `definition-coverage@6` | Required issue units and citing sealed criteria             | Jev reads how fully the criteria capture each required unit; no define means not applicable.                         |
+| `test-coverage@6`       | Sealed criteria and final mapped tests                      | Jev reads whether tests detect wrong behaviour; includes regression criteria; no define means not applicable.        |
 
 ## 3 · Separate outcome from headline
 

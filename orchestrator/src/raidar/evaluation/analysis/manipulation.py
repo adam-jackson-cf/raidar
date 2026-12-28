@@ -1,10 +1,10 @@
 """Manipulation check (G5): whether the guided arm's process differed from baseline.
 
 A process-guidance arm only means something if agents under it behave
-differently. This check takes ``process-compliance`` results per arm
+differently. This check takes ``verification-effort`` results per arm
 and reports, per check, whether
 the guided arm complied more than the baseline. The checks are deterministic
-trace checks: only ``ok`` observations count, so an undetermined check never
+gate checks: only ``ok`` observations count, so an undetermined check never
 enters a share.
 
 The unit is the trial, not the checkpoint, because checkpoints of one
@@ -29,14 +29,12 @@ sample size, prevented separation.
 The overall verdict is ``separated`` only when every requested check is.
 
 Available checks and the scorer each reads (``CHECK_SCORERS``):
-``tests_run_before_finish`` and ``plan_written`` (``process-compliance``), and
 ``gate_clean_at_step_end`` (``verification-effort``: the step's last
-commit-gate run passed). The checks run by default: the
-process-compliance defaults when that scorer is declared, and the gate check when
-``verification-effort`` is.
+commit-gate run passed). The check runs by default when ``verification-effort``
+is declared.
 
 Placement: this compares arms, which F6 keeps out of scorers, so it is
-analysis code over stored ``process-compliance`` and ``verification-effort`` results.
+analysis code over stored ``verification-effort`` results.
 ``raidar analyze`` runs it for every non-baseline arm against the baseline arm.
 """
 
@@ -58,8 +56,7 @@ from raidar.scoring.catalog.checks import (
     DEFAULT_CHECKS,
     GATE_CLEAN,
     GATE_SOURCE,
-    PROCESS_COMPLIANCE_REFS,
-    PROCESS_SOURCE,
+    VERIFICATION_EFFORT_REFS,
 )
 from raidar.scoring.framework.manifest import SdkModel
 from raidar.scoring.framework.result import AssessResult, AssessStatus
@@ -270,7 +267,7 @@ def manipulation_check(
     """Whether the guided arm's results (one scorer, every check) separate from the baseline's."""
     missing = sorted({guided, baseline} - set(results))
     if missing:
-        raise ValueError(f"no process-compliance results for arms {missing}")
+        raise ValueError(f"no verification-effort results for arms {missing}")
     names = _names(checks)
     return check_report(
         dict.fromkeys(names, results),
@@ -284,7 +281,7 @@ def manipulation_check(
 def load_arm_results(
     store_root: Path, arm_keys: Mapping[str, Sequence[str]]
 ) -> dict[str, list[AssessResult]]:
-    """``process-compliance`` results per arm from Assessment keys."""
+    """``verification-effort`` results per arm from Assessment keys."""
     store = AssessmentStore(store_root)
     loaded: dict[str, list[AssessResult]] = {}
     for arm, keys in arm_keys.items():
@@ -293,10 +290,10 @@ def load_arm_results(
             assessment = store.get(key)
             if assessment is None:
                 raise ValueError(f"arm {arm}: no assessment {key} in {store_root}")
-            if assessment.scorer.ref not in PROCESS_COMPLIANCE_REFS:
+            if assessment.scorer.ref not in VERIFICATION_EFFORT_REFS:
                 raise ValueError(
                     f"arm {arm}: assessment {key} is {assessment.scorer.ref}, "
-                    f"not one of {', '.join(PROCESS_COMPLIANCE_REFS)}"
+                    f"not one of {', '.join(VERIFICATION_EFFORT_REFS)}"
                 )
             loaded[arm].append(assessment.result)
     return loaded
@@ -320,10 +317,9 @@ def _arm_results(
 
 @dataclass(frozen=True)
 class CheckSources:
-    """Per trial id, the process and verification-effort results; None when undeclared."""
+    """Per trial id, the verification-effort results; None when undeclared."""
 
-    process: Mapping[str, AssessResult | None] | None
-    gate: Mapping[str, AssessResult | None] | None
+    gate: Mapping[str, AssessResult | None] | None = None
 
 
 def treatment_check_report(
@@ -336,16 +332,12 @@ def treatment_check_report(
 ) -> ManipulationReport | None:
     """The manipulation report of one treatment arm against the baseline.
 
-    The default checks of each declared scorer run when that scorer's results exist;
-    with neither there is no report.
+    Runs ``gate_clean_at_step_end`` when ``verification-effort`` results exist; else None.
     """
-    by_source = {PROCESS_SOURCE: sources.process, GATE_SOURCE: sources.gate}
-    checks = [
-        *(DEFAULT_CHECKS if sources.process is not None else ()),
-        *((GATE_CLEAN,) if sources.gate is not None else ()),
-    ]
-    if not checks:
+    if sources.gate is None:
         return None
+    by_source = {GATE_SOURCE: sources.gate}
+    checks = (GATE_CLEAN,)
     per_check = {
         check: _arm_results(
             outcomes,

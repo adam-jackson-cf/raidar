@@ -465,3 +465,13 @@ def test_setting_the_primary_relocks_the_analysis_section_only(tmp_path: Path) -
     assert "execution" not in stale_sections(base, primary)
     assert primary["analysis"]["primary_outcome"] == SOLVE_RATE_ERRATA
     assert "primary_outcome" not in base["analysis"]
+
+
+def test_analyze_cli_accepts_equivalence_margin_override(
+    tmp_path: Path, pilot: tuple[Path, Path, Path]
+) -> None:
+    job_dir, store, lock_path = pilot
+    out = tmp_path / "eq-out"
+    res = _analyze(job_dir, store, lock_path, out, "--equivalence-margin", "solve_rate=0.25")
+    assert res.exit_code == 0, res.output
+    assert "TOST margins: solve_rate=±0.25" in (out / "analysis.md").read_text()

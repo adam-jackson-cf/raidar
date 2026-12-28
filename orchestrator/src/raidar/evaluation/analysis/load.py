@@ -19,7 +19,6 @@ from raidar.evaluation.analysis.assessed import (
     ANALYSED_SCORERS,
     build_outcome,
     correctness_result,
-    process_compliance_ref,
     verification_effort_ref,
 )
 from raidar.evaluation.analysis.dependencies import dependency_steps
@@ -71,13 +70,9 @@ class LoadRequest:
     pool_overrides: tuple[str, ...] = ()
 
 
-def _scorer_refs(declared: tuple[str, ...], process_ref: str | None) -> tuple[str, ...]:
+def _scorer_refs(declared: tuple[str, ...]) -> tuple[str, ...]:
     gate_ref = verification_effort_ref(declared)
-    wanted = (
-        *ANALYSED_SCORERS,
-        *((process_ref,) if process_ref else ()),
-        *((gate_ref,) if gate_ref else ()),
-    )
+    wanted = (*ANALYSED_SCORERS, *((gate_ref,) if gate_ref else ()))
     return tuple(dict.fromkeys(ref for ref in wanted if ref in declared))
 
 
@@ -87,10 +82,9 @@ _TrialResults = dict[str, Any]
 
 @dataclass(frozen=True)
 class _ReadPlan:
-    """The headline policy and the declared process and verification-effort refs."""
+    """The headline policy and the declared verification-effort ref."""
 
     policy: Metric
-    process_ref: str
     gate_ref: str
 
 
@@ -100,10 +94,9 @@ def _read_trials(
     request: LoadRequest,
     lock: Mapping[str, Any],
     plan: _ReadPlan,
-) -> tuple[list[Any], _TrialResults, _TrialResults]:
-    """Every chosen trial's outcome, with its process and verification-effort results."""
+) -> tuple[list[Any], _TrialResults]:
+    """Every chosen trial's outcome, with its verification-effort result."""
     outcomes: list[Any] = []
-    process: _TrialResults = {}
     gate: _TrialResults = {}
     config = assessment_config(request.assessment_config, lock)
     for trial_id, (job, record) in sorted(chosen.items()):
@@ -125,9 +118,8 @@ def _read_trials(
                 }
             )
         )
-        process[trial_id] = results.get(plan.process_ref)
         gate[trial_id] = results.get(plan.gate_ref)
-    return outcomes, process, gate
+    return outcomes, gate
 
 
 def _lookup(request: LoadRequest, scorer_refs: tuple[str, ...]) -> AssessmentLookup:
@@ -169,11 +161,10 @@ def _determinacy_summary(lock: Mapping[str, Any]) -> dict[str, dict[str, object]
 
 def _scorer_lookup(
     request: LoadRequest, declared: tuple[str, ...]
-) -> tuple[AssessmentLookup, str | None, str | None]:
-    """The lookup over the analysed scorers, with the process and verification-effort refs."""
-    process_ref = process_compliance_ref(declared)
-    lookup = _lookup(request, _scorer_refs(declared, process_ref))
-    return lookup, process_ref, verification_effort_ref(declared)
+) -> tuple[AssessmentLookup, str | None]:
+    """The lookup over the analysed scorers, with the verification-effort ref."""
+    lookup = _lookup(request, _scorer_refs(declared))
+    return lookup, verification_effort_ref(declared)
 
 
 def load_inputs(request: LoadRequest) -> tuple[AnalysisInputs, Mapping[str, Any]]:
@@ -186,11 +177,9 @@ def load_inputs(request: LoadRequest) -> tuple[AnalysisInputs, Mapping[str, Any]
     options = job_options(jobs, allow_dev_jobs=request.allow_dev_jobs)
     policy, policy_facts = headline(lock)
     spec = lock["spec"]
-    lookup, process_ref, gate_ref = _scorer_lookup(request, tuple(spec["assessment"]["scorers"]))
+    lookup, gate_ref = _scorer_lookup(request, tuple(spec["assessment"]["scorers"]))
     chosen, replaced = select_records(jobs)
-    outcomes, process, gate = _read_trials(
-        chosen, lookup, request, lock, _ReadPlan(policy, process_ref or "", gate_ref or "")
-    )
+    outcomes, gate = _read_trials(chosen, lookup, request, lock, _ReadPlan(policy, gate_ref or ""))
     return AnalysisInputs(
         experiment=str(lock["experiment"]["id"]),
         lock_sha256=str(lock["lock_sha256"]),
@@ -208,10 +197,8 @@ def load_inputs(request: LoadRequest) -> tuple[AnalysisInputs, Mapping[str, Any]
         planned=planned_trials(jobs[0].plan),
         outcomes=tuple(outcomes),
         replaced=replaced,
-        process_results=process if process_ref else None,
         gate_results=gate if gate_ref else None,
         gate_scorer=gate_ref,
-        process_scorer=process_ref,
         dev_job=_dev_job(options),
         pooling=pooling,
     ), lock

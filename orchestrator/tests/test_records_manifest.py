@@ -79,13 +79,28 @@ def test_an_edited_added_or_removed_file_is_a_tamper_finding(tmp_path: Path) -> 
 
 def test_a_healthy_sealed_trial_passes_every_check(tmp_path: Path) -> None:
     t = healthy_trial(tmp_path)
+    t.write(
+        "raidar-secret-isolation.json",
+        {
+            "judge_key_in_sandbox": False,
+            "sandbox_env_names": {
+                "persistent": ["PATH", "HOME"],
+                "exec:OPENAI_API_KEY": ["OPENAI_API_KEY"],
+            },
+        },
+    )
     t.seal()
     checks = audit(t)
     # D1/D2 are readings: a ledger without dependency evidence leaves them unmeasured.
-    assert {c.status for k, c in checks.items() if k not in ("D1", "D2")} == {"pass"}, {
-        k: (c.status, c.detail) for k, c in checks.items() if c.status != "pass"
-    }
-    assert {checks["D1"].status, checks["D2"].status} == {"unmeasured"}
+    # Unpinned agent CLI (E9) and unlocked workflow primitives (W3-W10) are not_applicable.
+    expected_na = {"E9", *(f"W{n}" for n in range(3, 11))}
+    expected_unmeasured = {"D1", "D2"}
+    assert {k for k, c in checks.items() if c.status == "not_applicable"} == expected_na
+    assert {k for k, c in checks.items() if c.status == "unmeasured"} == expected_unmeasured
+    assert {c.status for k, c in checks.items() if k not in expected_na | expected_unmeasured} == {
+        "pass"
+    }, {k: (c.status, c.detail) for k, c in checks.items() if c.status != "pass"}
+    assert checks["P6"].status == "pass"
 
 
 def test_v3_the_evaluated_tree_must_equal_the_stored_snapshot(tmp_path: Path) -> None:

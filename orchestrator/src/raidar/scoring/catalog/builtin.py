@@ -21,14 +21,12 @@ from raidar.scoring.framework.registry import (
     tool_lock_for,
     tool_versions,
 )
-from raidar.scoring.process_checks.manifest import PROCESS_COMPLIANCE
 from raidar.scoring.test_coverage.manifest import TEST_COVERAGE
 from raidar.scoring.verification_effort.manifest import VERIFICATION_EFFORT
 from raidar_contract.canonical import digest_json
 
 REGISTERED_MANIFESTS = (
     *BUILTIN_MANIFESTS,
-    PROCESS_COMPLIANCE,
     VERIFICATION_EFFORT,
     DEFINITION_COVERAGE,
     TEST_COVERAGE,
@@ -38,9 +36,6 @@ BUILTIN_IMPLEMENTATIONS: dict[str, str] = {
     "correctness@10": "raidar.scoring.correctness:correctness_scorer",
     "code-quality@9": "raidar.scoring.code_quality:code_quality_scorer",
     "resource-usage@8": "raidar.scoring.resource_usage:resource_usage_scorer",
-    "process-compliance@12": (
-        "raidar.scoring.process_checks:deterministic_process_compliance_scorer"
-    ),
     "verification-effort@1": "raidar.scoring.verification_effort:verification_effort_scorer",
     "definition-coverage@6": "raidar.scoring.definition_coverage:definition_coverage_scorer",
     "test-coverage@6": "raidar.scoring.test_coverage:make_test_coverage_scorer",

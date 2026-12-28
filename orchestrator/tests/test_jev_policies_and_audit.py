@@ -11,7 +11,6 @@ from click.testing import CliRunner
 
 from raidar.cli import main
 from raidar.judge.protocol import NoulQuestion
-from raidar.scoring.framework.builtin_manifests import PROCESS_COMPLIANCE
 from raidar.scoring.framework.result import AssessResult, AssessStatus, Observation, Provenance
 from raidar.scoring.judge.audit import (
     DecisionRecord,
@@ -44,7 +43,14 @@ from raidar.scoring.judge.runtime import (
     JevRuntime,
     Settlement,
 )
-from tests.jev_support import SUFFICIENT, RecordedTransport, make_runtime, noul_answer, policy
+from tests.jev_support import (
+    JEV_SHADOW_MANIFEST,
+    SUFFICIENT,
+    RecordedTransport,
+    make_runtime,
+    noul_answer,
+    policy,
+)
 
 RUBRIC = "code-quality.rubric-smells"
 PROCESS = "synthetic.second-policy"
@@ -208,8 +214,8 @@ def test_only_enforced_jev_observations_reach_verdicts(
     modes: dict[str, str], counted: bool
 ) -> None:
     result = _result(modes)
-    kept = {item.metric for item in verdict_observations(PROCESS_COMPLIANCE, result)}
-    shown = {item.metric for item in uncalibrated_observations(PROCESS_COMPLIANCE, result)}
+    kept = {item.metric for item in verdict_observations(JEV_SHADOW_MANIFEST, result)}
+    shown = {item.metric for item in uncalibrated_observations(JEV_SHADOW_MANIFEST, result)}
     assert "plan_written" in kept
     assert ("jev_ambiguous_compliance" in kept) is counted
     assert ("jev_ambiguous_compliance" in shown) is not counted

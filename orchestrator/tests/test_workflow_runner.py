@@ -26,7 +26,7 @@ from raidar.subject.workflow.runner import (
     SessionWatch,
     WorkflowRunner,
 )
-from raidar.subject.workflow.stage import REWORK, Checkpoint, Resume
+from raidar.subject.workflow.stage import PROVIDER_FAILURE, REWORK, Checkpoint, Resume
 from raidar.subject.workflow.turns import (
     TRAJECTORY_FILE,
     WORKFLOW_DIR,
@@ -53,6 +53,7 @@ class FakeInner(CodexNative):
     tokens: tuple[int, int, int, float] | None = (120, 20, 30, 0.02)
     failure: BaseException | None = None
     on_run: Callable[[], None] | None = None
+    extra_files: dict[str, str] = {}
 
     @staticmethod
     def name() -> str:
@@ -72,6 +73,8 @@ class FakeInner(CodexNative):
         (self.logs_dir / TRAJECTORY_FILE).write_text(
             json.dumps({"session_id": SESSION, "steps": [{"message": "done"}]})
         )
+        for name, content in type(self).extra_files.items():
+            (self.logs_dir / name).write_text(content)
         failure, tokens = type(self).failure, type(self).tokens
         if failure is not None:
             raise failure
@@ -110,6 +113,7 @@ def inner(monkeypatch: pytest.MonkeyPatch) -> type[FakeInner]:
     FakeInner.tokens = (120, 20, 30, 0.02)
     FakeInner.failure = None
     FakeInner.on_run = None
+    FakeInner.extra_files = {}
 
     def create(runner: Any, spec: Any, logs_dir: Path, *, model_name: str | None) -> FakeInner:
         return FakeInner(logs_dir=logs_dir, model_name=model_name)
@@ -480,6 +484,37 @@ def test_an_instrument_failure_when_the_packages_close_is_recorded_invalid(
     record = _record(tmp_path)
     assert record["invalid"]["detail"] == "the lock moved at close"
     assert "package_integrity" in [item["name"] for item in record["integrity"]]
+
+
+def test_workflow_runner_short_circuits_on_provider_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    FakeInner.extra_files = {
+        "codex.txt": json.dumps(
+            {"type": "turn.failed", "error": {"message": "401 Unauthorized: invalid_api_key"}}
+        )
+        + "\n"
+    }
+    checked: list[str] = []
+    closed_with: list[str | None] = []
+
+    async def fake_check(self: PackageStage, checkpoint: Checkpoint, log_dir: str) -> Resume | None:
+        checked.append(log_dir)
+        return Resume(message="fix it", kind="rework")
+
+    async def fake_close(self: PackageStage, checkpoint: Checkpoint, cut: str | None) -> None:
+        closed_with.append(cut)
+
+    monkeypatch.setattr(PackageStage, "check", fake_check)
+    monkeypatch.setattr(PackageStage, "close", fake_close)
+
+    _run(tmp_path)
+
+    assert checked == []
+    assert closed_with == [PROVIDER_FAILURE]
+    record = _record(tmp_path)
+    assert len(record["turns"]) == 1
+    assert record["turns"][0]["provider_failure"]["kind"] == "auth"
 
 
 def test_a_recorded_host_path_is_rewritten_only_when_it_leads_into_the_staging(

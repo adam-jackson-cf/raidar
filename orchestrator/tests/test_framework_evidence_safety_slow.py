@@ -32,13 +32,13 @@ from raidar.scoring.catalog.builtin import default_scorer_registry
 from raidar.scoring.framework import result as result_module
 from raidar.scoring.framework.registry import ScorerRegistration
 from raidar.scoring.framework.rescore import RescoreError, _loaded_trials, rescore_path
+from raidar.scoring.framework.result import AssessResult, Observation
 from raidar.scoring.framework.store import AssessmentStore
 from raidar.scoring.framework.trial_inputs import load_trial_context
 from raidar.scoring.framework.validation import validate_result
 from raidar.scoring.resource_usage import resource_usage_scorer
 from tests.health_support import STEP, healthy_trial
 from tests.scorer_support import fake_manifest, two_step_context, two_step_trial
-from tests.test_process_compliance import REF, UNDETERMINED, _ambiguous, _by_key
 from tests.trace_trial_support import (
     TracedStep,
     agent_step,
@@ -47,6 +47,17 @@ from tests.trace_trial_support import (
     usage,
     write_traced_trial,
 )
+
+REF = "resource-usage@8"
+
+
+def _by_key(result: AssessResult) -> dict[tuple[str, str], Observation]:
+    return {(item.metric, item.subject): item for item in result.observations}
+
+
+def _sample_trace() -> dict[str, object]:
+    return trajectory(agent_step(1, message="done"))
+
 
 pytestmark = pytest.mark.slow
 
@@ -147,7 +158,7 @@ def test_rescore_writes_no_jev_audit_and_nothing_is_provisional(
     # No key: nothing to answer, so nothing awaits.
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     trial = write_traced_trial(
-        tmp_path / "jobs" / "trial", [TracedStep("checkpoint_1", trace=_ambiguous())]
+        tmp_path / "jobs" / "trial", [TracedStep("checkpoint_1", trace=_sample_trace())]
     )
     store = tmp_path / "store"
     args = ["assess", "--rescore", str(trial), "--scorer", REF, "--store", str(store)]
@@ -158,8 +169,8 @@ def test_rescore_writes_no_jev_audit_and_nothing_is_provisional(
     assert stored is not None
     assert stored.provisional is False
     assert not (store / "jev-audit").exists()
-    item = _by_key(stored.result)["plan_written", "checkpoint_1"]
-    assert (item.status, item.value) == (UNDETERMINED, None)
+    item = _by_key(stored.result)["turns", "checkpoint_1"]
+    assert item.value == 1
 
     replay = CliRunner().invoke(main, [*args, "--replay"])
     assert replay.exit_code == 0, replay.output
@@ -238,7 +249,7 @@ def test_rescore_records_run_qualified_trial_ids_so_shared_trial_ids_stay_apart(
     """Gate packet F10: two runs of one experiment share bare trial ids."""
     store = AssessmentStore(tmp_path / "store")
     registry = default_scorer_registry()
-    steps = [TracedStep("checkpoint_1", trace=_ambiguous())]
+    steps = [TracedStep("checkpoint_1", trace=_sample_trace())]
     for job_id in ("run-a", "run-b"):
         run = tmp_path / "jobs" / "pilot" / job_id
         write_traced_trial(run / "trials" / "b01-p0-guided", steps)

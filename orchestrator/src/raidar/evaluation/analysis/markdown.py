@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 
-from raidar.evaluation.analysis.curves import Band, Curve
+from raidar.evaluation.analysis.curves import Band, Curve, render_discrimination_markdown
 from raidar.evaluation.analysis.dependencies import READINGS, ReadingShare
 from raidar.evaluation.analysis.effects import ArmExclusions, Effect, Exclusions, IntervalOut
 from raidar.evaluation.analysis.manipulation import ManipulationReport
@@ -15,7 +15,6 @@ from raidar.evaluation.analysis.verification_effort import GateDescriptive
 from raidar.scoring.catalog.outcomes import (
     ALL_METRICS,
     GATE_METRICS,
-    PROCESS_COMPLIANCE_REF,
     VERIFICATION_EFFORT_REF,
     VERIFIER_DISAGREEMENTS,
     VERIFIER_METRICS,
@@ -277,49 +276,6 @@ def _dependency_arms(report: AnalysisReport) -> list[str]:
     ]
 
 
-def _process_arms(report: AnalysisReport) -> list[str]:
-    arms = [arm for arm in report.arms if arm.process_outcomes is not None]
-    if not arms:
-        return []
-    columns = [arm.process_outcomes or {} for arm in arms]
-    rows = _descriptive_rows(columns, sorted({metric for column in columns for metric in column}))
-    return [
-        "",
-        f"## Process outcomes ({report.process_scorer or PROCESS_COMPLIANCE_REF}, per arm)",
-        "",
-        "Mean [CI] n over valid trials; stall_rate is the share of reached steps in which a "
-        "session changed nothing and ended asking a question or refused without an edit "
-        "(only each step's first session counts); an arm "
-        "without the stall wrapper has no value (not applicable), never 0. "
-        "A test command counts as a test run only when its output does "
-        "not say its runner was not found (total_test_commands_not_run counts those). "
-        "work_session_tests_run_rate is the share of steps whose work session "
-        "itself ran tests after its last edit (a gate's fix sessions do not count); "
-        "plan_written counts in compliance_rate only when the arm's workflow asks for a plan. "
-        "work_session_tests_run_any_rate is the share whose work session ran the "
-        "tests at all and work_session_tests_after_last_code_edit_rate the share that ran them "
-        "after its last edit to a non-test file.",
-        "",
-        *_table(("Metric", "Better", *[arm.arm for arm in arms]), rows),
-    ]
-
-
-def _process_effects(comparison: Comparison) -> list[str]:
-    if comparison.process_note:
-        return ["### Process outcomes (paired)", "", comparison.process_note + ".", ""]
-    if not comparison.process_effects:
-        return []
-    header = (
-        "Metric", "Better", "View", "Problem", "n", "Baseline", "Treatment", "Δ", "CI",
-        "Verdict", "Excluded", "Cost Δ USD",
-    )  # fmt: skip
-    return [
-        "### Process outcomes (paired)",
-        "",
-        *_table(header, (_effect_row(effect) for effect in comparison.process_effects)),
-    ]
-
-
 def _gate_effects(comparison: Comparison) -> list[str]:
     if comparison.gate_note:
         return ["### Gate effort (paired)", "", comparison.gate_note + ".", ""]
@@ -413,7 +369,6 @@ def _comparison(comparison: Comparison, confidence: float) -> list[str]:
         *_sign_flip([e for e in comparison.effects if e.mcnemar is None]),
         *_manipulation(comparison.manipulation),
         *_gate_effects(comparison),
-        *_process_effects(comparison),
         "### Per-checkpoint curves",
         "",
     ]
@@ -517,12 +472,14 @@ def _settings_line(report: AnalysisReport) -> str:
         if settings.max_exclusion_difference is None
         else f"{settings.max_exclusion_difference:.1%}"
     )
+    margins = ", ".join(f"{m}=±{d:g}" for m, d in sorted(settings.equivalence_margins.items()))
+    tost = f"; TOST margins: {margins}" if margins else ""
     return (
         f"- Verdict thresholds ({settings.source}; {pinned}; overridden on the command line: "
         f"{overridden}; changed from defaults: {changed}): "
         f"min pairs {settings.min_pairs}, max excluded share "
         f"{settings.max_exclusion_fraction:.0%}, max difference between arms' exclusion rates "
-        f"{difference}, alpha {settings.alpha}; verdicts use an exact test chosen from the "
+        f"{difference}, alpha {settings.alpha}{tost}; verdicts use an exact test chosen from the "
         "outcome type the lock declares ("
         + ("declared" if settings.outcome_types_declared else "NOT declared: verdicts refused")
         + "; McNemar for binary, sign-flip on paired deltas otherwise; enumeration safety limit "
@@ -686,9 +643,9 @@ def render_markdown(report: AnalysisReport) -> str:
         "Mean cost USD", "Mean tokens", "Mean agent s",
     )  # fmt: skip
     lines += ["", "## Arms", "", *_table(header, (_arm_row(arm) for arm in report.arms))]
+    lines.extend(render_discrimination_markdown(report.discrimination))
     lines.extend(_dependency_arms(report))
     lines.extend(_gate_arms(report))
-    lines.extend(_process_arms(report))
     lines.extend(_verifier_arms(report))
     lines.extend(_ranking(report.ranking))
     for comparison in report.comparisons:

@@ -198,13 +198,18 @@ def test_a_no_native_override_owes_no_workflow_evidence_though_its_record_is_gon
 
     checks = _w(t)
 
-    assert {c.status for c in checks.values()} == {"pass"}
+    assert {c.status for c in checks.values()} == {"not_applicable"}
     assert all("not applicable" in c.detail for c in checks.values())
+    assert all("is not locked" not in c.detail for c in checks.values())
 
 
 def test_a_package_free_trial_still_owes_its_workflow_record(tmp_path: Path) -> None:
     t = healthy_trial(tmp_path)
-    assert {c.status for c in _w(t).values()} == {"pass"}
+    checks = _w(t)
+    assert {k for k, c in checks.items() if c.status == "pass"} == {"W1", "W2", "W11"}
+    assert {c.status for k, c in checks.items() if k not in {"W1", "W2", "W11"}} == {
+        "not_applicable"
+    }
     (_agent(t) / WORKFLOW).unlink()
 
     assert _w(t)["W1"].status == "violation"

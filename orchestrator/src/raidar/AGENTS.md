@@ -12,7 +12,7 @@
   native-agent protocol, including credentials and state paths.
 - Health reads records only, never subject workflow/primitive/package code. Scoring never
   imports agent, workflow, primitive or package modules; grading never imports subject.
-  Design.problem never imports subject.agent; scoring.process_checks never imports scoring.judge.
+  Design.problem never imports subject.agent.
 - Move shared code into the lowest tier both consumers may import.
 - Keep packages at most three levels below this directory, within the declared group/subgroup allowlists.
 - Keep runtime data in `lab/agents/`, `lab/workflows/`, `lab/stages/`, `lab/environments/` or

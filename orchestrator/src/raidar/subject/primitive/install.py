@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any, Protocol
 
+from raidar.contract.activity import host_window
 from raidar.contract.wheel_cache import fetch_locked
 from raidar.contract.wheels import (
     LOCKED_FLAGS,
@@ -264,11 +265,12 @@ async def install_package(
     facts = _InstallFacts(
         reference, package.package_digest, arch, payload, wheels, dict(package.commands)
     )
-    with tempfile.TemporaryDirectory(prefix="raidar-install-") as scratch:
-        host = Path(scratch)
-        await asyncio.to_thread(_stage, host, tool, wheels, cache_root)
-        await _run_install(environment, host, _spec(stage, uv, tool, facts))
-    return await _measured(environment, logs_dir, facts, package.owner)
+    with host_window(environment, "idle.install", INSTALL_TIMEOUT_S):
+        with tempfile.TemporaryDirectory(prefix="raidar-install-") as scratch:
+            host = Path(scratch)
+            await asyncio.to_thread(_stage, host, tool, wheels, cache_root)
+            await _run_install(environment, host, _spec(stage, uv, tool, facts))
+        return await _measured(environment, logs_dir, facts, package.owner)
 
 
 async def _measured(

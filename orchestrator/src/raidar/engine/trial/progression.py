@@ -28,15 +28,17 @@ itself is only used to check that Harbor executed exactly what the protocol allo
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
-
 from raidar.contract.trial import ProgressionRule
 from raidar.design.experiment.schema import ProtocolSpec
+from raidar.engine.health.base import (
+    STRICT_THRESHOLD as STRICT_THRESHOLD,
+    derive_reached as derive_reached,
+    gate_passes as gate_passes,
+)
 from raidar.grading.solvable import HALT_GATE_REWARD_KEY
 
 GATE_REWARD_KEY = HALT_GATE_REWARD_KEY
 STRICT_REWARD_KEY = "strict_pass_rate"
-STRICT_THRESHOLD = 1.0
 
 
 def progression_rule(protocol: ProtocolSpec) -> ProgressionRule:
@@ -51,33 +53,3 @@ STRICT_RULE = ProgressionRule(
     mode="continue", reward_key=STRICT_REWARD_KEY, threshold=STRICT_THRESHOLD
 )
 """The SCB-strict gate over the raw strict rate (``reached`` in either mode)."""
-
-
-def gate_passes(rewards: Mapping[str, float] | None, rule: ProgressionRule) -> bool:
-    """Harbor's ``min_reward`` semantics: a missing reward or key is -inf."""
-    threshold = rule.threshold if rule.threshold is not None else STRICT_THRESHOLD
-    value = (rewards or {}).get(rule.reward_key, float("-inf"))
-    return value >= threshold
-
-
-def derive_reached(
-    rewards_by_step: Sequence[Mapping[str, float] | None],
-    rule: ProgressionRule,
-    *,
-    runnable: int | None = None,
-) -> tuple[bool, ...]:
-    """Strict ``reached`` per planned checkpoint from a continue run's step rewards.
-
-    ``rewards_by_step`` has one entry per planned checkpoint in order: the
-    verifier rewards of an attempted step, ``None`` for a step without a verdict
-    or never attempted. ``runnable`` caps the trial (a truncated run),
-    exactly as it caps what a halt run could execute.
-    """
-    limit = len(rewards_by_step) if runnable is None else runnable
-    reached: list[bool] = []
-    open_ = True
-    for index, rewards in enumerate(rewards_by_step):
-        open_ = open_ and index < limit
-        reached.append(open_)
-        open_ = open_ and gate_passes(rewards, rule)
-    return tuple(reached)

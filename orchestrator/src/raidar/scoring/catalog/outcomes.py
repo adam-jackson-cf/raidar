@@ -22,13 +22,11 @@ from enum import StrEnum
 
 from raidar.scoring.framework.builtin_manifests import CODE_QUALITY, CORRECTNESS, RESOURCE_USAGE
 from raidar.scoring.framework.manifest import Direction, ScorerManifest
-from raidar.scoring.process_checks.manifest import PROCESS_COMPLIANCE
 from raidar.scoring.verification_effort.manifest import VERIFICATION_EFFORT
 
 CORRECTNESS_REF = CORRECTNESS.ref
 CODE_QUALITY_REF = CODE_QUALITY.ref
 RESOURCE_USAGE_REF = RESOURCE_USAGE.ref
-PROCESS_COMPLIANCE_REF = PROCESS_COMPLIANCE.ref
 VERIFICATION_EFFORT_REF = VERIFICATION_EFFORT.ref
 """The scorer refs analysis reads; each is its manifest's ``name@version``."""
 
@@ -41,7 +39,6 @@ class View(StrEnum):
     STRICT = "strict"
     QUALITY = "quality"
     GATE = "gate"
-    PROCESS = "process"
 
 
 class Kind(StrEnum):
@@ -223,56 +220,7 @@ GATE_METRICS: tuple[MetricDef, ...] = tuple(
 )
 """Verification-effort outcomes: compared only when the lock declares ``verification-effort``."""
 
-
-PROCESS_PREFIX = "process."
-"""Process outcomes are ``process.<process-compliance trajectory metric>``."""
-PROCESS_METRICS: tuple[MetricDef, ...] = (
-    MetricDef(
-        f"{PROCESS_PREFIX}stall_rate",
-        "Process: stall rate (steps in which a session stopped to ask, changing nothing)",
-        View.PROCESS,
-        declared_direction(PROCESS_COMPLIANCE, "stall_rate"),
-        0.1,
-    ),
-    MetricDef(
-        f"{PROCESS_PREFIX}compliance_rate",
-        "Process: compliance rate (decided checks passed; a test command counts only if it ran)",
-        View.PROCESS,
-        declared_direction(PROCESS_COMPLIANCE, "compliance_rate"),
-        0.1,
-    ),
-    MetricDef(
-        f"{PROCESS_PREFIX}total_test_commands_not_run",
-        "Process: test commands whose runner was not found, per trial",
-        View.PROCESS,
-        declared_direction(PROCESS_COMPLIANCE, "total_test_commands_not_run"),
-        1.0,
-    ),
-    MetricDef(
-        f"{PROCESS_PREFIX}work_session_tests_run_rate",
-        "Process: work sessions that ran tests after their last edit (decided steps)",
-        View.PROCESS,
-        declared_direction(PROCESS_COMPLIANCE, "work_session_tests_run_rate"),
-        0.1,
-    ),
-    MetricDef(
-        f"{PROCESS_PREFIX}work_session_tests_run_any_rate",
-        "Process: work sessions that ran the tests at all (decided steps)",
-        View.PROCESS,
-        declared_direction(PROCESS_COMPLIANCE, "work_session_tests_run_any_rate"),
-        0.1,
-    ),
-    MetricDef(
-        f"{PROCESS_PREFIX}work_session_tests_after_last_code_edit_rate",
-        "Process: work sessions that ran the tests after their last non-test edit (decided steps)",
-        View.PROCESS,
-        declared_direction(PROCESS_COMPLIANCE, "work_session_tests_after_last_code_edit_rate"),
-        0.1,
-    ),
-)
-"""Process outcomes: compared only when the lock declares ``process-compliance``."""
-
-ALL_METRICS = (*OUTCOME_METRICS, *GATE_METRICS, *PROCESS_METRICS)
+ALL_METRICS = (*OUTCOME_METRICS, *GATE_METRICS)
 
 K_VALUED = frozenset(
     {
@@ -379,6 +327,7 @@ class SeriesDef:
 
 
 SOLVED = "solved"
+SOLVED_SOLVABLE = "solved_solvable"
 STRICT_SOLVED = "strict_solved"
 
 

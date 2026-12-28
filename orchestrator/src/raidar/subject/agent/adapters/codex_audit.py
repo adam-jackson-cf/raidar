@@ -16,7 +16,12 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-from raidar.subject.agent.protocol import digest, unread_json_lines
+from raidar.subject.agent.protocol import (
+    classify_provider_error,
+    digest,
+    split_stream_lines,
+    unread_json_lines,
+)
 from raidar_contract.agent_records import SessionAudit, source_record
 
 HARNESS = "codex"
@@ -220,4 +225,51 @@ def _agent_message(event: dict[str, Any]) -> str | None:
         and isinstance(text := item.get("text"), str)
     ):
         return text
+    return None
+
+
+def _event_error_message(event: dict[str, Any]) -> str:
+    error = event.get("error")
+    if isinstance(error, dict) and isinstance(error.get("message"), str):
+        return str(error["message"])
+    if isinstance(event.get("message"), str):
+        return str(event["message"])
+    if isinstance(error, str):
+        return error
+    return str(event.get("type") or "codex error")
+
+
+def _scan_codex_events(events: list[dict[str, Any]]) -> tuple[bool, bool, str | None]:
+    completed = False
+    saw_message = False
+    terminal_failed: str | None = None
+    last_error: str | None = None
+    for event in events:
+        kind = event.get("type")
+        if kind == "turn.completed":
+            completed, last_error, terminal_failed = True, None, None
+        elif kind == "turn.failed":
+            terminal_failed = _event_error_message(event)
+        elif kind == "error":
+            completed, last_error = False, _event_error_message(event)
+        elif _agent_message(event) is not None:
+            saw_message = True
+    message = (
+        terminal_failed if terminal_failed is not None else (None if completed else last_error)
+    )
+    return completed, saw_message, message
+
+
+def codex_provider_failure(turn_dir: Path) -> dict[str, str] | None:
+    """Structured provider failure from ``codex.txt``, guarding recovered reconnect retries."""
+    try:
+        stream = (turn_dir / STREAM_FILE).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    events, non_json = split_stream_lines(stream)
+    completed, saw_message, message = _scan_codex_events(events)
+    if message is not None:
+        return classify_provider_error(message, default_kind="provider_error")
+    if not completed and not saw_message and non_json:
+        return classify_provider_error("\n".join(non_json))
     return None

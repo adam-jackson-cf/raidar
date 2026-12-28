@@ -16,7 +16,7 @@ The Harbor-kernel reboot, Mechanics v1, repository structure reset, and **workfl
 - **Stage packages & primitives:** `stage/1` packages under `lab/stages/raidar/{define,verify,docs-check}/` running on Raidar-owned primitives (`frame/1`, `install/1`, `setup/1`, `gate/1`, `stop/1`, `outputs/1`, `acceptance-reply/1`, `jev-judge/1`) with canary attribution, bounded replay, and tracked `lab/stage-checks/` evidence.
 - **Shipped workflows:** schema-2 workflows under `lab/workflows/raidar/{one-shot,one-shot-verify,define-build-verify,docs-fix-smoke}/`, plus `make stage-import` / `make workflow-import` (`lab/imports.yaml`).
 - **Agents & problems:** `codex` and `claude-code` native adapters; `uv==0.13.7` locked toolchain; 9 SCB problems imported and validated (`validated_partial`, pending external SCB native parity) with `declared-wheels/1` dependency pinning and `checkpoints: k` binding.
-- **Scoring & analysis:** `correctness@10`, `code-quality@9`, `resource-usage@8`, `verification-effort@1` (with offline pre-fix grading), `definition-coverage@6`, `test-coverage@6`, exact McNemar / exact sign-flip tests, solvable-set primary outcomes, and pre-registered `analysis.max_exclusion_difference` per-arm attrition checks.
+- **Scoring & analysis:** `correctness@10`, `code-quality@9`, `resource-usage@8`, `verification-effort@1` (with offline pre-fix grading), `definition-coverage@6`, `test-coverage@6`, Wilson 95% CIs for single-arm binary proportions, exact McNemar / exact sign-flip tests, pre-registered TOST equivalence (`equivalent` verdict), solvable-set primary outcomes, checkpoint discrimination readings (10%–90%), and pre-registered `analysis.max_exclusion_difference` per-arm attrition checks.
 - **Quality gates:** Ruff, strict mypy, import-linter, analyzer-scope, structure/ownership, test-integrity, feature-map, dependency-audit, tiered pre-commit/CI gates, and 99%+ line/branch coverage floors.
 
 ### Binding Architectural Rules
@@ -34,7 +34,7 @@ The Harbor-kernel reboot, Mechanics v1, repository structure reset, and **workfl
 
 Reviewing the original post-Phase-5 plan (Phases 6–10 plus open operational items) against `HEAD` and Raidar's core objective surfaced four key adjustments that shape the revised plan below:
 
-1. **Same-agent workflow A/Bs already run mechanically today (`varies: []`).** What actually blocks *citable* workflow A/B verdicts is **not** `varies` or Docker image layering — it is (a) missing equivalence testing (TOST) + lab controls (Phase 9), (b) unclassified provider failures and dual validity paths (Phase 6), and (c) having a real workflow lever to test (`raidar/test-evidence`, Phase 10a).
+1. **Same-agent workflow A/Bs already run mechanically today (`varies: []`).** What actually blocks _citable_ workflow A/B verdicts is **not** `varies` or Docker image layering — it is (a) missing equivalence testing (TOST) + lab controls (Phase 9), (b) unclassified provider failures and dual validity paths (Phase 6), and (c) having a real workflow lever to test (`raidar/test-evidence`, Phase 10a).
 2. **Pull Phase 9's statistical core and Phase 8's Wilson 95% CIs forward ahead of everything else.** Pure stdlib/Python work with zero LLM spend and zero RT7 impact; directly unlocks citable A/B verdicts once controls run.
 3. **Avoid an unplanned 6-hour RT7 problem revalidation on `contract/uv.py`.** `grading/resolver.py` imports `locked_uv` from `raidar.contract.uv`, so editing `contract/uv.py` changes `grader_implementation_sha256` and invalidates all 9 problem pins. Batch that fix into the next planned revalidation (Workstream 6), rather than triggering an isolated revalidation now.
 4. **Drop or defer low-ROI / obsoleted ceremony from original Phases 7 & 8:**
@@ -49,35 +49,34 @@ Reviewing the original post-Phase-5 plan (Phases 6–10 plus open operational it
 
 Ordered by impact on citable workflow comparisons and dependency safety.
 
-### Workstream 1 — Hygiene & Ledger Reconciliation (No LLM spend, no RT7 impact)
+### Workstream 1 — Hygiene & Ledger Reconciliation (Complete — No LLM spend, no RT7 impact)
 
-- [ ] **Close `umask 022;` test gap:** Stop stripping `"umask 022; "` in unit fakes (`orchestrator/tests/test_trial_provisioning.py`, `test_trial_provision_outcomes.py`), assert the prefix explicitly, and add a `security-gate` Docker check asserting provisioned trees in `engine/trial/provision.py` have `(mode & 0o002) == 0`.
-- [ ] **Reconcile tracked ledger records:**
-  - Update [lab/ledger/remedies/M-001.md](../lab/ledger/remedies/M-001.md) (`home` → `raidar/test-evidence@1`, contrast against `raidar/verify` with no coverage minimum).
-  - Reconcile [lab/ledger/faults/FCR-004.md](../lab/ledger/faults/FCR-004.md) (addressed by `declared-wheels/1`) once verified on a trial, and refresh stale `docs/reboot/` citation strings in `lab/ledger/` to archive/commit references.
+- [x] **Close `umask 022;` test gap:** Stopped stripping `"umask 022; "` in unit fakes (`orchestrator/tests/test_trial_provisioning.py`, `test_trial_provision_outcomes.py`), asserted the prefix explicitly, and added a `security-gate` Docker check asserting provisioned trees in `engine/trial/provision.py` have `(mode & 0o002) == 0`.
+- [x] **Reconcile tracked ledger records & stale citations:**
+  - Updated [lab/ledger/remedies/M-001.md](../lab/ledger/remedies/M-001.md) (`home` → `raidar/test-evidence@1`, contrast against `raidar/verify` with no coverage minimum) and relaxed `RemedyRecord.home` to accept `<ns>/<name>@<N>`.
+  - Transitioned [lab/ledger/faults/FCR-004.md](../lab/ledger/faults/FCR-004.md) to `targeted` (`declared-wheels/1`, awaiting live trial verification), regenerated `lab/ledger/README.md`, and refreshed all stale `docs/reboot/*` and `split-design.md` citations to `raidar@c673718f:...`.
 
-### Workstream 2 — Statistical Core & Lab Control Specs (No LLM spend, no RT7 impact)
+### Workstream 2 — Statistical Core (Core Complete; Controls Deferred to WS5)
 
-*Pulled forward from original Phases 8 & 9 to unblock citable workflow verdicts:*
+_Pulled forward from original Phases 8 & 9 to unblock citable workflow verdicts:_
 
-- [ ] **Wilson 95% confidence intervals** for single-arm solve rates in `orchestrator/src/raidar/evaluation/analysis/stats.py` and report rendering.
-- [ ] **Equivalence testing (TOST) + `equivalent` verdict:** Add pre-registered equivalence margin `δ` to `AnalysisSpec` (`design/experiment/schema.py`), compute TOST in `evaluation/analysis/stats.py` and `effects.py`, and render `equivalent` alongside `improved`, `worse`, `inconclusive`, and `insufficient` in `markdown.py`.
-- [ ] **Discrimination reading:** Report per-problem/per-agent share of checkpoints strictly between 10% and 90% solve rate in `evaluation/analysis/report.py` and `markdown.py`, flagging ceiling and wall problems.
-- [ ] **Range audit helper:** Compute observed solvable-set solve-rate range and variance from stored validation/job oracle records so experiment `attempts` and margins are sized from evidence.
-- [ ] **Control experiment definitions:** Add `lab/workflows/raidar/degraded-control/` (deliberately degraded build prompt) and locked A/A control + degraded control `ab-test` specs on clean problems (excluding `mocked_http`/`datagate` until Workstream 6).
+- [x] **Wilson 95% confidence intervals** for independent per-trial single-arm binary proportions (`stats.py`, `curves.py`, `ranking.py`).
+- [x] **Equivalence testing (TOST) + `equivalent` verdict:** Pre-registered per-metric `equivalence_margins` in `AnalysisSpec` (`design/experiment/schema.py`, CLI `--equivalence-margin`), Newcombe-Wilson paired CI for binary outcomes and paired Student-t (with `SE == 0` guard) for continuous/aggregate outcomes (`stats.py`, `effects.py`), rendering `equivalent` in `markdown.py` and `review-surface`.
+- [x] **Discrimination reading:** Per-problem solvable-set checkpoint solve-rate share strictly between 10% and 90% (`curves.py`, `report.py`, `markdown.py`), flagging ceiling/wall problems and suppressing `<5` trials as underpowered.
+- [ ] **Range audit helper (deferred to WS5):** Defer until real-model trial stores exist (`.validation.json` holds only 100%/0% reference oracle runs).
+- [ ] **Control experiment definitions (deferred to WS5):** Defer `lab/workflows/raidar/degraded-control/` (irreversible `lab/releases.yaml` registration) and A/A + degraded control specs until after workflow primitive simplification.
 
-### Workstream 3 — Health Unification (Streamlined Phase 6; No LLM spend, no RT7 impact)
+### Workstream 3 — Health Unification (Complete — No LLM spend, no RT7 impact)
 
-- [ ] **Explicit `not_applicable` health status:** Add `not_applicable` to `HealthStatus` (`engine/health/model.py`) and emit it in `engine/health/evidence.py` for un-locked primitives instead of `pass` with `"not applicable: ..."` detail.
-- [ ] **Sole validity producer:** Fold `engine/trial/collect.py`'s 9 `ExecutionValidity` checks into `engine/health/audit.py` so `health.json` is the single validity producer and `ExecutionValidity` is a pure projection of `HealthReport` (review-surface consumes only `run.valid` / `validity_rate`, so UI contracts stay intact).
-- [ ] **Unified `L` limit registry & `P6`:** Unify `HOST_LIMITS` (`contract/activity.py`) with `agent_s`, `agent_setup_s`, `verifier_s`, and `idle_s` so every kill/timeout cites a registered limit ID; add `P6` over `RunScopedDockerEnvironment._sandbox_env_names` to verify no secret/proxy var names enter sandbox records.
-- [ ] **Structured provider-failure classification (no retry):** Add a narrow `provider_failure(turn_dir)` hook on the native agent protocol (`subject/agent/protocol.py`, `codex_audit.py`, `claude_audit.py`) parsing structured error envelopes (`type == "error"` / `is_error` with HTTP/auth/quota/rate-limit codes) alongside Harbor step exceptions, backed by captured failure fixtures. Classify as infrastructure failure (excluded within the 20% cap + per-arm exclusion-difference bound), never as a silent score `0`.
-- [ ] **Retire `process-compliance@12` scorer into health readings:**
-  - Decide whether `evaluation/analysis/manipulation.py` drops `tests_run_before_finish` / `plan_written` (keeping `verification-effort`'s `gate_clean_at_step_end`) or reads them from health readings.
-  - Move process-check metrics into health readings, delete `scoring/process_checks/` and its registry entries, and update/relock the 6 `lab/experiments/smoke/python__forge__*/` specs in the same cutover.
-- *(Note: per-arm exclusion reporting and `max_exclusion_difference` refusal are already implemented; avoid cosmetic W3–W10 → G/S check-ID churn unless adding missing coverage such as G bypass/protected-path integrity checks.)*
+- [x] **Explicit `not_applicable` health status:** Added `not_applicable` to `HealthStatus` (`engine/health/model.py`), emitted it in `engine/health/evidence.py`, `check_p8`, and `check_h_provider`, and widened `raidar health` output.
+- [x] **Sole validity producer:** Folded `collect.py`'s 9 `ExecutionValidity` checks into `engine/health/base.py` (`E1`–`E9`, projected via `validity_from_health` while keeping `lab_checks` for `evaluation/review/projection/gates.py` and `runner_exception`/`target_reachable`/`health_audit` fallback); broke the `TargetGuard.review` ↔ `check_h_target` cycle via `raidar-target-reap.json`.
+- [x] **Unified `L` limit registry, wired `host_window` calls, & `P6`:** Unified `HOST_LIMITS` and `PHASE_LIMITS` (`limit.agent`, `limit.agent_setup`, `limit.verifier`, `limit.idle`) in `contract/activity.py` (preserving `job.json["effective_limits"]` keys), wired the missing `host_window` calls (`idle.install`, `idle.tool`, `idle.gate`) in `subject/primitive/{install,site,gate}.py`, and added `P6` over `raidar-secret-isolation.json` (wired into `health_isolation`).
+- [x] **Structured provider-failure classification (no retry):** Added `provider_failure(turn_dir)` across `NativeAgent`, `codex_audit.py` (with recovered-reconnect guard), `claude_audit.py` (excluding agent outcomes `error_max_turns` / `error_max_budget_usd` / context limits), `WorkflowRunner` (short-circuiting on dead provider), `collect.py`, and `H-provider` health check / fault candidates.
+- [x] **Retired `process-compliance@12`:** Deleted `scoring/process_checks/`, kept `evaluation/analysis/manipulation.py` backed by `verification-effort@1` (`gate_clean_at_step_end`), moved the v1 Jev shadow manifest fixture into tests, and updated/relocked the 6 `lab/experiments/smoke/python__forge__*/` specs.
 
-### Workstream 4 — `raidar/test-evidence` Stage Package (Phase 10a; No LLM spend, no RT7 impact)
+### Workstream 4 — `raidar/test-evidence` Stage Package (Deferred Pending Workflow Simplification)
+
+_Deferred until after the upcoming workflow-primitive simplification (also requires adding `fixtures/<case>/base/` support to `stage_check.py` so `changed-lines` diffs against a populated base commit rather than an empty repo):_
 
 - [ ] **Author `lab/stages/raidar/test-evidence/`** as a pure `stage/1` package (`requires: {gate: gate/1}`, using existing root-owned `base` in `RAIDAR_STAGE_CONTEXT`, zero `orchestrator/src` or `raidar-contract` changes):
   - Port changed-line coverage (`changed-lines`) and hollow-test refusal (`hollow-tests`) from FXL `ac5db0f`.
@@ -87,7 +86,7 @@ Ordered by impact on citable workflow comparisons and dependency safety.
 
 ### Workstream 5 — Real-Model Smokes & Lab Controls (Gated on Owner Approval & Provider Spend)
 
-*Run on `mbp` only after Workstreams 1–4 land and owner approves model spend:*
+_Run on `mbp` only after Workstreams 1–4 land and owner approves model spend:_
 
 - [ ] **Re-verify AT1 & AT2 smokes** (`phase5-at1`, `phase5-at2`) — and AT-N1 (`python__onboarding__need-one`) if desired — confirming post-Workstream-3 health and `uv==0.13.7` / `umask 022` primitives.
 - [ ] **Run Phase 9 A/A and degraded controls** (Codex `gpt-6-luna`):
@@ -111,19 +110,19 @@ Ordered by impact on citable workflow comparisons and dependency safety.
 
 Ideas and capabilities intentionally deferred until the core workflow-comparison loop is proven in use:
 
-| Area | Scope & Trigger to Revisit |
-|---|---|
-| **Isolated sessions (`stage/2`)** | Raidar-owned `isolated-session/1` primitive (e.g. independent review stage) once context, workspace, budget, accounting, provenance, and failure semantics are specified and a registered question requires it. |
-| **Opaque (black-box) arms** | Complete-system benchmarking of pinned external systems inside the trial container (external deadline, hidden grading, `not_applicable` primitive health, never pooled with composed arms). |
-| **Additional runtime packs** | Node/TS, Go, Rust, Java, .NET — each supplying all 6 capabilities in [lab/environments/README.md](../lab/environments/README.md) plus a language verify stage package. |
-| **Cloud sandbox targets** | Harbor cloud environments (`daytona`, `modal`, `HarborEnvSandbox`) keeping hidden tests and grading on owned hosts by default. |
-| **Interactive mode evaluation** | Driving interactive TUI/plan-mode/clarification/approval workflows via a deterministic fixed-response PTY/tmux controller first (recording transcripts under `/logs/agent/`; deferring model-powered user simulators to an explicit experiment dimension). |
-| **Stage-package ecosystem** | Agent skill generator for tier 2/3 packages; remote package transports (git/OCI) & cryptographic signing; separate OS user for stage calls (isolating `CODEX_HOME/auth.json`); simultaneous multi-version package resolution. |
-| **`research-loop` experiment kind** | Automated fault-analysis → remedy proposal → candidate A/B confirmation loop (`kind: research-loop` is reserved in schema). |
-| **Jev un-parking & calibration** | Dormant since 2026-10-04 (`off`). Revisit only for a measure that cannot be made deterministic, with ≥30 blind labels (≥5 minority), frozen threshold, and wiring `scoring/judge/gating.py` into production analysis. |
-| **Additional agent adapters & SDKs** | E.g. `opencode` for same-model cross-harness robustness, or SDK-based drivers (subject to CLI-vs-SDK equivalence proof and adding `driver` to `varies`). |
-| **Per-agent Docker image targets** | Revisit splitting `lab/environments/python/image/Dockerfile` into `base-toolchain` + per-agent targets only at ≥4 harnesses; keep `install/1` owning stage tools. |
-| **Append-only JSONL ledger** | Migrate `lab/ledger/` from Markdown to append-only JSONL (with run availability, excerpts, and FXL journal history import) once experiment volume outgrows Markdown files. |
-| **Legacy test-integrity waiver burn-down** | Burn down the 128 legacy waivers in [scripts/checks/test-integrity-exceptions.json](../scripts/checks/test-integrity-exceptions.json) (97 `TEST.no-self-mocking`, 12 legacy `TEST.no-test-hooks`, plus evaluating whether the 8 `TEST.no-evasion` host skips should become readiness failures). |
-| **Perf budget scaling & re-baseline** | Add size-scaling term (`a + b·MB`) for `artifact_collection` / `snapshot_transfer` / `step_archive_gap` on realistic `/app` trees, and re-baseline scorer orchestration with real scorers. |
-| **Upstream SCB issue filing** | Optionally file the 25 unspecified `forge` assertions (documented in `lab/problems/registry/scb/forge/38d627ecf668.errata.yaml`) and `mocked_http` findings with `gabeorlanski/scb-problems`. |
+| Area                                       | Scope & Trigger to Revisit                                                                                                                                                                                                                                                        |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Isolated sessions (`stage/2`)**          | Raidar-owned `isolated-session/1` primitive (e.g. independent review stage) once context, workspace, budget, accounting, provenance, and failure semantics are specified and a registered question requires it.                                                                   |
+| **Opaque (black-box) arms**                | Complete-system benchmarking of pinned external systems inside the trial container (external deadline, hidden grading, `not_applicable` primitive health, never pooled with composed arms).                                                                                       |
+| **Additional runtime packs**               | Node/TS, Go, Rust, Java, .NET — each supplying all 6 capabilities in [lab/environments/README.md](../lab/environments/README.md) plus a language verify stage package.                                                                                                            |
+| **Cloud sandbox targets**                  | Harbor cloud environments (`daytona`, `modal`, `HarborEnvSandbox`) keeping hidden tests and grading on owned hosts by default.                                                                                                                                                    |
+| **Interactive mode evaluation**            | Driving interactive TUI/plan-mode/clarification/approval workflows via a deterministic fixed-response PTY/tmux controller first (recording transcripts under `/logs/agent/`; deferring model-powered user simulators to an explicit experiment dimension).                        |
+| **Stage-package ecosystem**                | Agent skill generator for tier 2/3 packages; remote package transports (git/OCI) & cryptographic signing; separate OS user for stage calls (isolating `CODEX_HOME/auth.json`); simultaneous multi-version package resolution.                                                     |
+| **`research-loop` experiment kind**        | Automated fault-analysis → remedy proposal → candidate A/B confirmation loop (`kind: research-loop` is reserved in schema).                                                                                                                                                       |
+| **Jev un-parking & calibration**           | Dormant since 2026-10-04 (`off`). Revisit only for a measure that cannot be made deterministic, with ≥30 blind labels (≥5 minority), frozen threshold, and wiring `scoring/judge/gating.py` into production analysis.                                                             |
+| **Additional agent adapters & SDKs**       | E.g. `opencode` for same-model cross-harness robustness, or SDK-based drivers (subject to CLI-vs-SDK equivalence proof and adding `driver` to `varies`).                                                                                                                          |
+| **Per-agent Docker image targets**         | Revisit splitting `lab/environments/python/image/Dockerfile` into `base-toolchain` + per-agent targets only at ≥4 harnesses; keep `install/1` owning stage tools.                                                                                                                 |
+| **Append-only JSONL ledger**               | Migrate `lab/ledger/` from Markdown to append-only JSONL (with run availability, excerpts, and FXL journal history import) once experiment volume outgrows Markdown files.                                                                                                        |
+| **Legacy test-integrity waiver burn-down** | Burn down the 125 waivers in [scripts/checks/test-integrity-exceptions.json](../scripts/checks/test-integrity-exceptions.json) (96 `TEST.no-self-mocking`, 21 `TEST.no-test-hooks`, plus evaluating whether the 8 `TEST.no-evasion` host skips should become readiness failures). |
+| **Perf budget scaling & re-baseline**      | Add size-scaling term (`a + b·MB`) for `artifact_collection` / `snapshot_transfer` / `step_archive_gap` on realistic `/app` trees, and re-baseline scorer orchestration with real scorers.                                                                                        |
+| **Upstream SCB issue filing**              | Optionally file the 25 unspecified `forge` assertions (documented in `lab/problems/registry/scb/forge/38d627ecf668.errata.yaml`) and `mocked_http` findings with `gabeorlanski/scb-problems`.                                                                                     |

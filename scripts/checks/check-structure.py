@@ -97,7 +97,6 @@ RAIDAR_PACKAGES: dict[str, frozenset[str]] = {
             "framework",
             "correctness",
             "code_quality",
-            "process_checks",
             "verification_effort",
             "resource_usage",
             "judge",

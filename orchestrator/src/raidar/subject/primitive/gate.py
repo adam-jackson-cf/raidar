@@ -1,24 +1,13 @@
 """``gate/1``: package-contributed checks the agent commits through, sealed record-only.
 
-A package's ``gate`` entries become checks of one gate per checkpoint: free names (a conventional
-command runs with its argv unmodified; the reserved ``pytest`` kind records every collected test's
-outcome and passes only with at least one collected test and none failed), ``before``
-prerequisites that run first and prevent every other check while they refuse, and a ``watch``
-directory of stage state the gate proves it left alone. The checks run in the trusted gate payload
-(:mod:`raidar.subject.primitive.gate_tool`) as the agent's user, never root: from the agent's own
-``git commit`` (the hook; the agent can write its log, so what it records is a reading) and at the
-seal, the authoritative run after
-each turn. The seal only records the verdict, the work tree it judged and the workspace digest: it
-never stages, commits, restores or repairs the agent's work. With ``max_fix_rounds`` above zero the
-workspace is snapshotted host-side before each fix turn (the pre-fix tree).
-
-**Attribution.** A gate error is judged against the gate's own run over the starting workspace
-(the *canary*): a canary that cannot run invalidates the trial (instrument). After a passing
-canary, an agent's check that exits 126 or 127, is killed or exceeds its timeout is the agent's
-outcome (``agent_error``), never invalidity; a check whose tool cannot start, a changed installed
-tool tree, a missing record or a failed container exec is an integrity failure.
-
-Every container command goes through :mod:`raidar.subject.primitive.calls`.
+A package's ``gate`` entries become checks of one gate per checkpoint: free names (conventional
+commands run unmodified; ``pytest`` passes only with ≥1 collected test and none failed), ``before``
+prerequisites, and a ``watch`` directory the gate proves it left alone. Checks run in
+:mod:`raidar.subject.primitive.gate_tool` as the agent's user, never root, at commit hook and at
+the authoritative post-turn seal (record-only). When ``max_fix_rounds > 0``, host snapshots the
+pre-fix tree. A failing canary is an instrument error; after a passing canary, agent check exits
+126/127/killed/timeout are ``agent_error``, while unrunnable tools, tool tamper, or exec failures
+are integrity failures. Every container command goes through :mod:`raidar.subject.primitive.calls`.
 """
 
 from __future__ import annotations
@@ -33,6 +22,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, Protocol
 
+from raidar.contract.activity import host_window
 from raidar.contract.snapshot import SNAPSHOT_EXCLUDES, tree_digest
 from raidar.subject.primitive import calls, gate_tool
 from raidar.subject.primitive.gate_outputs import CheckOutputs
@@ -591,28 +581,33 @@ class GateRun:
 
     # before the agent starts ---------------------------------------------------------------
 
+    def _gate_limit_s(self) -> float:
+        return float(max(300, sum(c.timeout_s for p in self.packages for c in p.checks) + 60))
+
     async def prepare(self, session_paths: Sequence[str] = ()) -> None:
         """Install the gate, check it and run the canary (``GateInvalidError``)."""
-        self.records.mkdir(parents=True, exist_ok=True)
-        if self.paths.trusted_root == calls.TRUSTED_ROOT:
-            await calls.ensure_trusted(self.environment)  # the supervisor every check runs under
-        facts = await self._ops.facts()
-        command = shlex.join(self.paths.command)
-        hook = f"#!/bin/sh\nexec {command} hook --config {self.paths.config}\n"
-        configuration = gate_config(
-            self.paths, self.packages, facts, hook_sha256=_sha256(hook), session_paths=session_paths
-        )
-        await self._ops.install(facts, hook, configuration)
-        found = last_json(await self._agent(shlex.join(self._ops.argv("workspace-setup"))))
-        if found is None or "base" not in found:
-            raise GateInvalidError("integrity", f"no base commit from the workspace setup: {found}")
-        self.base = str(found["base"])
-        await self._ops.publish_contexts(self.packages, self.base)
-        await self._check_setup()
-        await self._run_canary()
-        if self.settings.baseline:
-            await self._run_baseline()
-        await self._verify_tools("before the agent started")
+        env = self.environment
+        with host_window(env, "idle.gate", self._gate_limit_s()):
+            self.records.mkdir(parents=True, exist_ok=True)
+            if self.paths.trusted_root == calls.TRUSTED_ROOT:
+                await calls.ensure_trusted(env)
+            facts, cmd = await self._ops.facts(), shlex.join(self.paths.command)
+            hook = f"#!/bin/sh\nexec {cmd} hook --config {self.paths.config}\n"
+            cfg = gate_config(
+                self.paths, self.packages, facts,
+                hook_sha256=_sha256(hook), session_paths=session_paths,
+            )  # fmt: skip
+            await self._ops.install(facts, hook, cfg)
+            found = last_json(await self._agent(shlex.join(self._ops.argv("workspace-setup"))))
+            if found is None or "base" not in found:
+                raise GateInvalidError("integrity", f"no base commit: {found}")
+            self.base = str(found["base"])
+            await self._ops.publish_contexts(self.packages, self.base)
+            await self._check_setup()
+            await self._run_canary()
+            if self.settings.baseline:
+                await self._run_baseline()
+            await self._verify_tools("before the agent started")
 
     async def _check_setup(self) -> None:
         """Deterministic facts, no agent code run: a failed row is an instrument failure."""
@@ -660,26 +655,29 @@ class GateRun:
 
     async def seal(self, after: str) -> GateOutcome:
         """Reap leftovers, run the seal as the agent's user and attribute its record."""
-        await self._ops.reap(self.evidence)
-        await self._copy_hook_log(f"{after}/hook-runs.jsonl", after)
-        intact = await self._tools_intact(f"before the seal after {after}")
-        run = len(self.evidence.gates) + 1
-        args = self._ops.argv("seal", "--run", str(run), "--after", after, "--base", str(self.base))
-        watched = gate_tool.watches(watched_state(self.packages))
-        before = [await self._ops.snapshot(directory) for _, directory, _ in watched]
-        result = await calls.trusted_exec(self.environment, shlex.join(args))
-        after_snaps = [await self._ops.snapshot(directory) for _, directory, _ in watched]
-        record = last_json(result.stdout or "") or _missing_seal_record(run, after, result)
-        record["record"] = f"{RECORD_DIR}/gate-{run}.json"
-        _record_witness(self.evidence, record, watched, (before, after_snaps), after)
-        await self._kept(self.outputs.keep(record.get("checks"), f"seal-{run}"))
-        intact = await self._tools_intact(f"after the seal after {after}") and intact
-        await self._copy_hook_log(f"{after}/hook-runs.jsonl", f"{after} (after the seal)")
-        attribution, reason = attribute(record, tools_intact=intact)
-        record["attribution"], record["attribution_reason"] = attribution.value, reason
-        _write_record_json(self.records, f"gate-{run}.json", record)
-        self.evidence.gates.append(record)
-        return GateOutcome(attribution, record, reason)
+        with host_window(self.environment, "idle.gate", self._gate_limit_s()):
+            await self._ops.reap(self.evidence)
+            await self._copy_hook_log(f"{after}/hook-runs.jsonl", after)
+            intact = await self._tools_intact(f"before the seal after {after}")
+            run = len(self.evidence.gates) + 1
+            args = self._ops.argv(
+                "seal", "--run", str(run), "--after", after, "--base", str(self.base)
+            )
+            watched = gate_tool.watches(watched_state(self.packages))
+            before = [await self._ops.snapshot(d) for _, d, _ in watched]
+            result = await calls.trusted_exec(self.environment, shlex.join(args))
+            after_snaps = [await self._ops.snapshot(d) for _, d, _ in watched]
+            record = last_json(result.stdout or "") or _missing_seal_record(run, after, result)
+            record["record"] = f"{RECORD_DIR}/gate-{run}.json"
+            _record_witness(self.evidence, record, watched, (before, after_snaps), after)
+            await self._kept(self.outputs.keep(record.get("checks"), f"seal-{run}"))
+            intact = await self._tools_intact(f"after the seal after {after}") and intact
+            await self._copy_hook_log(f"{after}/hook-runs.jsonl", f"{after} (after the seal)")
+            attribution, reason = attribute(record, tools_intact=intact)
+            record["attribution"], record["attribution_reason"] = attribution.value, reason
+            _write_record_json(self.records, f"gate-{run}.json", record)
+            self.evidence.gates.append(record)
+            return GateOutcome(attribution, record, reason)
 
     async def retain_prefix(self, fix_round: int) -> dict[str, Any] | None:
         """Snapshot the workspace a fix turn starts from (only when fix rounds are allowed)."""

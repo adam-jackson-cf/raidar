@@ -71,16 +71,6 @@
       "reason": "Legacy test-only symbol waiver recorded at gate adoption; burn down in product PR"
     },
     {
-      "path": "orchestrator/src/raidar/scoring/process_checks/work_session.py",
-      "rule": "TEST.no-test-hooks",
-      "reason": "Product code names subject test-runner vocabulary (pytest/test metrics), not a test hook"
-    },
-    {
-      "path": "orchestrator/src/raidar/scoring/process_checks/work_tests.py",
-      "rule": "TEST.no-test-hooks",
-      "reason": "Product code names subject test-runner vocabulary (pytest/test metrics), not a test hook"
-    },
-    {
       "path": "orchestrator/src/raidar/scoring/test_coverage/__init__.py",
       "rule": "TEST.no-test-hooks",
       "reason": "Product code names subject test-runner vocabulary (pytest/test metrics), not a test hook"
@@ -457,11 +447,6 @@
     },
     {
       "path": "orchestrator/tests/test_problem_validation_decisions.py",
-      "rule": "TEST.no-self-mocking",
-      "reason": "Legacy self-mocking waiver recorded at gate adoption; burn down by injecting collaborators"
-    },
-    {
-      "path": "orchestrator/tests/test_process_compliance.py",
       "rule": "TEST.no-self-mocking",
       "reason": "Legacy self-mocking waiver recorded at gate adoption; burn down by injecting collaborators"
     },

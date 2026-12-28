@@ -65,8 +65,8 @@ Still needs refining:
   mechanism, arm, attempt) would make the analysis repeatable.
 - **Hidden-test firewall checks** are a judgement call recorded in prose; there
   is no mechanical check that an agent or workflow file is free of verifier literals.
-- **Process-check vocabulary.** `process-compliance@1` checks are fixed in
-  code (`tests_run_before_finish`, `plan_written`); the runbooks cannot yet
-  declare which checks a candidate is expected to move.
+- **Manipulation-check vocabulary.** `verification-effort@1` reports host-written
+  `gate/1` seals (`gate_clean_at_step_end`); runbooks do not yet declare custom
+  per-candidate manipulation checks beyond that.
 - **Status lifecycle across experiments**: a record targeted by an experiment
   that is never run has no expiry rule.

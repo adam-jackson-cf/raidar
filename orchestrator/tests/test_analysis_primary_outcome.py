@@ -51,7 +51,6 @@ from raidar.evaluation.analysis.sources import (
 )
 from raidar.scoring.catalog.outcomes import (
     PRIMARY_FROM_LOCK,
-    PROCESS_COMPLIANCE_REF,
     RAW_COUNTERPART,
     SOLVE_RATE,
     SOLVE_RATE_ERRATA,
@@ -249,19 +248,19 @@ def test_the_lock_declared_verification_effort_scorer_is_read() -> None:
 
 
 @pytest.mark.parametrize("declared", [True, False])
-def test_the_manipulation_check_exists_only_for_a_declared_process_compliance_scorer(
+def test_the_manipulation_check_exists_only_for_a_declared_verification_effort_scorer(
     declared: bool,
 ) -> None:
     outcomes = paired_arms(SOLVE_RATE, [0.25] * 5, [0.5] * 5)
-    process = {outcome.trial_id: None for outcome in outcomes} if declared else None
-    loaded = dataclasses.replace(inputs(outcomes, 5), process_results=process)
+    gate = {outcome.trial_id: None for outcome in outcomes} if declared else None
+    loaded = dataclasses.replace(inputs(outcomes, 5), gate_results=gate)
 
     (comparison,) = analyse(loaded, SETTINGS).comparisons
 
     if not declared:
         assert comparison.manipulation is None
     else:
-        # No trial has a trajectory, so no check is decided in either arm.
+        # No trial has a gate record, so no check is decided in either arm.
         assert comparison.manipulation is not None
         assert comparison.manipulation.verdict == "insufficient_data"
 
@@ -718,28 +717,19 @@ def test_loading_assembles_jobs_plan_and_the_pinned_sets_of_the_planned_steps(
     assert loaded.spec_determinacy == {PROBLEM: {"audited": 4}, other: {}}
     assert loaded.pooling is not None
     assert loaded.pooling.unmeasured == ("run-1", "run-2")
-    assert (loaded.dev_job, loaded.process_results, loaded.gate_results) == (None, None, None)
-    assert (loaded.process_scorer, loaded.gate_scorer) == (None, None)
+    assert (loaded.dev_job, loaded.gate_results) == (None, None)
+    assert loaded.gate_scorer is None
 
 
-@pytest.mark.parametrize(
-    "declared",
-    [
-        [],
-        [PROCESS_COMPLIANCE_REF],
-        [VERIFICATION_EFFORT_REF],
-        [PROCESS_COMPLIANCE_REF, VERIFICATION_EFFORT_REF],
-    ],
-)
-def test_loading_reads_process_and_gate_results_only_for_the_declared_scorers(
+@pytest.mark.parametrize("declared", [[], [VERIFICATION_EFFORT_REF]])
+def test_loading_reads_gate_results_only_for_the_declared_scorer(
     monkeypatch: pytest.MonkeyPatch, declared: list[str]
 ) -> None:
     lock = analysis_lock(["correctness@10", *declared])
     job = _toy_job("run-1", lock)
-    process, gate = _stored(1.0), _stored(2.0)
+    gate = _stored(2.0)
     results: dict[str, dict[str, AssessResult | None]] = {
-        record.trial.trial_id: {PROCESS_COMPLIANCE_REF: process, VERIFICATION_EFFORT_REF: gate}
-        for record in job.records
+        record.trial.trial_id: {VERIFICATION_EFFORT_REF: gate} for record in job.records
     }
     seen: list[tuple[str, ...]] = []
 
@@ -747,10 +737,8 @@ def test_loading_reads_process_and_gate_results_only_for_the_declared_scorers(
 
     assert set(seen) == {("correctness@10", *declared)}
     trial_ids = [record.trial.trial_id for record in job.records]
-    has_process, has_gate = PROCESS_COMPLIANCE_REF in declared, VERIFICATION_EFFORT_REF in declared
-    assert loaded.process_results == (dict.fromkeys(trial_ids, process) if has_process else None)
+    has_gate = VERIFICATION_EFFORT_REF in declared
     assert loaded.gate_results == (dict.fromkeys(trial_ids, gate) if has_gate else None)
-    assert loaded.process_scorer == (PROCESS_COMPLIANCE_REF if has_process else None)
     assert loaded.gate_scorer == (VERIFICATION_EFFORT_REF if has_gate else None)
 
 

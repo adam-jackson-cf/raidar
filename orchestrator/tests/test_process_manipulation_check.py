@@ -1,9 +1,8 @@
-"""Manipulation check: guided vs baseline process-compliance separation."""
+"""Manipulation check: guided vs baseline verification-effort separation."""
 
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
 
 import pytest
 
@@ -14,89 +13,62 @@ from raidar.evaluation.analysis.manipulation import (
     permutation_p,
 )
 from raidar.scoring.catalog.builtin import default_scorer_registry
-from raidar.scoring.catalog.checks import DEFAULT_CHECKS, PROCESS_COMPLIANCE_REFS
+from raidar.scoring.catalog.checks import DEFAULT_CHECKS, GATE_CLEAN, VERIFICATION_EFFORT_REFS
 from raidar.scoring.framework.manifest import Tier
-from raidar.scoring.framework.result import (
-    TRAJECTORY_SUBJECT,
-    AssessResult,
-    AssessStatus,
-    Observation,
-)
+from raidar.scoring.framework.result import AssessResult, AssessStatus, Observation
 from raidar.scoring.framework.store import AssessmentStore
-from raidar.scoring.process_checks.manifest import PROCESS_COMPLIANCE
+from raidar.scoring.verification_effort.manifest import VERIFICATION_EFFORT
 from tests.scorer_support import assess_fixed, traced_memory_context
-from tests.trace_trial_support import (
-    TracedStep,
-    agent_step,
-    codex_exec,
-    codex_patch,
-    trajectory,
-)
-
-TESTS = "tests_run_before_finish"
-PLAN = "plan_written"
+from tests.trace_trial_support import TracedStep, agent_step, trajectory
 
 
-def _result(tests: list[float | None], plan: list[float | None]) -> AssessResult:
-    """A trajectory's process-compliance result; None is an undecided checkpoint."""
-    observations = []
-    for metric, values in ((TESTS, tests), (PLAN, plan)):
-        for index, value in enumerate(values, 1):
-            observations.append(
-                Observation(
-                    metric=metric,
-                    subject=f"checkpoint_{index}",
-                    status=AssessStatus.OK,
-                    value=value,
-                )
-                if value is not None
-                else Observation(
-                    metric=metric,
-                    subject=f"checkpoint_{index}",
-                    status=AssessStatus.NOT_APPLICABLE,
-                    reason="no source edit in the step",
-                )
-            )
-    observations.append(
+def _result(values: list[float | None]) -> AssessResult:
+    """A trajectory's verification-effort result; None is an undecided checkpoint."""
+    observations = tuple(
         Observation(
-            metric="compliance_rate",
-            subject=TRAJECTORY_SUBJECT,
-            status=AssessStatus.NOT_APPLICABLE,
-            reason="fixture",
+            metric=GATE_CLEAN,
+            subject=f"checkpoint_{index}",
+            status=AssessStatus.OK,
+            value=value,
         )
+        if value is not None
+        else Observation(
+            metric=GATE_CLEAN,
+            subject=f"checkpoint_{index}",
+            status=AssessStatus.NOT_APPLICABLE,
+            reason="no gate in the step",
+        )
+        for index, value in enumerate(values, 1)
     )
     measured = any(item.status is AssessStatus.OK for item in observations)
     return AssessResult(
         status=AssessStatus.OK if measured else AssessStatus.NOT_APPLICABLE,
         reason=None if measured else "fixture has no decided check",
-        observations=tuple(observations),
+        observations=observations,
     )
 
 
 def test_a_guided_arm_that_complies_is_separated_from_baseline() -> None:
-    guided = [_result([1.0, 1.0], [1.0, None]) for _ in range(5)]
-    baseline = [_result([0.0, 1.0], [0.0, 0.0]) for _ in range(4)] + [
-        _result([0.0, 0.0], [None, None])
-    ]
+    guided = [_result([1.0, 1.0]) for _ in range(5)]
+    baseline = [_result([0.0, 1.0]) for _ in range(4)] + [_result([None, None])]
     report = manipulation_check(
         {"guided": guided, "baseline": baseline}, guided="guided", baseline="baseline"
     )
 
     assert report.verdict is Separation.SEPARATED
-    tests, plan = report.checks
-    assert (tests.check, tests.verdict) == (TESTS, Separation.SEPARATED)
-    assert tests.p_value == pytest.approx(1 / 252)
-    assert tests.method == "exact-permutation"
+    (check,) = report.checks
+    assert (check.check, check.verdict) == (GATE_CLEAN, Separation.SEPARATED)
+    assert check.p_value == pytest.approx(1 / 126)
+    assert check.method == "exact-permutation"
     # Trials without a decided checkpoint are not units.
-    assert (plan.guided.trials, plan.baseline.trials) == (5, 4)
-    assert plan.verdict is Separation.SEPARATED
+    assert (check.guided.trials, check.baseline.trials) == (5, 4)
 
 
 def test_arms_that_behave_alike_are_reported_not_separated() -> None:
-    same = [_result([1.0, 0.0], [1.0, 0.0]) for _ in range(6)]
+    same = [_result([1.0, 0.0]) for _ in range(6)]
     reversed_arms = {
-        "guided": [_result([0.0], [0.0]) for _ in range(5)],
-        "baseline": [_result([1.0], [1.0]) for _ in range(5)],
+        "guided": [_result([0.0]) for _ in range(5)],
+        "baseline": [_result([1.0]) for _ in range(5)],
     }
     alike = manipulation_check({"g": same, "b": same}, guided="g", baseline="b")
     assert alike.verdict is Separation.NOT_SEPARATED
@@ -107,16 +79,14 @@ def test_arms_that_behave_alike_are_reported_not_separated() -> None:
 
 def test_too_little_data_is_reported_as_such() -> None:
     tiny = manipulation_check(
-        {"g": [_result([1.0], [1.0])], "b": [_result([0.0], [0.0])]}, guided="g", baseline="b"
+        {"g": [_result([1.0])], "b": [_result([0.0])]}, guided="g", baseline="b"
     )
     assert tiny.verdict is Separation.INSUFFICIENT_DATA
     assert tiny.checks[0].min_p_value == pytest.approx(0.5)
-    # Ties count: with binary shares many relabellings are as extreme as the most extreme.
     tied = manipulation_check(
         {
-            "g": [_result([1.0], [1.0]) for _ in range(5)],
-            "b": [_result([1.0], [1.0]) for _ in range(2)]
-            + [_result([0.0], [0.0]) for _ in range(3)],
+            "g": [_result([1.0]) for _ in range(5)],
+            "b": [_result([1.0]) for _ in range(2)] + [_result([0.0]) for _ in range(3)],
         },
         guided="g",
         baseline="b",
@@ -125,13 +95,13 @@ def test_too_little_data_is_reported_as_such() -> None:
     assert tied.checks[0].verdict is Separation.NOT_SEPARATED
     assert "tied shares" in tied.checks[0].reason
     undecided = manipulation_check(
-        {"g": [_result([None], [None])], "b": [_result([0.0], [0.0])]},
+        {"g": [_result([None])], "b": [_result([0.0])]},
         guided="g",
         baseline="b",
-        checks=[TESTS],
+        checks=[GATE_CLEAN],
     )
     assert undecided.checks[0].verdict is Separation.INSUFFICIENT_DATA
-    with pytest.raises(ValueError, match="no process-compliance results"):
+    with pytest.raises(ValueError, match="no verification-effort results"):
         manipulation_check({"g": []}, guided="g", baseline="b")
     with pytest.raises(ValueError, match="at least one check"):
         manipulation_check({"g": [], "b": []}, guided="g", baseline="b", checks=[])
@@ -148,45 +118,35 @@ def test_large_arms_use_a_deterministic_sampled_permutation() -> None:
     assert min_p < p_value
 
 
-def _trial_trace(tested: bool) -> dict[str, Any]:
-    calls = [agent_step(1, codex_patch("e1", "app/main.py"))]
-    if tested:
-        calls.append(agent_step(2, codex_exec("t1", "pytest")))
-    return trajectory(*calls)
-
-
 def test_default_checks_are_deterministic_metrics_of_the_default_scorer() -> None:
-    # Jev parked (2026-10-04): the defaults read only deterministic process-compliance
-    # metrics; an undetermined check is never ``ok``, so it never enters a share.
-    metrics = {metric.id: metric for metric in PROCESS_COMPLIANCE.metrics}
+    metrics = {metric.id: metric for metric in VERIFICATION_EFFORT.metrics}
     assert set(DEFAULT_CHECKS) <= set(metrics)
     assert {metrics[check].tier for check in DEFAULT_CHECKS} == {Tier.DETERMINISTIC}
-    assert (PROCESS_COMPLIANCE.ref,) == PROCESS_COMPLIANCE_REFS
+    assert (VERIFICATION_EFFORT.ref,) == VERIFICATION_EFFORT_REFS
 
 
-@pytest.mark.parametrize("ref", ["process-compliance@12"])
-def test_arm_results_load_from_the_assessment_store(tmp_path: Path, ref: str) -> None:
+def test_arm_results_load_from_the_assessment_store(tmp_path: Path) -> None:
     registry = default_scorer_registry()
     store = AssessmentStore(tmp_path / "store")
+    ref = VERIFICATION_EFFORT.ref
     keys: dict[str, list[str]] = {"guided": [], "baseline": []}
-    for arm, tested in (("guided", True), ("baseline", False)):
-        for index in range(3):
-            ctx = traced_memory_context(
-                tmp_path / f"{arm}-{index}",
-                [TracedStep("checkpoint_1", trace=_trial_trace(tested))],
-            )
-            record = assess_fixed(store, registry.get(ref), ctx, trial=f"{arm}-{index}")
-            keys[arm].append(record.key)
+    for arm in ("guided", "baseline"):
+        ctx = traced_memory_context(
+            tmp_path / f"{arm}-0",
+            [TracedStep("checkpoint_1", trace=trajectory(agent_step(1, message="done")))],
+        )
+        record = assess_fixed(store, registry.get(ref), ctx, trial=f"{arm}-0")
+        keys[arm].append(record.key)
     results = load_arm_results(store.root, keys)
-    report = manipulation_check(results, guided="guided", baseline="baseline", checks=[TESTS])
-    assert report.checks[0].difference == 1.0
-    assert report.checks[0].p_value == pytest.approx(1 / 20)
+    assert len(results["guided"]) == 1
+    assert len(results["baseline"]) == 1
 
     other = assess_fixed(
         store,
         registry.get("correctness@10"),
         traced_memory_context(
-            tmp_path / "c", [TracedStep("checkpoint_1", trace=_trial_trace(True))]
+            tmp_path / "c",
+            [TracedStep("checkpoint_1", trace=trajectory(agent_step(1, message="done")))],
         ),
         trial="c",
     )

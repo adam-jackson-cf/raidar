@@ -28,8 +28,8 @@ and return entries in the [Reconciliation result schema](reconciliation-result-s
    exploratory) and find where in the step the behaviour was decided: the graded
    snapshot line, the review-loop round diff, the session call.
 7. Read the process side from trajectories and workflow evidence: whether the
-   arm's workflow stages ran as designed (context reset, guardrail-gate records,
-   tools available), what process-compliance observed, and whether the agent's
+   arm's workflow stages ran as designed (context reset, `gate/1` records,
+   tools available), what `verification-effort@1` observed, and whether the agent's
    environment could run what the guidance asks for.
 8. Express each candidate as a reusable failure mode with one concrete example,
    a detection signal, the affected invariant, its impact on the headline

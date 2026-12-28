@@ -26,7 +26,7 @@ from raidar.evaluation.analysis.manipulation import (
 from raidar.evaluation.analysis.markdown import render_markdown
 from raidar.evaluation.analysis.outcomes import TrialOutcome, Value
 from raidar.evaluation.analysis.report import AnalysisReport, analyse
-from raidar.scoring.catalog.checks import GATE_CLEAN, PROCESS_COMPLIANCE_REFS
+from raidar.scoring.catalog.checks import GATE_CLEAN, VERIFICATION_EFFORT_REFS
 from raidar.scoring.catalog.outcomes import GATE_METRICS, VERIFICATION_EFFORT_REF, outcome_metric
 from raidar.scoring.framework.result import (
     TRAJECTORY_SUBJECT,
@@ -97,7 +97,6 @@ def _analyse(
     *,
     kind: str = "ab-test",
     gate_scorer: str | None = None,
-    process_scorer: str | None = None,
 ) -> AnalysisReport:
     gate: dict[str, AssessResult | None] = {outcome.trial_id: None for outcome in outcomes}
     analysed = dataclasses.replace(
@@ -105,7 +104,6 @@ def _analyse(
         gate_results=gate,
         kind=kind,
         gate_scorer=gate_scorer,
-        process_scorer=process_scorer,
     )
     return analyse(analysed, SETTINGS)
 
@@ -240,14 +238,11 @@ def test_the_report_runs_the_gate_check_from_the_verification_effort_scorer() ->
     assert GATE_CLEAN in render_markdown(report)
 
 
-# ---- the process outcomes ---------------------------------------------
-
 DELTA = "gate.fix_round_correctness_delta"
-STALL = "process.stall_rate"
 
 
 def _iteration_three(attempt: int, *, gated: bool) -> dict[str, float | Value]:
-    metrics = _gated(0.0) | {STALL: 0.125 * (attempt % 2) if gated else 0.25}
+    metrics = _gated(0.0)
     if gated:
         metrics[DELTA] = -0.05 * attempt
     else:
@@ -255,7 +250,7 @@ def _iteration_three(attempt: int, *, gated: bool) -> dict[str, float | Value]:
     return metrics
 
 
-def test_a_lock_reports_the_fix_round_delta_and_the_process_stall_rate() -> None:
+def test_a_lock_reports_the_fix_round_delta() -> None:
     outcomes = [
         item
         for attempt in range(5)
@@ -265,9 +260,7 @@ def test_a_lock_reports_the_fix_round_delta_and_the_process_stall_rate() -> None
         )
     ]
 
-    report = _analyse(
-        outcomes, gate_scorer=VERIFICATION_EFFORT.ref, process_scorer="process-compliance@12"
-    )
+    report = _analyse(outcomes, gate_scorer=VERIFICATION_EFFORT.ref)
 
     baseline, guided = report.arms
     assert baseline.verification_effort is not None
@@ -277,33 +270,9 @@ def test_a_lock_reports_the_fix_round_delta_and_the_process_stall_rate() -> None
     assert set(guided.verification_effort) == {metric.id for metric in GATE_METRICS}
     (comparison,) = report.comparisons
     assert DELTA not in {effect.metric for effect in comparison.gate_effects}, "r1 has none"
-    (stall,) = comparison.process_effects
-    assert (stall.metric, stall.n_pairs) == (STALL, 5)
-    assert baseline.process_outcomes is not None
-    assert baseline.process_outcomes[STALL].mean == pytest.approx(0.25)
     markdown = render_markdown(report)
     assert f"| {DELTA} |" in markdown
-
-
-def test_a_lock_without_process_compliance_has_no_process_section() -> None:
-    report = _analyse(_outcomes(baseline_gated=True), process_scorer=None)
-
-    assert all(arm.process_outcomes is None for arm in report.arms)
-    assert report.comparisons[0].process_effects == ()
-    assert "Process outcomes" not in render_markdown(report)
-
-
-def test_a_trial_reads_the_process_outcomes_its_scorer_reports() -> None:
-    from raidar.evaluation.analysis.assessed import process_metrics
-
-    stall = Observation(
-        metric="stall_rate", subject=TRAJECTORY_SUBJECT, status=AssessStatus.OK, value=0.5
-    )
-    result = AssessResult(status=AssessStatus.OK, observations=(stall,))
-
     assert DELTA in gate_metrics(None)
-    assert process_metrics(result)[STALL] == Value.ok(0.5)
-    assert process_metrics(None)[STALL].status == "unassessed"
 
 
 # ---- how the check decides ----------------------------------------------------------------
@@ -335,7 +304,7 @@ def test_one_scorers_results_are_checked_from_both_arms_or_refused() -> None:
 
     report = manipulation_check(results, guided=GUIDED, baseline=BASELINE, checks=[GATE_CLEAN])
     assert report.verdict is Separation.SEPARATED
-    with pytest.raises(ValueError, match="no process-compliance results"):
+    with pytest.raises(ValueError, match="no verification-effort results"):
         manipulation_check({GUIDED: guided}, guided=GUIDED, baseline=BASELINE)
     with pytest.raises(ValueError, match="at least one check"):
         manipulation_check(results, guided=GUIDED, baseline=BASELINE, checks=[])
@@ -348,7 +317,7 @@ def test_one_scorers_results_are_checked_from_both_arms_or_refused() -> None:
     assert mixed.verdict is Separation.NOT_SEPARATED
 
 
-def test_arm_results_load_from_assessments_of_a_process_compliance_scorer(
+def test_arm_results_load_from_assessments_of_a_verification_effort_scorer(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     ours = _signal([1.0])
@@ -357,7 +326,7 @@ def test_arm_results_load_from_assessments_of_a_process_compliance_scorer(
         scorer = type("Scorer", (), {"ref": ref})
         return type("Assessment", (), {"scorer": scorer, "result": ours})
 
-    stored = {"k1": assessment(PROCESS_COMPLIANCE_REFS[0]), "k2": assessment("correctness@10")}
+    stored = {"k1": assessment(VERIFICATION_EFFORT_REFS[0]), "k2": assessment("correctness@10")}
 
     class Store:
         def __init__(self, root: object) -> None:

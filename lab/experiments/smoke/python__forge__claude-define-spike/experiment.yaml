@@ -26,7 +26,6 @@ assessment:
       correctness@10,
       code-quality@9,
       resource-usage@8,
-      process-compliance@12,
       definition-coverage@6,
       test-coverage@6,
     ]

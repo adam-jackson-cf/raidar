@@ -35,7 +35,12 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
 from raidar.design.problem.sensitivities import known_sensitivities
-from raidar.evaluation.analysis.curves import Curve, problem_curves
+from raidar.evaluation.analysis.curves import (
+    Curve,
+    ProblemDiscrimination,
+    problem_curves,
+    problem_discrimination,
+)
 from raidar.evaluation.analysis.dependencies import (
     ReadingShare,
     arm_dependencies,
@@ -59,7 +64,6 @@ from raidar.evaluation.analysis.manipulation import (
 from raidar.evaluation.analysis.outcomes import AnalysisModel, PoolingReport, TrialOutcome
 from raidar.evaluation.analysis.ranking import RankedArm, Ranking, RankingSpec, ranking
 from raidar.evaluation.analysis.verification_effort import (
-    NO_PROCESS_NOTE,
     GateDescriptive,
     arm_descriptives,
     gate_effects,
@@ -69,7 +73,6 @@ from raidar.scoring.catalog.outcomes import (
     COST_METRICS,
     GATE_METRICS,
     OUTCOME_METRICS,
-    PROCESS_METRICS,
     RAW_COUNTERPART,
     VERIFICATION_EFFORT_REF,
     VERIFIER_DISAGREEMENTS,
@@ -114,13 +117,10 @@ class AnalysisInputs:
     planned: tuple[PlannedTrial, ...]
     outcomes: tuple[TrialOutcome, ...]
     replaced: tuple[str, ...] = ()
-    process_results: Mapping[str, AssessResult | None] | None = field(default=None)
     gate_results: Mapping[str, AssessResult | None] | None = field(default=None)
     """verification-effort results per trial when the lock declares it (else None)."""
     gate_scorer: str | None = None
     """The verification-effort ref the lock declares."""
-    process_scorer: str | None = None
-    """The process-compliance ref the lock declares; it adds the process outcomes."""
     dev_job: DevRun | None = None
     kind: str = "ab-test"
     rank_by: str | None = None
@@ -142,21 +142,6 @@ class AnalysisInputs:
         return GATE_METRICS
 
     @property
-    def process_outcomes(self) -> bool:
-        """Whether the lock declares a scorer of the ``process.*`` outcomes."""
-        return self.process_scorer is not None
-
-    @property
-    def process_label(self) -> str | None:
-        """The process-compliance version the process outcomes come from, when compared."""
-        return self.process_scorer if self.process_outcomes else None
-
-    @property
-    def process_metrics(self) -> tuple[MetricDef, ...]:
-        """The process outcomes ``process-compliance`` reports (none when undeclared)."""
-        return PROCESS_METRICS if self.process_scorer is not None else ()
-
-    @property
     def gate_label(self) -> str | None:
         """The verification-effort version the report names (None: the lock declares none)."""
         if self.gate_results is None:
@@ -175,8 +160,6 @@ class ArmSummary(AnalysisModel):
     cost_means: dict[str, float | None]
     verification_effort: dict[str, GateDescriptive] | None = None
     """Per gate metric over the arm's valid trials; None when the lock declares no scorer."""
-    process_outcomes: dict[str, GateDescriptive] | None = None
-    """Per process metric (stall rate); None when the lock declares no process-compliance."""
     verifier_diagnostics: dict[str, GateDescriptive] | None = None
     """Verifier diagnostics (grading-vs-coverage disagreements); None when none was measured."""
     dependencies: dict[str, ReadingShare] | None = None
@@ -195,8 +178,6 @@ class Comparison(AnalysisModel):
     manipulation: ManipulationReport | None = None
     gate_effects: tuple[Effect, ...] = ()
     gate_note: str | None = None
-    process_effects: tuple[Effect, ...] = ()
-    process_note: str | None = None
 
 
 class ReportSettings(AnalysisModel):
@@ -220,6 +201,7 @@ class ReportSettings(AnalysisModel):
     bootstrap_samples: int
     seed: int
     min_effects: dict[str, float]
+    equivalence_margins: dict[str, float] = {}
 
 
 class AnalysisReport(AnalysisModel):
@@ -236,8 +218,6 @@ class AnalysisReport(AnalysisModel):
     """``lock (analysis.primary_outcome)`` or the progression default it fell back to."""
     gate_scorer: str | None = None
     """The verification-effort version the gate outcomes come from, when the lock declares one."""
-    process_scorer: str | None = None
-    """The process-compliance version the process outcomes come from."""
     baseline_arm: str
     progression: str
     dev_job: DevRun | None = None
@@ -256,6 +236,7 @@ class AnalysisReport(AnalysisModel):
     """Per-problem audited assertion coverage and flags, not specification compliance."""
     pooling: PoolingReport | None = None
     """The pooling gate's outcome: unmeasured jobs, lifted refusals, timing/cost comparability."""
+    discrimination: tuple[ProblemDiscrimination, ...] = ()
     verifier_sensitivities: dict[str, list[dict[str, object]]] | None = None
     """``{problem ref: [known sensitivity]}`` from the problems registry
     (``raidar.design.problem.sensitivities``): spec-determined cases whose verdict can depend on
@@ -310,7 +291,7 @@ def _manipulation(
 ) -> ManipulationReport | None:
     return treatment_check_report(
         inputs.outcomes,
-        CheckSources(process=inputs.process_results, gate=inputs.gate_results),
+        CheckSources(gate=inputs.gate_results),
         baseline=inputs.baseline_arm,
         treatment=treatment,
         alpha=settings.alpha,
@@ -352,13 +333,6 @@ def _comparison(inputs: AnalysisInputs, treatment: str, settings: Settings) -> C
         if inputs.gate_results is not None
         else ((), None)
     )
-    processed, process_note = (
-        gate_effects(
-            slots, settings, label=label, metrics=inputs.process_metrics, note=NO_PROCESS_NOTE
-        )
-        if inputs.process_outcomes
-        else ((), None)
-    )
     return Comparison(
         baseline=inputs.baseline_arm,
         treatment=treatment,
@@ -377,8 +351,6 @@ def _comparison(inputs: AnalysisInputs, treatment: str, settings: Settings) -> C
         manipulation=_manipulation(inputs, treatment, settings),
         gate_effects=gated,
         gate_note=note,
-        process_effects=processed,
-        process_note=process_note,
     )
 
 
@@ -416,11 +388,6 @@ def _arm_summary(arm: str, inputs: AnalysisInputs, settings: Settings) -> ArmSum
             if inputs.gate_results is not None
             else None
         ),
-        process_outcomes=(
-            arm_descriptives(arm, valid, settings, inputs.process_metrics)
-            if inputs.process_outcomes
-            else None
-        ),
         verifier_diagnostics=_verifier_diagnostics(arm, valid, settings),
         dependencies=arm_dependencies(valid),
     )
@@ -456,6 +423,7 @@ def _settings_out(settings: Settings) -> ReportSettings:
         bootstrap_samples=settings.bootstrap_samples,
         seed=settings.seed,
         min_effects=dict(sorted(settings.min_effects.items())),
+        equivalence_margins=dict(sorted(settings.equivalence_margins.items())),
         outcome_types_declared=bool(settings.outcome_types),
         exact_state_limit=settings.sign_flip_state_limit,
     )
@@ -503,7 +471,6 @@ def analyse(inputs: AnalysisInputs, settings: Settings) -> AnalysisReport:
         primary_metric=inputs.primary,
         primary_source=primary_source(inputs.progression, inputs.primary_outcome),
         gate_scorer=inputs.gate_label,
-        process_scorer=inputs.process_label,
         baseline_arm=inputs.baseline_arm,
         progression=inputs.progression,
         dev_job=inputs.dev_job,
@@ -517,6 +484,7 @@ def analyse(inputs: AnalysisInputs, settings: Settings) -> AnalysisReport:
         spec_determinacy={ref: dict(audit) for ref, audit in inputs.spec_determinacy.items()},
         verifier_sensitivities=_sensitivities(inputs),
         pooling=inputs.pooling,
+        discrimination=problem_discrimination(inputs.outcomes),
         dependency_warnings=dependency_warnings(
             inputs.baseline_arm, {s.arm: s.dependencies for s in summaries}, treatments
         ),

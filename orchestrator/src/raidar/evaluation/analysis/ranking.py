@@ -30,8 +30,8 @@ from math import comb
 
 from raidar.evaluation.analysis.effects import IntervalOut, Settings, interval_out
 from raidar.evaluation.analysis.outcomes import AnalysisModel, TrialOutcome
-from raidar.evaluation.analysis.stats import seed_for, summarise
-from raidar.scoring.catalog.outcomes import FINAL_SOLVED, outcome_metric
+from raidar.evaluation.analysis.stats import seed_for, summarise, summarise_binary
+from raidar.scoring.catalog.outcomes import FINAL_SOLVED, Kind, outcome_metric
 from raidar.scoring.framework.manifest import Direction
 
 PASS_DEFINITION = "final_solved: the trial solved its problem's final checkpoint"
@@ -138,12 +138,15 @@ def ranking(
             for o in valid
             if (value := o.metric(rank_by)).measured and value.value is not None
         ]
-        summary = summarise(
-            values,
-            seed=seed_for(settings.seed, f"rank:{arm}:{rank_by}"),
-            bootstrap_samples=settings.bootstrap_samples,
-            confidence=1.0 - settings.alpha,
-        )
+        if metric.kind is Kind.BINARY:
+            summary = summarise_binary(values, confidence=1.0 - settings.alpha)
+        else:
+            summary = summarise(
+                values,
+                seed=seed_for(settings.seed, f"rank:{arm}:{rank_by}"),
+                bootstrap_samples=settings.bootstrap_samples,
+                confidence=1.0 - settings.alpha,
+            )
         unranked.append(
             RankingRow(
                 rank=0,

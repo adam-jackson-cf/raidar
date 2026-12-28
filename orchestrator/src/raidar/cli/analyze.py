@@ -88,6 +88,7 @@ class _AnalyzeOptions(TypedDict):
     bootstrap_samples: int
     exact_state_limit: int | None
     min_effects: tuple[str, ...]
+    equivalence_margins: tuple[str, ...]
     allow_dev_jobs: bool
     pool_overrides: tuple[str, ...]
 
@@ -165,6 +166,14 @@ class _AnalyzeOptions(TypedDict):
     "sample-size projection (repeatable); labelled as an override.",
 )
 @click.option(
+    "--equivalence-margin",
+    "equivalence_margins",
+    multiple=True,
+    metavar="METRIC=DELTA",
+    help="Override the lock's TOST equivalence margin for one metric (repeatable); "
+    "labelled as an override.",
+)
+@click.option(
     "--allow-dev-jobs",
     is_flag=True,
     help="Analyse jobs executed with max_checkpoints or agent_override, labelled as a "
@@ -183,6 +192,7 @@ def analyze(**options: Unpack[_AnalyzeOptions]) -> None:
     output = options["output"]
     _check_output(output, [*options["jobs"], options["store"]])
     effects = _min_effects(options["min_effects"])
+    margins = _min_effects(options["equivalence_margins"])
     request = LoadRequest(
         job_dirs=options["jobs"],
         store_root=options["store"],
@@ -202,6 +212,7 @@ def analyze(**options: Unpack[_AnalyzeOptions]) -> None:
                 "max_exclusion_difference": options["max_exclusion_difference"],
                 "alpha": options["alpha"],
                 "min_effects": effects,
+                "equivalence_margins": margins,
             },
             bootstrap_samples=options["bootstrap_samples"],
             exact_state_limit=options["exact_state_limit"],
