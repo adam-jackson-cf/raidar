@@ -40,6 +40,8 @@ from raidar.evaluation.analysis.curves import (
     ProblemDiscrimination,
     problem_curves,
     problem_discrimination,
+    problem_range_audit as problem_range_audit,
+    render_range_audit_markdown as render_range_audit_markdown,
 )
 from raidar.evaluation.analysis.dependencies import (
     ReadingShare,

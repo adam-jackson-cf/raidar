@@ -18,15 +18,22 @@ report as a development job.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
-from typing import TypedDict, Unpack
+from typing import Any, TypedDict, Unpack
 
 import click
 
 from raidar.contract.references import RegistryReferenceError
 from raidar.evaluation.analysis.load import LoadRequest, load_inputs
 from raidar.evaluation.analysis.markdown import render_markdown
-from raidar.evaluation.analysis.report import AnalysisReport, analyse
+from raidar.evaluation.analysis.report import (
+    REPORT_KIND,
+    AnalysisReport,
+    analyse,
+    problem_range_audit,
+    render_range_audit_markdown,
+)
 from raidar.evaluation.analysis.sources import AnalysisInputError
 from raidar.evaluation.analysis.thresholds import settings_from_lock
 from raidar.scoring.catalog.builtin import default_scorer_registry
@@ -35,10 +42,13 @@ from raidar_contract.canonical import pretty_canonical_json_bytes
 
 REPORT_JSON = "analysis.json"
 REPORT_MARKDOWN = "analysis.md"
+RANGE_AUDIT_JSON = "range-audit.json"
+RANGE_AUDIT_MARKDOWN = "range-audit.md"
 
 
 def register(main: click.Group) -> None:
     main.add_command(analyze)
+    main.add_command(range_audit)
 
 
 def _min_effects(assignments: tuple[str, ...]) -> dict[str, float]:
@@ -249,3 +259,44 @@ def analyze(**options: Unpack[_AnalyzeOptions]) -> None:
         if raw is not None:
             click.echo(f"  raw {raw.metric} beside it: {raw.verdict.value} ({raw.verdict_reason})")
     click.echo(f"wrote {output / REPORT_JSON} and {output / REPORT_MARKDOWN}")
+
+
+def _read_analysis_report(path: Path) -> dict[str, Any]:
+    target = path / REPORT_JSON if path.is_dir() else path
+    if not target.is_file():
+        raise click.ClickException(f"analysis report not found: {target}")
+    try:
+        payload = json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise click.ClickException(f"cannot read analysis report {target}: {exc}") from exc
+    if not isinstance(payload, dict) or payload.get("kind") != REPORT_KIND:
+        raise click.ClickException(f"{target} is not a {REPORT_KIND}")
+    return payload
+
+
+@click.command("range-audit")
+@click.argument("reports", nargs=-1, required=True, type=click.Path(exists=True, path_type=Path))
+@click.option(
+    "--output",
+    type=click.Path(file_okay=False, path_type=Path),
+    help="Optional directory to write range-audit.json and range-audit.md.",
+)
+@click.option("--json", "as_json", is_flag=True, help="Print canonical JSON instead of Markdown.")
+def range_audit(reports: tuple[Path, ...], output: Path | None, as_json: bool) -> None:
+    """Audit which problems sit in the 10%–90% discriminating solve-rate band across reports."""
+    loaded = [_read_analysis_report(path) for path in reports]
+    rows = problem_range_audit(loaded)
+    payload = {
+        "kind": "raidar-range-audit",
+        "reports": [str(path) for path in reports],
+        "problems": [row.model_dump(mode="json") for row in rows],
+    }
+    markdown = render_range_audit_markdown(rows)
+    if output is not None:
+        output.mkdir(parents=True, exist_ok=True)
+        (output / RANGE_AUDIT_JSON).write_bytes(pretty_canonical_json_bytes(payload))
+        (output / RANGE_AUDIT_MARKDOWN).write_text(markdown, encoding="utf-8")
+    if as_json:
+        click.echo(pretty_canonical_json_bytes(payload).decode("utf-8"), nl=False)
+    else:
+        click.echo(markdown, nl=False)

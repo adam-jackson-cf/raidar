@@ -7,6 +7,14 @@ from fractions import Fraction
 
 import pytest
 
+from raidar.evaluation.analysis.curves import (
+    CheckpointDiscrimination,
+    ProblemDiscrimination,
+    ProblemFlag,
+    StepClass,
+    problem_range_audit,
+    render_range_audit_markdown,
+)
 from raidar.evaluation.analysis.stats import (
     BOOTSTRAP_MIN_PAIRS,
     IntervalMethod,
@@ -142,3 +150,80 @@ def test_wilson_interval_matches_published_bounds_and_stays_within_unit_interval
         wilson_interval(2, 1)
     with pytest.raises(ValueError, match="confidence"):
         wilson_interval(1, 2, confidence=1.0)
+
+
+def _disc_row(
+    arm: str,
+    problem: str,
+    classification: StepClass,
+    rate: float | None,
+    *,
+    n: int = 5,
+) -> dict[str, object]:
+    step = CheckpointDiscrimination(
+        step="checkpoint_1",
+        n=n,
+        solved=round((rate or 0.0) * n),
+        rate=rate,
+        classification=classification,
+    )
+    flags: dict[StepClass, ProblemFlag] = {
+        "ceiling": "ceiling",
+        "wall": "wall",
+        "underpowered": "underpowered",
+    }
+    flag = flags.get(classification)
+    row = ProblemDiscrimination(
+        arm=arm,
+        problem=problem,
+        basis="solved_solvable",
+        checkpoints=1,
+        measured=1 if rate is not None else 0,
+        discriminating=1 if classification == "discriminating" else 0,
+        ceiling=1 if classification == "ceiling" else 0,
+        wall=1 if classification == "wall" else 0,
+        underpowered=1 if classification == "underpowered" else 0,
+        share=(1.0 if classification == "discriminating" else 0.0)
+        if classification not in ("underpowered", "unmeasured")
+        else None,
+        flag=flag,
+        steps=(step,),
+    )
+    return row.model_dump(mode="json")
+
+
+def test_problem_range_audit_aggregates_discrimination_statuses_and_renders_markdown() -> None:
+    assert "No checkpoint discrimination rows" in render_range_audit_markdown(())
+    reports = [
+        {
+            "discrimination": [
+                _disc_row("baseline", "p-disc", "ceiling", 1.0),
+                _disc_row("baseline", "p-ceil", "ceiling", 1.0),
+                _disc_row("baseline", "p-wall", "wall", 0.0),
+                _disc_row("baseline", "p-low", "underpowered", 0.5, n=3),
+            ]
+        },
+        {
+            "discrimination": [
+                _disc_row("treatment", "p-disc", "discriminating", 0.6),
+                _disc_row("treatment", "p-wall", "wall", 0.0),
+            ]
+        },
+    ]
+    rows = {row.problem: row for row in problem_range_audit(reports)}
+    assert rows["p-disc"].status == "discriminating"
+    assert (rows["p-disc"].observations, rows["p-disc"].min_rate, rows["p-disc"].max_rate) == (
+        2,
+        0.6,
+        1.0,
+    )
+    assert rows["p-disc"].discriminating_share == pytest.approx(0.5)
+    assert rows["p-ceil"].status == "ceiling"
+    assert rows["p-wall"].status == "wall"
+    assert rows["p-low"].status == "underpowered"
+    assert (rows["p-low"].min_rate, rows["p-low"].discriminating_share) == (None, None)
+
+    rendered = render_range_audit_markdown(tuple(rows.values()))
+    assert "# Problem operating-range audit (10%–90%)" in rendered
+    assert "| p-disc | 2 | 50% (1/2) | 60%–100% | 1 | 0 | 0 | **discriminating** |" in rendered
+    assert "| p-low | 1 | — | — | 0 | 0 | 1 | **underpowered** |" in rendered

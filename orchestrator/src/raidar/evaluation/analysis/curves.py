@@ -15,8 +15,8 @@ inside the reached prefix).
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from typing import Literal
+from collections.abc import Mapping, Sequence
+from typing import Any, Literal
 
 from raidar.evaluation.analysis.effects import IntervalOut, Settings, Slot, interval_out
 from raidar.evaluation.analysis.outcomes import AnalysisModel, TrialOutcome
@@ -337,3 +337,116 @@ def render_discrimination_markdown(rows: Sequence[ProblemDiscrimination]) -> lis
         )
     lines.append("")
     return lines
+
+
+RangeAuditStatus = Literal["discriminating", "ceiling", "wall", "underpowered"]
+
+
+class ProblemRangeAudit(AnalysisModel):
+    problem: str
+    observations: int
+    discriminating_checkpoints: int
+    ceiling_checkpoints: int
+    wall_checkpoints: int
+    underpowered_checkpoints: int
+    min_rate: float | None
+    max_rate: float | None
+    discriminating_share: float | None
+    status: RangeAuditStatus
+
+
+def _range_status(discriminating: int, ceiling: int, wall: int) -> RangeAuditStatus:
+    if discriminating > 0:
+        return "discriminating"
+    if ceiling == 0 and wall == 0:
+        return "underpowered"
+    return "ceiling" if ceiling >= wall else "wall"
+
+
+def _powered_rates(group: Sequence[ProblemDiscrimination]) -> list[float]:
+    return [
+        step.rate
+        for row in group
+        for step in row.steps
+        if step.rate is not None and step.classification != "underpowered"
+    ]
+
+
+def _audit_problem(problem: str, group: Sequence[ProblemDiscrimination]) -> ProblemRangeAudit:
+    discriminating = sum(row.discriminating for row in group)
+    ceiling = sum(row.ceiling for row in group)
+    wall = sum(row.wall for row in group)
+    underpowered = sum(row.underpowered for row in group)
+    rates = _powered_rates(group)
+    powered = discriminating + ceiling + wall
+    return ProblemRangeAudit(
+        problem=problem,
+        observations=len(group),
+        discriminating_checkpoints=discriminating,
+        ceiling_checkpoints=ceiling,
+        wall_checkpoints=wall,
+        underpowered_checkpoints=underpowered,
+        min_rate=min(rates) if rates else None,
+        max_rate=max(rates) if rates else None,
+        discriminating_share=discriminating / powered if powered > 0 else None,
+        status=_range_status(discriminating, ceiling, wall),
+    )
+
+
+def problem_range_audit(reports: Sequence[Mapping[str, Any]]) -> tuple[ProblemRangeAudit, ...]:
+    """Aggregate checkpoint discrimination across one or more analysis reports per problem."""
+    grouped: dict[str, list[ProblemDiscrimination]] = {}
+    for report in reports:
+        raw_rows = report.get("discrimination") or ()
+        for item in raw_rows:
+            row = ProblemDiscrimination.model_validate(item)
+            grouped.setdefault(row.problem, []).append(row)
+    return tuple(_audit_problem(problem, group) for problem, group in sorted(grouped.items()))
+
+
+def render_range_audit_markdown(rows: Sequence[ProblemRangeAudit]) -> str:
+    """Markdown table summarising each problem's 10%–90% operating-range status."""
+    lines = ["# Problem operating-range audit (10%–90%)", ""]
+    if not rows:
+        lines.append("No checkpoint discrimination rows found in the supplied reports.")
+        return "\n".join(lines) + "\n"
+    header = (
+        "Problem",
+        "Observations",
+        "In range (10%–90%)",
+        "Min–Max rate",
+        "Ceiling",
+        "Wall",
+        "Underpowered",
+        "Status",
+    )
+    lines.extend(["| " + " | ".join(header) + " |", "|" + "---|" * len(header)])
+    for row in rows:
+        powered = row.discriminating_checkpoints + row.ceiling_checkpoints + row.wall_checkpoints
+        share_text = (
+            f"{row.discriminating_share:.0%} ({row.discriminating_checkpoints}/{powered})"
+            if row.discriminating_share is not None
+            else "—"
+        )
+        rate_text = (
+            f"{row.min_rate:.0%}–{row.max_rate:.0%}"
+            if row.min_rate is not None and row.max_rate is not None
+            else "—"
+        )
+        lines.append(
+            "| "
+            + " | ".join(
+                (
+                    row.problem,
+                    str(row.observations),
+                    share_text,
+                    rate_text,
+                    str(row.ceiling_checkpoints),
+                    str(row.wall_checkpoints),
+                    str(row.underpowered_checkpoints),
+                    f"**{row.status}**",
+                )
+            )
+            + " |"
+        )
+    return "\n".join(lines) + "\n"

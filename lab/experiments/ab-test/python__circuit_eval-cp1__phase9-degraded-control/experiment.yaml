@@ -24,9 +24,9 @@ assessment:
   metric: scb-canonical-oneshot@1
 analysis:
   baseline_arm: baseline
-  attempts: 5
+  attempts: 10
   seed: 20261103
-  min_pairs: 5
+  min_pairs: 6
   max_exclusion_difference: 0.2
   primary_outcome: solve_rate
   equivalence_margins:

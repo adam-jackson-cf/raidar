@@ -9,7 +9,7 @@
     "max_exclusion_difference": 0.2,
     "max_exclusion_fraction": 0.2,
     "min_effects": {},
-    "min_pairs": 5,
+    "min_pairs": 6,
     "outcome_types": {
       "aggregate": {
         "binary": []
@@ -418,7 +418,7 @@
     },
     "tools": {}
   },
-  "document_sha256": "7554900f86cfe83582d1165208a1058a51ff7b2df13d7b964b8047acf414295c",
+  "document_sha256": "198090c5a4825eda8e9e61b193df55c10ce4c70727fa4a1f5cf62cfae51dc377",
   "execution": {
     "arms": {
       "baseline": {
@@ -509,7 +509,7 @@
           "workflow": "raidar/degraded-control@1"
         }
       ],
-      "attempts": 5,
+      "attempts": 10,
       "environment": {
         "compose_init": true,
         "type": "docker"
@@ -679,19 +679,19 @@
   "experiment": {
     "id": "python__circuit_eval-cp1__phase9-degraded-control",
     "source": "experiment.yaml",
-    "source_sha256": "f809e656fe46ab42c6f3fae7810f59a335e3fdabbe3450d20e451c028e512d4a",
-    "spec_sha256": "cc7ee2f810ea4023803d00f7eda03c05a34c4cf9b0d6f6eb2f7da997095ccce6"
+    "source_sha256": "eb296c0ae6507dde4b6e2a953e24c27ded8cfa0fdc9302a258e4993bd3911c3d",
+    "spec_sha256": "55c01c153accb38ee054add366a9cf2ce91b5e5dee1a809f78b3f1b2b61c1302"
   },
-  "lock_sha256": "06538f677b3ad563964fd6b157b87200c7689dfd17b4b6fa3f9d24bc170b544e",
+  "lock_sha256": "6ae30b8a00b5c616c45144239b63b9ab0cc14c1a4090b00664721c3b5bdd8120",
   "lock_version": 5,
   "overrides": {
     "flags": {},
     "set": []
   },
   "sections": {
-    "analysis": "ddb892e26dbbb74e81eed19c9bd5d076c1fbe3a68aa59eb60ab1f439d88e9b19",
+    "analysis": "68fe1acbd4a91481cd51e05510dc9a3fe96110110d473ae5d0dfe0ec781f2e00",
     "assessment": "e429efe04ba46bd086dd35bda6661680710beefb7b14937abaab69afcd5c18c0",
-    "execution": "06538f677b3ad563964fd6b157b87200c7689dfd17b4b6fa3f9d24bc170b544e",
+    "execution": "6ae30b8a00b5c616c45144239b63b9ab0cc14c1a4090b00664721c3b5bdd8120",
     "toolchain": "320627de9098fb9aef7436702b40e290caa7810e8f9ad33c94219d67ad57c82d"
   },
   "spec": {
@@ -705,7 +705,7 @@
     ],
     "analysis": {
       "alpha": 0.05,
-      "attempts": 5,
+      "attempts": 10,
       "baseline_arm": "baseline",
       "concurrency": 1,
       "equivalence_margins": {
@@ -715,7 +715,7 @@
       "max_exclusion_difference": 0.2,
       "max_exclusion_fraction": 0.2,
       "min_effects": {},
-      "min_pairs": 5,
+      "min_pairs": 6,
       "primary_outcome": "solve_rate",
       "seed": 20261103
     },

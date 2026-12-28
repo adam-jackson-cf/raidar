@@ -52,3 +52,63 @@ def test_locked_defaults_preserve_pins_without_claiming_thresholds_changed(
     assert "records integrity unmeasured" not in result.output
     assert "pooling override subject" in result.output
     assert "raw solve_rate" not in result.output
+
+
+def test_range_audit_command_reads_dirs_and_files_and_rejects_bad_inputs(tmp_path: Path) -> None:
+    report_dir = tmp_path / "run-a"
+    report_dir.mkdir()
+    sample = {
+        "kind": "raidar-analysis-report",
+        "discrimination": [
+            {
+                "arm": "baseline",
+                "problem": "scb/toy@1",
+                "basis": "solved_solvable",
+                "checkpoints": 1,
+                "measured": 1,
+                "discriminating": 1,
+                "ceiling": 0,
+                "wall": 0,
+                "underpowered": 0,
+                "share": 1.0,
+                "flag": None,
+                "steps": [
+                    {
+                        "step": "checkpoint_1",
+                        "n": 5,
+                        "solved": 3,
+                        "rate": 0.6,
+                        "classification": "discriminating",
+                    }
+                ],
+            }
+        ],
+    }
+    report_file = report_dir / "analysis.json"
+    report_file.write_text(json.dumps(sample), encoding="utf-8")
+    out_dir = tmp_path / "audit-out"
+    md_res = CliRunner().invoke(
+        analyze_cli.range_audit, [str(report_dir), "--output", str(out_dir)]
+    )
+    assert md_res.exit_code == 0, md_res.output
+    assert "scb/toy@1" in md_res.output
+    assert (out_dir / "range-audit.md").is_file()
+    assert json.loads((out_dir / "range-audit.json").read_text())["problems"][0]["status"] == (
+        "discriminating"
+    )
+
+    json_res = CliRunner().invoke(analyze_cli.range_audit, [str(report_file), "--json"])
+    assert json_res.exit_code == 0, json_res.output
+    assert json.loads(json_res.output)["kind"] == "raidar-range-audit"
+
+    missing_dir = tmp_path / "empty"
+    missing_dir.mkdir()
+    assert CliRunner().invoke(analyze_cli.range_audit, [str(missing_dir)]).exit_code != 0
+
+    bad_json = tmp_path / "bad.json"
+    bad_json.write_text("{broken", encoding="utf-8")
+    assert CliRunner().invoke(analyze_cli.range_audit, [str(bad_json)]).exit_code != 0
+
+    wrong_kind = tmp_path / "wrong.json"
+    wrong_kind.write_text(json.dumps({"kind": "other"}), encoding="utf-8")
+    assert CliRunner().invoke(analyze_cli.range_audit, [str(wrong_kind)]).exit_code != 0

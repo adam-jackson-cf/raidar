@@ -105,7 +105,7 @@ AGENT_SMOKE_EFFECTIVE_REASONING = $(if $(filter command line environment,$(origi
 	stage-new stage-import stage-lock stage-check stage-list stage-info workflow-new workflow-import \
 	ledger-check ledger-index releases-check contract-build \
 	problem-list problem-info problem-import problem-validate problem-errata-draft \
-	experiment-assess assess-regrade experiment-analyze jev-shadow-rubric \
+	experiment-assess assess-regrade experiment-analyze problem-range-audit jev-shadow-rubric \
 	jev-export-labels jev-import-labels jev-export-blind jev-import-blind \
 	jev-supersede-labels jev-record-split \
 	jev-verify-promotion jev-promote \
@@ -230,10 +230,12 @@ help:
 	@echo "  make assess-regrade JOB=<trial-or-job-dir> [VERIFIER_BUNDLE=<dir>] [STORE=<assessment-store>] [COVERAGE_CHECK=1 [CONCURRENCY=N]] [REGRADE_OUT=report.json]"
 	@echo "                                                        Rerun the verifier over stored step snapshots (and, with STORE, the stored pre-fix grades); fails if results differ;"
 	@echo "                                                        COVERAGE_CHECK=1 instead makes each step's coverage run offline and compares it with the trial's own (or STORE's)"
-	@echo "  make experiment-analyze JOBS=\"<job-dir> ...\" STORE=<assessment-store> ANALYSIS_OUT=<dir> [LOCK=] [ASSESSMENT_CONFIG=] [MIN_PAIRS=] [MAX_EXCLUSION_FRACTION=] [MAX_EXCLUSION_DIFFERENCE=] [ALPHA=] [BOOTSTRAP_SAMPLES=10000] [EXACT_STATE_LIMIT=250000] [MIN_EFFECTS=\"metric=delta ...\"] [ALLOW_DEV_JOBS=1] [POOL_OVERRIDE=<field>[,<field>]]"
+	@echo "  make experiment-analyze JOBS=\"<job-dir> ...\" STORE=<assessment-store> ANALYSIS_OUT=<dir> [LOCK=] [ASSESSMENT_CONFIG=] [MIN_PAIRS=] [MAX_EXCLUSION_FRACTION=] [MAX_EXCLUSION_DIFFERENCE=] [ALPHA=] [BOOTSTRAP_SAMPLES=10000] [EXACT_STATE_LIMIT=250000] [MIN_EFFECTS=\"metric=delta ...\"] [EQUIVALENCE_MARGINS=\"metric=delta ...\"] [ALLOW_DEV_JOBS=1] [POOL_OVERRIDE=<field>[,<field>]]"
 	@echo "                                                        Paired deltas, CIs, curves, verdicts and sample size vs the baseline arm (thresholds from the lock;"
 	@echo "                                                        overrides are labelled); benchmarks add a ranking view, smoke reports are stamped not citable;"
 	@echo "                                                        2+ jobs pool only when provenance matches (POOL_OVERRIDE lifts named refusals, recorded; a records-manifest violation never lifts)"
+	@echo "  make problem-range-audit REPORTS=\"<analysis-dir-or-json> ...\" [RANGE_OUT=<dir>] [RANGE_JSON=1]"
+	@echo "                                                        Audit per-problem 10%-90% discriminating solve-rate coverage across stored analysis reports"
 	@echo "  make perf-check JOB=<job-dir> [MIN_SAMPLES=10] [PERF_STRICT=1]"
 	@echo "                                                        Report each N1 phase p95 vs its budget plus trial concurrency/contention; breaches are warnings (exit 0) unless PERF_STRICT=1"
 	@echo "  make perf-fixture [PERF_FIXTURE_DIR=<dir>] [PERF_FIXTURE_CONCURRENCY=1]"
@@ -629,7 +631,11 @@ experiment-analyze:
 	$(call require_var,JOBS)
 	$(call require_var,STORE)
 	$(call require_var,ANALYSIS_OUT)
-	@$(RAIDAR) analyze $(foreach job,$(JOBS),"$(job)") --store "$(STORE)" --output "$(ANALYSIS_OUT)" $(if $(LOCK),--lock "$(LOCK)",) $(if $(ASSESSMENT_CONFIG),--assessment-config "$(ASSESSMENT_CONFIG)",) $(if $(MIN_PAIRS),--min-pairs "$(MIN_PAIRS)",) $(if $(MAX_EXCLUSION_FRACTION),--max-exclusion-fraction "$(MAX_EXCLUSION_FRACTION)",) $(if $(MAX_EXCLUSION_DIFFERENCE),--max-exclusion-difference "$(MAX_EXCLUSION_DIFFERENCE)",) $(if $(ALPHA),--alpha "$(ALPHA)",) $(if $(BOOTSTRAP_SAMPLES),--bootstrap-samples "$(BOOTSTRAP_SAMPLES)",) $(if $(EXACT_STATE_LIMIT),--exact-state-limit "$(EXACT_STATE_LIMIT)",) $(foreach effect,$(MIN_EFFECTS),--min-effect "$(effect)") $(if $(ALLOW_DEV_JOBS),--allow-dev-jobs,) $(foreach field,$(subst $(comma), ,$(POOL_OVERRIDE)),--pool-override "$(field)")
+	@$(RAIDAR) analyze $(foreach job,$(JOBS),"$(job)") --store "$(STORE)" --output "$(ANALYSIS_OUT)" $(if $(LOCK),--lock "$(LOCK)",) $(if $(ASSESSMENT_CONFIG),--assessment-config "$(ASSESSMENT_CONFIG)",) $(if $(MIN_PAIRS),--min-pairs "$(MIN_PAIRS)",) $(if $(MAX_EXCLUSION_FRACTION),--max-exclusion-fraction "$(MAX_EXCLUSION_FRACTION)",) $(if $(MAX_EXCLUSION_DIFFERENCE),--max-exclusion-difference "$(MAX_EXCLUSION_DIFFERENCE)",) $(if $(ALPHA),--alpha "$(ALPHA)",) $(if $(BOOTSTRAP_SAMPLES),--bootstrap-samples "$(BOOTSTRAP_SAMPLES)",) $(if $(EXACT_STATE_LIMIT),--exact-state-limit "$(EXACT_STATE_LIMIT)",) $(foreach effect,$(MIN_EFFECTS),--min-effect "$(effect)") $(foreach margin,$(EQUIVALENCE_MARGINS),--equivalence-margin "$(margin)") $(if $(ALLOW_DEV_JOBS),--allow-dev-jobs,) $(foreach field,$(subst $(comma), ,$(POOL_OVERRIDE)),--pool-override "$(field)")
+
+problem-range-audit:
+	$(call require_var,REPORTS)
+	@$(RAIDAR) range-audit $(foreach report,$(REPORTS),"$(report)") $(if $(RANGE_OUT),--output "$(RANGE_OUT)",) $(if $(RANGE_JSON),--json,)
 
 jev-export-labels:
 	$(call require_var,POLICY)
