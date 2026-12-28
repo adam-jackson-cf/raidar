@@ -56,15 +56,15 @@ Ordered by impact on citable workflow comparisons and dependency safety.
   - Updated [lab/ledger/remedies/M-001.md](../lab/ledger/remedies/M-001.md) (`home` → `raidar/test-evidence@1`, contrast against `raidar/verify` with no coverage minimum) and relaxed `RemedyRecord.home` to accept `<ns>/<name>@<N>`.
   - Transitioned [lab/ledger/faults/FCR-004.md](../lab/ledger/faults/FCR-004.md) to `targeted` (`declared-wheels/1`, awaiting live trial verification), regenerated `lab/ledger/README.md`, and refreshed all stale `docs/reboot/*` and `split-design.md` citations to `raidar@c673718f:...`.
 
-### Workstream 2 — Statistical Core & Phase 9 Controls (Core & Definitions Complete; Range Audit Deferred to WS5)
+### Workstream 2 — Statistical Core & Phase 9 Controls (Complete — No LLM spend, no RT7 impact)
 
 _Pulled forward from original Phases 8 & 9 to unblock citable workflow verdicts:_
 
 - [x] **Wilson 95% confidence intervals** for independent per-trial single-arm binary proportions (`stats.py`, `curves.py`, `ranking.py`).
 - [x] **Equivalence testing (TOST) + `equivalent` verdict:** Pre-registered per-metric `equivalence_margins` in `AnalysisSpec` (`design/experiment/schema.py`, CLI `--equivalence-margin`), Newcombe-Wilson paired CI for binary outcomes and paired Student-t (with `SE == 0` guard) for continuous/aggregate outcomes (`stats.py`, `effects.py`), rendering `equivalent` in `markdown.py` and `review-surface`.
 - [x] **Discrimination reading:** Per-problem solvable-set checkpoint solve-rate share strictly between 10% and 90% (`curves.py`, `report.py`, `markdown.py`), flagging ceiling/wall problems and suppressing `<5` trials as underpowered.
-- [x] **Control experiment definitions:** Authored and registered `lab/workflows/raidar/degraded-control/` (`raidar/degraded-control@1`) and locked Phase 9 A/A (`lab/experiments/ab-test/python__circuit_eval-cp1__phase9-aa-control/`) and degraded control (`lab/experiments/ab-test/python__circuit_eval-cp1__phase9-degraded-control/`) specs with pre-registered `primary_outcome: solve_rate`, `max_exclusion_difference: 0.2`, and TOST `equivalence_margins` (`solve_rate: 0.25`, `correctness: 0.15`).
-- [ ] **Range audit helper (deferred to WS5):** Defer until real-model trial stores exist (`.validation.json` holds only 100%/0% reference oracle runs).
+- [x] **Control experiment definitions:** Authored and registered `lab/workflows/raidar/degraded-control/` (`raidar/degraded-control@1`) and locked Phase 9 A/A (`lab/experiments/ab-test/python__circuit_eval-cp1__phase9-aa-control/`, 5 attempts) and degraded control (`lab/experiments/ab-test/python__circuit_eval-cp1__phase9-degraded-control/`, 10 attempts, `min_pairs: 6` so exact McNemar/sign-flip can reach `p ≤ 0.05`) specs with pre-registered `primary_outcome: solve_rate`, `max_exclusion_difference: 0.2`, and TOST `equivalence_margins` (`solve_rate: 0.25`, `correctness: 0.15`).
+- [x] **Range audit helper:** Added `problem_range_audit` / `render_range_audit_markdown` (`curves.py`), `raidar range-audit` (`cli/analyze.py`), and `make problem-range-audit` to aggregate per-problem 10%–90% discriminating operating-range status across stored `analysis.json` reports; verified on real WS5 Phase 9 reports (`scb/circuit_eval.checkpoint_1@38d627ecf668` → `discriminating`, 2/4 observations in range).
 
 ### Workstream 3 — Health Unification (Complete — No LLM spend, no RT7 impact)
 
@@ -82,15 +82,15 @@ _Pulled forward from original Phases 8 & 9 to unblock citable workflow verdicts:
   - Added 7 deterministic passing/refusing fixtures, locked Linux 3.12 wheels (`coverage==7.13.4`, `pytest==9.1.1`), registered `raidar/test-evidence@1` in `lab/releases.yaml`, and passed `make stage-check NAME=raidar/test-evidence TARGET=mbp` (installed-tree evidence tracked in `lab/stage-checks/`).
 - [x] **Authored comparison workflow** `lab/workflows/raidar/one-shot-verify-test-evidence/` (`raidar/one-shot-verify-test-evidence@1`) composing `raidar/verify@1` + `raidar/test-evidence@1` so `raidar/verify` remains the clean control (per M-001).
 
-### Workstream 5 — Real-Model Smokes & Lab Controls (Gated on Owner Approval & Provider Spend)
+### Workstream 5 — Real-Model Smokes & Lab Controls (Complete on `mbp`, `codex@3` `gpt-6-luna` `low`)
 
-_Run on `mbp` only after Workstreams 1–4 land and owner approves model spend:_
+_Verified on `mbp` after Workstreams 1–4 landed (`make perf-gate TARGET=mbp` also passed strictly at concurrency 1 and 3):_
 
-- [ ] **Re-verify AT1 & AT2 smokes** (`phase5-at1`, `phase5-at2`) — and AT-N1 (`python__onboarding__need-one`) if desired — confirming post-Workstream-3 health and `uv==0.13.7` / `umask 022` primitives.
-- [ ] **Run Phase 9 A/A and degraded controls** (Codex `gpt-6-luna`):
-  - A/A control must report `equivalent` or `inconclusive` (never `improved` or `worse`).
-  - Degraded control must report `worse`.
-- [ ] **Milestone unlocked:** Citable Codex workflow A/B experiments (e.g., `raidar/one-shot` vs `raidar/one-shot-verify` vs `verify + test-evidence`).
+- [x] **Re-verified AT1 & AT2 smokes** (`ws5-at1`, `ws5-at2`, plus admission smokes `ws5-oneshot-smoke*` and `ws5-degraded-smoke*`): all valid with 0 health violations (confirming post-WS3 `E1`–`E9`, `P6`, `H-provider`, `not_applicable`, `uv==0.13.7`, and `umask 022`) and `verification-effort@1` offline pre-fix grading verified on AT1 (`35/36 → 36/36`, `+0.0278` correctness delta).
+- [x] **Ran Phase 9 A/A and degraded controls** (Codex `gpt-6-luna` `low`, 0 health violations across all 30 control trials):
+  - **A/A control (`ws5-aa-01`, 10/10 valid):** primary `solve_rate` `inconclusive` (Δ `-0.2`, exact McNemar `p=1`), `correctness` **`equivalent`** (Δ `-0.0056`, TOST within `±0.15`) — zero false positives.
+  - **Degraded control (`ws5-degraded-02`, 20/20 valid, 10 attempts):** primary `solve_rate` **`worse`** (baseline `6/10` vs degraded `0/10`, Δ `-0.6`, exact McNemar `p=0.03125 ≤ 0.05`) and `correctness` **`worse`** (Δ `-0.9444`, exact sign-flip `p=0.00195`).
+- [x] **Milestone unlocked:** Citable Codex workflow A/B experiments (e.g., `raidar/one-shot` vs `raidar/one-shot-verify` vs `raidar/one-shot-verify-test-evidence`).
 
 ### Workstream 6 — External-Dependency & Batched RT7 Items
 
