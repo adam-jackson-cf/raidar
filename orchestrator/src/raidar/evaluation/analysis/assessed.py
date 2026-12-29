@@ -44,9 +44,9 @@ from raidar.evaluation.analysis.outcomes import TRUNCATED, UNASSESSED, TrialOutc
 from raidar.evaluation.analysis.policy_inputs import ComponentInput, score_inputs
 from raidar.grading.solvable import EXCLUDED_STEP_REASON
 from raidar.scoring.catalog.outcomes import (
-    CODE_QUALITY_REF,
+    CODE_QUALITY,
+    CORRECTNESS,
     CORRECTNESS_METRIC,
-    CORRECTNESS_REF,
     FINAL_SOLVED,
     FINAL_SOLVED_ERRATA,
     FINAL_SOLVED_SOLVABLE,
@@ -69,13 +69,7 @@ from raidar.scoring.catalog.outcomes import (
     VERIFIER_DISAGREEMENT_SOURCE,
     VERIFIER_DISAGREEMENTS,
 )
-from raidar.scoring.framework.metrics import (
-    CORRECTNESS,
-    Metric,
-    checkpoint_pass_rate,
-    checkpoint_solve_rate,
-    problem_correctness,
-)
+from raidar.scoring.framework import metrics
 from raidar.scoring.framework.result import (
     TRAJECTORY_SUBJECT,
     AssessResult,
@@ -83,14 +77,14 @@ from raidar.scoring.framework.result import (
     Observation,
 )
 
-ANALYSED_SCORERS = (CORRECTNESS_REF, CODE_QUALITY_REF, RESOURCE_USAGE_REF)
+ANALYSED_SCORERS = (CORRECTNESS.ref, CODE_QUALITY.ref, RESOURCE_USAGE_REF)
 _COST_TOTALS = ("total_cost_usd", "total_tokens", "total_turns", "total_agent_wall_s")
 PASS_RATE = "strict_pass_rate"
 _CHECKPOINT_SOURCES = {
-    PASS_RATE: CORRECTNESS_REF,
-    "verbosity": CODE_QUALITY_REF,
-    "erosion": CODE_QUALITY_REF,
-    "architecture": CODE_QUALITY_REF,
+    PASS_RATE: CORRECTNESS.ref,
+    "verbosity": CODE_QUALITY.ref,
+    "erosion": CODE_QUALITY.ref,
+    "architecture": CODE_QUALITY.ref,
     "cost_usd": RESOURCE_USAGE_REF,
 }
 
@@ -177,7 +171,7 @@ def _solve_rate(
     solved = correctness.value(metric)
     if solved.value is None:
         return solved
-    return Value.ok(float(checkpoint_solve_rate(int(solved.value), counted or checkpoints)))
+    return Value.ok(float(metrics.checkpoint_solve_rate(int(solved.value), counted or checkpoints)))
 
 
 def _scored_steps(correctness: Observed, steps: tuple[str, ...], solved: str) -> tuple[str, ...]:
@@ -200,7 +194,9 @@ def _checkpoint_rate(correctness: Observed, step: str) -> Decimal | Value:
     observation = correctness.observation(PASS_RATE, step)
     if observation is not None and observation.status is AssessStatus.OK:
         if observation.numerator is not None and observation.denominator is not None:
-            return checkpoint_pass_rate(int(observation.numerator), int(observation.denominator))
+            return metrics.checkpoint_pass_rate(
+                int(observation.numerator), int(observation.denominator)
+            )
         if observation.value is not None:
             return Decimal(str(observation.value))
     rate = correctness.value(PASS_RATE, step)
@@ -217,7 +213,7 @@ def correctness_component(correctness: Observed, steps: tuple[str, ...]) -> Deci
         if isinstance(rate, Value):
             return rate
         rates.append(rate)
-    return problem_correctness(rates)
+    return metrics.problem_correctness(rates)
 
 
 def _policy_inputs(
@@ -232,7 +228,7 @@ def _policy_inputs(
 
 
 def headline_score(
-    policy: Metric,
+    policy: metrics.Metric,
     checkpoints: int,
     components: Mapping[str, Value],
     exact: Mapping[str, Decimal] | None = None,
@@ -247,7 +243,7 @@ def headline_score(
     """
     unassessed = [f"{c}: {v.reason}" for c, v in components.items() if v.status == UNASSESSED]
     not_scored = Value.missing(UNASSESSED, f"{policy.ref}: {'; '.join(unassessed)}")
-    correctness = components.get(CORRECTNESS)
+    correctness = components.get(metrics.CORRECTNESS)
     if correctness is not None and correctness.status == UNASSESSED:
         return not_scored
     scored = score_inputs(policy, checkpoints, _policy_inputs(components, exact or {}))
@@ -266,9 +262,9 @@ def _series(
     observed: Mapping[str, Observed], steps: tuple[str, ...], reached: Value
 ) -> dict[str, tuple[Value, ...]]:
     series = {
-        SOLVED: tuple(observed[CORRECTNESS_REF].value(SOLVED, step) for step in steps),
+        SOLVED: tuple(observed[CORRECTNESS.ref].value(SOLVED, step) for step in steps),
         SOLVED_SOLVABLE: tuple(
-            observed[CORRECTNESS_REF].value(SOLVED_SOLVABLE, step) for step in steps
+            observed[CORRECTNESS.ref].value(SOLVED_SOLVABLE, step) for step in steps
         ),
     }
     series[STRICT_SOLVED] = tuple(
@@ -287,7 +283,7 @@ def verification_effort_ref(declared: Collection[str]) -> str | None:
 
 def correctness_result(results: Mapping[str, AssessResult | None]) -> AssessResult | None:
     """The correctness result among one trial's scorer results, if any."""
-    return results.get(CORRECTNESS_REF)
+    return results.get(CORRECTNESS.ref)
 
 
 def gate_metrics(result: AssessResult | None) -> dict[str, Value]:
@@ -319,12 +315,12 @@ def _effort_metrics(results: Mapping[str, AssessResult | None]) -> dict[str, Val
 
     Like cost totals, they describe what ran, truncated or not.
     """
-    metrics: dict[str, Value] = {}
+    effort: dict[str, Value] = {}
     if VERIFICATION_EFFORT_REF in results:
-        metrics |= gate_metrics(results[VERIFICATION_EFFORT_REF])
+        effort |= gate_metrics(results[VERIFICATION_EFFORT_REF])
     if VERIFIER_DISAGREEMENT_SOURCE in results:
-        metrics[VERIFIER_DISAGREEMENTS] = disagreements(results[VERIFIER_DISAGREEMENT_SOURCE])
-    return metrics
+        effort[VERIFIER_DISAGREEMENTS] = disagreements(results[VERIFIER_DISAGREEMENT_SOURCE])
+    return effort
 
 
 EXCLUDED_CASES = "regression_parity_excluded_cases"
@@ -353,29 +349,29 @@ def build_outcome(
     record: TrialRecord,
     results: Mapping[str, AssessResult | None],
     *,
-    policy: Metric,
+    policy: metrics.Metric,
 ) -> TrialOutcome:
     """One trial's statused metrics and per-checkpoint series."""
     observed = _observed(results)
-    correctness = observed[CORRECTNESS_REF]
+    correctness = observed[CORRECTNESS.ref]
     steps = record.trial.steps
     checkpoints = len(steps)
     quality = {
-        name: observed[CODE_QUALITY_REF].value(f"problem_{name}") for name in QUALITY_COMPONENTS
+        name: observed[CODE_QUALITY.ref].value(f"problem_{name}") for name in QUALITY_COMPONENTS
     }
     solve_rate = _solve_rate(correctness, checkpoints)
     exact = correctness_component(correctness, steps)
     c_value = exact if isinstance(exact, Value) else Value.ok(float(exact))
-    components = {CORRECTNESS: c_value} | {
+    components = {metrics.CORRECTNESS: c_value} | {
         QUALITY_COMPONENTS[name]: value for name, value in quality.items()
     }
     reached = correctness.value(REACHED)
-    metrics = {
+    values = {
         HEADLINE_SCORE: headline_score(
             policy,
             checkpoints,
             components,
-            exact={} if isinstance(exact, Value) else {CORRECTNESS: exact},
+            exact={} if isinstance(exact, Value) else {metrics.CORRECTNESS: exact},
         ),
         CORRECTNESS_METRIC: c_value,
         SOLVE_RATE: solve_rate,
@@ -407,9 +403,9 @@ def build_outcome(
         **quality,
         **{name: observed[RESOURCE_USAGE_REF].value(name) for name in _COST_TOTALS},
     }
-    metrics |= _effort_metrics(results)
+    values |= _effort_metrics(results)
     if record.truncated_to is not None:
-        metrics |= _truncated(record)
+        values |= _truncated(record)
     reasons = infra_reasons(record)
     return TrialOutcome(
         trial_id=record.trial.trial_id,
@@ -420,6 +416,6 @@ def build_outcome(
         steps=steps,
         infra_error=bool(reasons),
         infra_reasons=reasons,
-        metrics=metrics,
+        metrics=values,
         series=_series(observed, steps, reached),
     )

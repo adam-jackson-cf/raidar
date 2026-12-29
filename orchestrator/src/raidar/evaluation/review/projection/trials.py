@@ -36,9 +36,9 @@ from raidar.evaluation.review.projection.spans import (
     repo_path,
     to_ms,
 )
-from raidar.scoring.catalog.outcomes import CODE_QUALITY_REF, CORRECTNESS_REF
+from raidar.scoring.catalog.outcomes import CODE_QUALITY, CORRECTNESS
 
-_POLICY_SCORERS = frozenset({CORRECTNESS_REF, CODE_QUALITY_REF})
+_POLICY_SCORERS = frozenset({CORRECTNESS.ref, CODE_QUALITY.ref})
 
 
 @dataclass(frozen=True)

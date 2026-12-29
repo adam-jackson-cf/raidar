@@ -40,8 +40,8 @@ from raidar.evaluation.analysis.dependencies import (
 from raidar.evaluation.analysis.outcomes import TRUNCATED, UNASSESSED, Value
 from raidar.grading.solvable import EXCLUDED_STEP_REASON
 from raidar.scoring.catalog.outcomes import (
-    CODE_QUALITY_REF,
-    CORRECTNESS_REF,
+    CODE_QUALITY,
+    CORRECTNESS,
     OUTCOME_METRICS,
     RESOURCE_USAGE_REF,
     VERIFIER_DISAGREEMENT_SOURCE,
@@ -164,7 +164,7 @@ def _quality(*, rework: Observation | None = None) -> AssessResult:
 
 
 def test_halted_trial_reads_strict_and_continue_views() -> None:
-    results = {CORRECTNESS_REF: _halted_correctness(), CODE_QUALITY_REF: _quality()}
+    results = {CORRECTNESS.ref: _halted_correctness(), CODE_QUALITY.ref: _quality()}
     outcome = build_outcome(_record("halt_on_failure"), results, policy=SCB_CANONICAL)
     assert outcome.metrics["solve_rate"].value == pytest.approx(1 / 3)
     assert outcome.metrics["reached"] == Value.ok(1.0)
@@ -178,7 +178,7 @@ def test_halted_trial_reads_strict_and_continue_views() -> None:
 
 
 def test_a_truncated_trial_has_no_trial_level_outcome() -> None:
-    results = {CORRECTNESS_REF: _halted_correctness(), CODE_QUALITY_REF: _quality()}
+    results = {CORRECTNESS.ref: _halted_correctness(), CODE_QUALITY.ref: _quality()}
     record = _record(steps=STEPS[:2]).model_copy(update={"truncated_to": 2})
     outcome = build_outcome(record, results, policy=SCB_CANONICAL)
     # Its last run checkpoint is not the problem's final one, and K is not the problem's K.
@@ -190,7 +190,7 @@ def test_a_truncated_trial_has_no_trial_level_outcome() -> None:
 
 
 def test_headline_is_the_policy_score_of_scorer_components() -> None:
-    results = {CORRECTNESS_REF: _halted_correctness(), CODE_QUALITY_REF: _quality()}
+    results = {CORRECTNESS.ref: _halted_correctness(), CODE_QUALITY.ref: _quality()}
     outcome = build_outcome(_record(), results, policy=SCB_CANONICAL)
     inertia = 0.15 * 0.8 + 0.15 * 0.6 + 0.20 * 1.0 + 0.30 * 0.5 + 0.20 * 0.9
     # C is the fork's mean case pass rate (1.0, 0.5, unreached 0), not solved/K (1/3).
@@ -205,13 +205,13 @@ def test_headline_is_the_policy_score_of_scorer_components() -> None:
 
 def test_a_component_gap_makes_the_headline_ineligible_not_zero() -> None:
     rework = _gap("problem_rework", TRAJECTORY_SUBJECT, AssessStatus.INELIGIBLE, "bad inventory")
-    results = {CORRECTNESS_REF: _halted_correctness(), CODE_QUALITY_REF: _quality(rework=rework)}
+    results = {CORRECTNESS.ref: _halted_correctness(), CODE_QUALITY.ref: _quality(rework=rework)}
     headline = build_outcome(_record(), results, policy=SCB_CANONICAL).metrics["headline_score"]
     assert headline.status == "ineligible"
     assert headline.value is None
     assert "bad inventory" in (headline.reason or "")
     missing = build_outcome(
-        _record(), {CORRECTNESS_REF: _halted_correctness()}, policy=SCB_CANONICAL
+        _record(), {CORRECTNESS.ref: _halted_correctness()}, policy=SCB_CANONICAL
     )
     assert missing.metrics["headline_score"].status == UNASSESSED
     assert missing.metrics["total_cost_usd"].status == UNASSESSED
@@ -269,9 +269,9 @@ def _rework_gap() -> AssessResult:
 def test_floor_policy_c_zero_scores_zero_and_keeps_the_trial_despite_quality_gaps() -> None:
     # S2-SS-2: dropping C = 0 trials would bias paired S towards the arm that fails more.
     for quality in (_rework_gap(), None):
-        results = {CORRECTNESS_REF: _failed_correctness(0.0)}
+        results = {CORRECTNESS.ref: _failed_correctness(0.0)}
         if quality is not None:
-            results[CODE_QUALITY_REF] = quality
+            results[CODE_QUALITY.ref] = quality
         v2 = build_outcome(_record(), results, policy=SCB_CANONICAL_V2)
         v1 = build_outcome(_record(), results, policy=SCB_CANONICAL)
         assert v2.metrics["correctness"] == Value.ok(0.0)
@@ -282,20 +282,20 @@ def test_floor_policy_c_zero_scores_zero_and_keeps_the_trial_despite_quality_gap
 
 
 def test_floor_policy_c_above_zero_with_a_quality_gap_is_ineligible() -> None:
-    results = {CORRECTNESS_REF: _failed_correctness(0.25), CODE_QUALITY_REF: _rework_gap()}
+    results = {CORRECTNESS.ref: _failed_correctness(0.25), CODE_QUALITY.ref: _rework_gap()}
     outcome = build_outcome(_record(), results, policy=SCB_CANONICAL_V2)
     assert outcome.metrics["correctness"] == Value.ok(0.25)
     assert outcome.metrics["headline_score"].status == "ineligible"
     assert "bad inventory" in (outcome.metrics["headline_score"].reason or "")
     missing = build_outcome(
-        _record(), {CORRECTNESS_REF: _failed_correctness(0.25)}, policy=SCB_CANONICAL_V2
+        _record(), {CORRECTNESS.ref: _failed_correctness(0.25)}, policy=SCB_CANONICAL_V2
     )
     assert missing.metrics["headline_score"].status == UNASSESSED
 
 
 def test_floor_policy_all_checkpoints_failed_but_partially_passing_is_not_zero() -> None:
     # solved/K is 0 here, but C (mean pass rate) is 0.9, so the zero rule does not fire.
-    results = {CORRECTNESS_REF: _failed_correctness(0.9), CODE_QUALITY_REF: _quality()}
+    results = {CORRECTNESS.ref: _failed_correctness(0.9), CODE_QUALITY.ref: _quality()}
     outcome = build_outcome(_record(), results, policy=SCB_CANONICAL_V2)
     assert outcome.metrics["solve_rate"] == Value.ok(0.0)
     assert outcome.metrics["correctness"].value == pytest.approx(0.9)
@@ -309,7 +309,7 @@ def test_a_reached_checkpoint_with_no_graded_case_makes_c_ineligible_not_zero() 
     )
     result = AssessResult(status=AssessStatus.OK, observations=tuple(observations))
     outcome = build_outcome(
-        _record(), {CORRECTNESS_REF: result, CODE_QUALITY_REF: _quality()}, policy=SCB_CANONICAL_V2
+        _record(), {CORRECTNESS.ref: result, CODE_QUALITY.ref: _quality()}, policy=SCB_CANONICAL_V2
     )
     assert outcome.metrics["correctness"].status == "ineligible"
     assert "no graded oracle cases" in (outcome.metrics["correctness"].reason or "")
@@ -333,7 +333,7 @@ def test_c_uses_exact_case_counts_when_the_scorer_records_them() -> None:
     )
     result = AssessResult(status=AssessStatus.OK, observations=observations)
     outcome = build_outcome(
-        _record(), {CORRECTNESS_REF: result, CODE_QUALITY_REF: _quality()}, policy=SCB_CANONICAL
+        _record(), {CORRECTNESS.ref: result, CODE_QUALITY.ref: _quality()}, policy=SCB_CANONICAL
     )
     inertia = 0.15 * 0.8 + 0.15 * 0.6 + 0.20 * 1.0 + 0.30 * 0.5 + 0.20 * 0.9
     assert outcome.metrics["headline_score"].value == pytest.approx(
@@ -376,7 +376,7 @@ def _solvable_correctness(verdicts: tuple[float | None, ...], solved: float | No
 
 def test_an_excluded_middle_step_leaves_the_solvable_rate_over_the_scored_steps() -> None:
     result = _solvable_correctness((1.0, None, 1.0), solved=2.0)
-    outcome = build_outcome(_record(), {CORRECTNESS_REF: result}, policy=SCB_CANONICAL)
+    outcome = build_outcome(_record(), {CORRECTNESS.ref: result}, policy=SCB_CANONICAL)
 
     assert outcome.metrics["solve_rate_solvable"] == Value.ok(1.0)  # 2 of 2 scored, not 2 of 3
     assert outcome.metrics["final_solved_solvable"] == Value.ok(1.0)  # checkpoint_3 scored last
@@ -384,7 +384,7 @@ def test_an_excluded_middle_step_leaves_the_solvable_rate_over_the_scored_steps(
 
 def test_an_excluded_final_step_hands_the_solvable_final_to_the_last_scored_step() -> None:
     result = _solvable_correctness((1.0, 0.0, None), solved=1.0)
-    outcome = build_outcome(_record(), {CORRECTNESS_REF: result}, policy=SCB_CANONICAL)
+    outcome = build_outcome(_record(), {CORRECTNESS.ref: result}, policy=SCB_CANONICAL)
 
     assert outcome.metrics["solve_rate_solvable"] == Value.ok(0.5)  # 1 of 2 scored, not 1 of 3
     assert outcome.metrics["final_solved_solvable"] == Value.ok(0.0)  # checkpoint_2 scored last
@@ -392,7 +392,7 @@ def test_an_excluded_final_step_hands_the_solvable_final_to_the_last_scored_step
 
 def test_every_step_excluded_is_unavailable_never_a_measured_zero() -> None:
     result = _solvable_correctness((None, None, None), solved=None)
-    outcome = build_outcome(_record(), {CORRECTNESS_REF: result}, policy=SCB_CANONICAL)
+    outcome = build_outcome(_record(), {CORRECTNESS.ref: result}, policy=SCB_CANONICAL)
 
     assert outcome.metrics["solve_rate_solvable"].status == "unavailable"
     assert outcome.metrics["solve_rate_solvable"].value is None
@@ -404,7 +404,7 @@ def test_a_k_bound_trial_is_a_k_checkpoint_task_for_the_solvable_outcomes(bound:
     verdicts = (1.0, 0.0, 1.0)[:bound]
     result = _solvable_correctness(verdicts, solved=sum(verdicts))
     record = _record(steps=STEPS[:bound])
-    outcome = build_outcome(record, {CORRECTNESS_REF: result}, policy=SCB_CANONICAL)
+    outcome = build_outcome(record, {CORRECTNESS.ref: result}, policy=SCB_CANONICAL)
 
     assert outcome.steps == STEPS[:bound]
     assert outcome.metrics["solve_rate_solvable"].value == pytest.approx(sum(verdicts) / bound)
@@ -416,7 +416,7 @@ def test_a_trial_with_no_stored_assessments_is_unassessed_in_every_scored_outcom
 
     for name in ("solve_rate", "final_solved", "correctness", "headline_score", "verbosity"):
         assert outcome.metrics[name].status == UNASSESSED, name
-    assert CORRECTNESS_REF in (outcome.metrics["solve_rate"].reason or "")
+    assert CORRECTNESS.ref in (outcome.metrics["solve_rate"].reason or "")
 
 
 def _health(**checks: dict[str, object]) -> HealthReport:

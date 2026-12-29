@@ -29,7 +29,7 @@ from raidar.evaluation.review.projection.headline import UNDECLARED_MARKER, poli
 from raidar.evaluation.review.projection.notes import EvidenceRef, Finding
 from raidar.evaluation.review.projection.spans import repo_path
 from raidar.evaluation.review.projection.trials import TrialInput
-from raidar.scoring.catalog.outcomes import CODE_QUALITY_REF, CORRECTNESS_REF
+from raidar.scoring.catalog.outcomes import CODE_QUALITY, CORRECTNESS
 from raidar.scoring.framework.metrics import DEFAULT_METRIC_REGISTRY
 from raidar_contract.canonical import digest_json
 
@@ -37,8 +37,8 @@ MINIMUM_SCORED_RUNS = 3
 PREFERRED_SCORED_RUNS = 5
 REPEAT_VARIANCE_STDDEV = 0.1
 _POLICY_CATEGORIES = {
-    CORRECTNESS_REF: "correctness",
-    CODE_QUALITY_REF: "quality",
+    CORRECTNESS.ref: "correctness",
+    CODE_QUALITY.ref: "quality",
 }
 
 
@@ -118,7 +118,7 @@ def _aggregate(runs: Sequence[ReviewRunRecord], policy: str) -> dict[str, Any]:
         "uncached_input_tokens": stat_block([float(run.total_input_tokens) for run in runs]),
         "metric_outcomes": _checkpoint_outcomes(runs),
         "scorer_outcomes": _scorer_outcomes(
-            {CORRECTNESS_REF: diagnostics, CODE_QUALITY_REF: qualities}
+            {CORRECTNESS.ref: diagnostics, CODE_QUALITY.ref: qualities}
         ),
     }
 
@@ -247,7 +247,7 @@ def _shares(policy_ref: str) -> dict[str, float]:
         base, inertia = policy_shares(DEFAULT_METRIC_REGISTRY.get(policy_ref))
     except RegistryReferenceError:
         return {}
-    return {CORRECTNESS_REF: base, CODE_QUALITY_REF: inertia}
+    return {CORRECTNESS.ref: base, CODE_QUALITY.ref: inertia}
 
 
 def _scorer(ref: str, shares: Mapping[str, float]) -> ResolvedScorerReviewConfig:

@@ -30,7 +30,7 @@ from raidar.engine.health.model import (
     HealthStatus,
 )
 from raidar.engine.health.reaper import REAP_REPORT
-from raidar.engine.target.guard import REAP_FILE as TARGET_REAP_FILE
+from raidar.engine.target.guard import REAP_FILE
 from raidar.grading.records import (
     PRE_AGENT_LEAK_FILE,
     RECORD_FILE,
@@ -180,7 +180,7 @@ EXECUTION_CHECK_NAMES: Mapping[str, str] = {
     "E9": "agent_version",
 }
 
-HEALTH_VALIDITY_GROUPS: Mapping[str, tuple[str, ...]] = {
+HEALTH_VALIDITY: Mapping[str, tuple[str, ...]] = {
     "health_verdicts": ("V1", "V2", "V3"),
     "health_budgets": ("H1", "H3", "H4", "H5", "H6"),
     "health_provider": ("H-provider",),
@@ -193,7 +193,7 @@ HEALTH_VALIDITY_GROUPS: Mapping[str, tuple[str, ...]] = {
 
 def target_reap_detail(a: Audit) -> str | None:
     """Target-unreachable reason from ``raidar-target-reap.json`` when present."""
-    path = a.trial_dir / TARGET_REAP_FILE
+    path = a.trial_dir / REAP_FILE
     if not path.is_file():
         return None
     try:
@@ -308,7 +308,7 @@ def agent_version_health_check(
 
 
 @dataclass(frozen=True)
-class ExecutionTerms:
+class ValidityTerms:
     """What the plan held a trial to: harness pin, progression rule, and runnable cap."""
 
     pinned: str | None
@@ -320,7 +320,7 @@ def execution_checks_from_evidence(
     result: Mapping[str, Any] | None,
     installs: Sequence[str],
     step_results: Sequence[StepResult],
-    terms: ExecutionTerms,
+    terms: ValidityTerms,
 ) -> tuple[HealthCheck, ...]:
     """Derive ``E1``–``E9`` from already-parsed trial evidence (no I/O)."""
     trial_exception = exception_type(result)
@@ -374,7 +374,7 @@ def execution_checks(a: Audit) -> tuple[HealthCheck, ...]:
     """``E1``–``E9`` execution-validity checks derived directly from one trial's evidence."""
     pinned = _pinned_harness_version(a)
     installs = harness_installs(a.trial_dir) if pinned is not None else ()
-    terms = ExecutionTerms(pinned=pinned, rule=a.record.progression, runnable=a.record.truncated_to)
+    terms = ValidityTerms(pinned=pinned, rule=a.record.progression, runnable=a.record.truncated_to)
     return execution_checks_from_evidence(a.result, installs, a.record.step_results, terms)
 
 
@@ -390,7 +390,7 @@ def validity_from_health(report: HealthReport) -> tuple[ValidityCheck, ...]:
         for check_id, name in EXECUTION_CHECK_NAMES.items()
         if check_id in by_id
     ]
-    for name, ids in HEALTH_VALIDITY_GROUPS.items():
+    for name, ids in HEALTH_VALIDITY.items():
         hits = [c for c in report.checks if c.id in ids and c.status == VIOLATION]
         detail = "; ".join(f"{c.id}: {c.detail}" for c in hits)
         checks.append(ValidityCheck(name=name, passed=not hits, detail=detail))

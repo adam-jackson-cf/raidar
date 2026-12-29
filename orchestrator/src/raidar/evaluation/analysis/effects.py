@@ -369,9 +369,6 @@ class _Tally:
         )
 
 
-NOT_APPLICABLE = AssessStatus.NOT_APPLICABLE.value
-
-
 def metric_applies(effect: Effect) -> bool:
     """False when the metric is undefined for every slot of the problem (R/G at K=1)."""
     return not (effect.exclusions.planned == 0 and effect.exclusions.not_applicable > 0)
@@ -381,7 +378,7 @@ def _gap_excluded(left: Value, right: Value, tally: _Tally) -> bool:
     """Tally a slot with a missing value; True when it was excluded (or never planned)."""
     if left.value is not None and right.value is not None:
         return False
-    if {left.status, right.status} == {NOT_APPLICABLE}:
+    if {left.status, right.status} == {AssessStatus.NOT_APPLICABLE.value}:
         # Undefined for this problem in both arms: no pair was ever planned.
         tally.planned -= 1
         tally.not_applicable += 1

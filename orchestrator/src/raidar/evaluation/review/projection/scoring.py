@@ -21,7 +21,7 @@ from raidar.evaluation.review.projection.assessments import TrialAssessments
 from raidar.evaluation.review.projection.headline import COMPONENT_METRICS, Headline, policy_shares
 from raidar.evaluation.review.projection.notes import EvidenceRef, Finding
 from raidar.evaluation.review.projection.spans import SpanBuilder, SpanSpec
-from raidar.scoring.catalog.outcomes import CODE_QUALITY_REF, CORRECTNESS_REF
+from raidar.scoring.catalog.outcomes import CODE_QUALITY, CORRECTNESS
 from raidar.scoring.framework.metrics import DEFAULT_METRIC_REGISTRY
 from raidar.scoring.framework.result import AssessStatus, Observation
 
@@ -46,7 +46,7 @@ def _checkpoint_payload(
         if step_result.checkpoint_state is CheckpointState.EXCLUDED
         else step_result.checkpoint_state is CheckpointState.SOLVED
     )
-    assessment = assessments.get(CORRECTNESS_REF)
+    assessment = assessments.get(CORRECTNESS.ref)
     observations = (
         [
             item.model_dump(mode="json")
@@ -77,13 +77,13 @@ def _correctness(ctx: ScoringContext, scoring: str) -> None:
         base, _ = policy_shares(DEFAULT_METRIC_REGISTRY.get(ctx.headline.policy))
         area = ctx.builder.add(
             SpanSpec(
-                name=f"scorer:{CORRECTNESS_REF}",
+                name=f"scorer:{CORRECTNESS.ref}",
                 span_type="INTERNAL",
                 status="OK",
                 parent=scoring,
                 start=ctx.start,
                 output_value={
-                    "scorer_id": CORRECTNESS_REF,
+                    "scorer_id": CORRECTNESS.ref,
                     "version": 1,
                     "weight": base,
                     "score": ctx.headline.diagnostic,
@@ -139,7 +139,7 @@ def _component_payload(
 def _quality(ctx: ScoringContext, scoring: str) -> None:
     policy = DEFAULT_METRIC_REGISTRY.get(ctx.headline.policy)
     weights = policy.inertia_weights
-    quality = CODE_QUALITY_REF
+    quality = CODE_QUALITY.ref
     area = None
     if ctx.headline.quality is not None:
         _, inertia = policy_shares(policy)
@@ -203,7 +203,7 @@ def _scoring_summary(ctx: ScoringContext) -> dict[str, object]:
 
 
 def _evidence_findings(ctx: ScoringContext) -> list[Finding]:
-    quality = CODE_QUALITY_REF
+    quality = CODE_QUALITY.ref
     assessment = ctx.assessments.get(quality)
     if assessment is None:
         return []
@@ -231,7 +231,7 @@ def _evidence_findings(ctx: ScoringContext) -> list[Finding]:
 
 def _regression_findings(ctx: ScoringContext) -> list[Finding]:
     """Checkpoints where cases carried over from earlier checkpoints fail (correctness@10)."""
-    assessment = ctx.assessments.get(CORRECTNESS_REF)
+    assessment = ctx.assessments.get(CORRECTNESS.ref)
     if assessment is None:
         return []
     return [
@@ -242,7 +242,7 @@ def _regression_findings(ctx: ScoringContext) -> list[Finding]:
             title=f"Earlier behaviour broke at {item.subject}",
             detail=f"{int(item.value or 0)} regression case(s) from earlier checkpoints fail",
             span=f"metric:{item.subject}",
-            evidence=(EvidenceRef(CORRECTNESS_REF, f"regression_failures[{item.subject}]"),),
+            evidence=(EvidenceRef(CORRECTNESS.ref, f"regression_failures[{item.subject}]"),),
         )
         for item in assessment.result.observations
         if item.metric == "regression_failures"

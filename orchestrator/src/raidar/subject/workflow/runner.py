@@ -54,7 +54,7 @@ import time
 from collections.abc import Sequence
 from contextlib import suppress
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 from harbor.agents.base import BaseAgent
 from harbor.environments.base import BaseEnvironment
@@ -322,7 +322,7 @@ def _portable_value(value: Any, staging: Path) -> Any:
 class WorkflowRunner(BaseAgent):
     """Runs the arm's workflow on its native agent, one turn at a time (module docstring)."""
 
-    options_model = WorkflowRunnerOptions
+    options_model: ClassVar[type[WorkflowRunnerOptions]] = WorkflowRunnerOptions
 
     @staticmethod
     def name() -> str:

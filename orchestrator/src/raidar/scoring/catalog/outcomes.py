@@ -20,12 +20,14 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 
-from raidar.scoring.framework.builtin_manifests import CODE_QUALITY, CORRECTNESS, RESOURCE_USAGE
+from raidar.scoring.framework.builtin_manifests import (
+    CODE_QUALITY as CODE_QUALITY,
+    CORRECTNESS as CORRECTNESS,
+    RESOURCE_USAGE,
+)
 from raidar.scoring.framework.manifest import Direction, ScorerManifest
 from raidar.scoring.verification_effort.manifest import VERIFICATION_EFFORT
 
-CORRECTNESS_REF = CORRECTNESS.ref
-CODE_QUALITY_REF = CODE_QUALITY.ref
 RESOURCE_USAGE_REF = RESOURCE_USAGE.ref
 VERIFICATION_EFFORT_REF = VERIFICATION_EFFORT.ref
 """The scorer refs analysis reads; each is its manifest's ``name@version``."""

@@ -34,7 +34,7 @@ from raidar.evaluation.analysis.assessed import (
 )
 from raidar.evaluation.analysis.policy_inputs import ComponentInput, score_inputs
 from raidar.evaluation.review.projection.assessments import TrialAssessments
-from raidar.scoring.catalog.outcomes import CODE_QUALITY_REF, CORRECTNESS_REF
+from raidar.scoring.catalog import outcomes
 from raidar.scoring.framework.metrics import (
     CORRECTNESS,
     DEFAULT_METRIC_REGISTRY,
@@ -140,10 +140,10 @@ def _correctness(
     The observation is a trial-level C built from the per-checkpoint pass
     rates (status ``ok``), or the first per-checkpoint gap.
     """
-    assessment = assessments.get(CORRECTNESS_REF)
+    assessment = assessments.get(outcomes.CORRECTNESS.ref)
     if assessment is None:
-        return None, None, _unmeasured(None, assessments.missing.get(CORRECTNESS_REF))
-    value = correctness_component(Observed(CORRECTNESS_REF, assessment.result), steps)
+        return None, None, _unmeasured(None, assessments.missing.get(outcomes.CORRECTNESS.ref))
+    value = correctness_component(Observed(outcomes.CORRECTNESS.ref, assessment.result), steps)
     if isinstance(value, Decimal):
         observation = Observation(
             metric="correctness",
@@ -167,13 +167,15 @@ def _quality_inputs(
     inputs: dict[str, ComponentInput] = {}
     used: dict[str, Observation] = {}
     for component in policy.inertia_weights:
-        observation = trial_observation(assessments, CODE_QUALITY_REF, COMPONENT_METRICS[component])
+        observation = trial_observation(
+            assessments, outcomes.CODE_QUALITY.ref, COMPONENT_METRICS[component]
+        )
         if observation is not None:
             used[component] = observation
         if observation is not None and observation.status is AssessStatus.OK:
             inputs[component] = ComponentInput(value=float(observation.value or 0.0))
         else:
-            missing = assessments.missing.get(CODE_QUALITY_REF)
+            missing = assessments.missing.get(outcomes.CODE_QUALITY.ref)
             inputs[component] = ComponentInput(gap=_unmeasured(observation, missing))
     return inputs, used
 
@@ -189,8 +191,8 @@ UNDECLARED_MARKER = "which the experiment does not declare"
 def needed_scorers(policy: Metric) -> tuple[str, ...]:
     """The scorers whose Assessments the policy's components come from."""
     if not policy.inertia_weights:
-        return (CORRECTNESS_REF,)
-    return (CORRECTNESS_REF, CODE_QUALITY_REF)
+        return (outcomes.CORRECTNESS.ref,)
+    return (outcomes.CORRECTNESS.ref, outcomes.CODE_QUALITY.ref)
 
 
 def _undeclared_reasons(policy: Metric, declared: Collection[str] | None) -> tuple[str, ...]:
@@ -219,7 +221,11 @@ def _policy_reasons(
     undeclared = _undeclared_reasons(policy, declared)
     if undeclared:
         return undeclared
-    unassessed = [ref for ref in (CORRECTNESS_REF, CODE_QUALITY_REF) if ref in assessments.missing]
+    unassessed = [
+        ref
+        for ref in (outcomes.CORRECTNESS.ref, outcomes.CODE_QUALITY.ref)
+        if ref in assessments.missing
+    ]
     if unassessed:
         return tuple(
             f"{policy.ref} unassessed: {ref}: {assessments.missing[ref]}" for ref in unassessed

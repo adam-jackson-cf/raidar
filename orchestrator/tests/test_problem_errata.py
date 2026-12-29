@@ -24,7 +24,7 @@ from raidar.evaluation.analysis.assessed import build_outcome
 from raidar.grading.errata import ErrataOutcome, ErrataRef, errata_outcome
 from raidar.grading.models import CaseStatus
 from raidar.grading.records import load_step_record, step_record_dir, write_step_record
-from raidar.scoring.catalog.outcomes import CORRECTNESS_REF
+from raidar.scoring.catalog.outcomes import CORRECTNESS
 from raidar.scoring.correctness import correctness_scorer
 from raidar.scoring.framework.metrics import SCB_CANONICAL
 from raidar.scoring.framework.result import (
@@ -272,7 +272,7 @@ def test_analysis_labels_errata_outcomes_beside_the_raw_ones() -> None:
             ok("reached_errata", TRAJECTORY_SUBJECT, 3.0),
         ),
     )
-    outcome = build_outcome(_record(), {CORRECTNESS_REF: correctness}, policy=SCB_CANONICAL)
+    outcome = build_outcome(_record(), {CORRECTNESS.ref: correctness}, policy=SCB_CANONICAL)
     assert outcome.metrics["solve_rate"].value == pytest.approx(1 / 3)
     assert outcome.metrics["solve_rate_errata"].value == 1.0
     assert outcome.metrics["reached_errata"].value == 3.0

@@ -37,14 +37,15 @@ from raidar.engine.health.base import (
 )
 from raidar.grading.solvable import HALT_GATE_REWARD_KEY
 
-GATE_REWARD_KEY = HALT_GATE_REWARD_KEY
 STRICT_REWARD_KEY = "strict_pass_rate"
 
 
 def progression_rule(protocol: ProtocolSpec) -> ProgressionRule:
     if protocol.progression == "halt_on_failure":
         return ProgressionRule(
-            mode=protocol.progression, reward_key=GATE_REWARD_KEY, threshold=protocol.min_reward
+            mode=protocol.progression,
+            reward_key=HALT_GATE_REWARD_KEY,
+            threshold=protocol.min_reward,
         )
     return ProgressionRule(mode="continue", reward_key=STRICT_REWARD_KEY, threshold=None)
 

@@ -18,7 +18,7 @@ import pytest
 from raidar.design.experiment.lock import seal_lock
 from raidar.engine.job.assessment import lock_rescore_config
 from raidar.scoring.catalog.builtin import default_scorer_registry
-from raidar.scoring.catalog.outcomes import CORRECTNESS_REF
+from raidar.scoring.catalog.outcomes import CORRECTNESS
 from raidar.scoring.framework.rescore import RescoreOptions, rescore_path
 from raidar.scoring.framework.store import AssessmentStore
 from tests.analysis_support import analysis_lock as _lock
@@ -33,7 +33,7 @@ def _pinned(excluded: set[str]) -> dict[str, list[str]]:
 
 
 def _report(tmp_path: Path, excluded: set[str]) -> dict[str, Any]:
-    lock = _lock([CORRECTNESS_REF])
+    lock = _lock([CORRECTNESS.ref])
     lock["spec"]["problems"] = [{"ref": PROBLEM, "checkpoints": len(ALL_STEPS)}]
     solvable = {"sha256": "ab" * 32, "steps": _pinned(excluded)}
     lock["execution"]["references"] = {"problem": {PROBLEM: {"metadata": {"solvable": solvable}}}}
@@ -50,7 +50,7 @@ def _report(tmp_path: Path, excluded: set[str]) -> dict[str, Any]:
     store = tmp_path / "store"
     rescore_path(
         job_dir / "trials",
-        (CORRECTNESS_REF,),
+        (CORRECTNESS.ref,),
         AssessmentStore(store),
         default_scorer_registry(),
         options=RescoreOptions(config=lock_rescore_config(lock).scorers),

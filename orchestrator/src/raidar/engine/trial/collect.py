@@ -50,10 +50,10 @@ from raidar.contract.trial import (
     ValidityCheck,
 )
 from raidar.engine.health.base import (
-    HEALTH_VALIDITY_GROUPS,
+    HEALTH_VALIDITY as HEALTH_VALIDITY,
     LAB_CHECK,
     TRIAL_LOG as TRIAL_LOG,
-    ExecutionTerms,
+    ValidityTerms as ValidityTerms,
     exception_type,
     execution_checks_from_evidence,
     gate_passes,
@@ -103,9 +103,6 @@ class _Progress:
     parent: str | None  # the snapshot digest the step started from
     halted: bool = False
     trial_error: str | None = None
-
-
-ValidityTerms = ExecutionTerms
 
 
 @dataclass(frozen=True)
@@ -338,9 +335,6 @@ def execution_validity(
         step_results,
         terms,
     )
-
-
-HEALTH_VALIDITY: Mapping[str, tuple[str, ...]] = HEALTH_VALIDITY_GROUPS
 
 
 def health_validity(report: HealthReport) -> tuple[ValidityCheck, ...]:

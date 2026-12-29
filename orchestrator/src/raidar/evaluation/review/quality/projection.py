@@ -23,8 +23,8 @@ from raidar.evaluation.review.quality.sources import (
     discover_trials,
 )
 from raidar.scoring.catalog.outcomes import (
-    CODE_QUALITY_REF,
-    CORRECTNESS_REF,
+    CODE_QUALITY,
+    CORRECTNESS,
     VERIFICATION_EFFORT_REF,
 )
 from raidar.scoring.framework.store import Assessment
@@ -43,8 +43,8 @@ def review_trials(
     for trial in trials:
         attachment = attached[trial.review_id]
         assessments = RunAssessments(
-            quality=find(CODE_QUALITY_REF, trial),
-            correctness=find(CORRECTNESS_REF, trial),
+            quality=find(CODE_QUALITY.ref, trial),
+            correctness=find(CORRECTNESS.ref, trial),
             gate=find(VERIFICATION_EFFORT_REF, trial),
         )
         detail = build_run_detail(

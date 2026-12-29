@@ -53,9 +53,9 @@ from raidar.evaluation.review.quality.models import (
 )
 from raidar.evaluation.review.quality.sources import TrialSource
 from raidar.scoring.catalog.outcomes import (
-    CODE_QUALITY_REF,
+    CODE_QUALITY,
+    CORRECTNESS,
     CORRECTNESS_METRIC,
-    CORRECTNESS_REF,
     HEADLINE_SCORE,
     QUALITY_COMPONENTS,
 )
@@ -297,8 +297,8 @@ def _problem_cells(
     outcome = build_outcome(
         trial.record,
         {
-            CORRECTNESS_REF: correctness.result if correctness is not None else None,
-            CODE_QUALITY_REF: quality.result if quality is not None else None,
+            CORRECTNESS.ref: correctness.result if correctness is not None else None,
+            CODE_QUALITY.ref: quality.result if quality is not None else None,
         },
         policy=policy,
     )
@@ -417,9 +417,9 @@ def build_run_detail(
     record = trial.record
     checkpoints = _checkpoints(trial, quality, correctness)
     policy, info = resolve_policy(trial.experiment.metric, _problem_k(trial, checkpoints))
-    quality_obs = _Observations(quality, f"no {CODE_QUALITY_REF} assessment matches this trial")
+    quality_obs = _Observations(quality, f"no {CODE_QUALITY.ref} assessment matches this trial")
     correctness_obs = _Observations(
-        correctness, f"no {CORRECTNESS_REF} assessment matches this trial"
+        correctness, f"no {CORRECTNESS.ref} assessment matches this trial"
     )
     evidence = _evidence(trial, quality)
     rows = _rows(trial, policy, checkpoints, (quality_obs, correctness_obs), evidence)
@@ -436,7 +436,7 @@ def build_run_detail(
         checkpoints=len(checkpoints),
         truncated_to=record.truncated_to,
         score=problem["S"],
-        sources={CODE_QUALITY_REF: _key(quality), CORRECTNESS_REF: _key(correctness)},
+        sources={CODE_QUALITY.ref: _key(quality), CORRECTNESS.ref: _key(correctness)},
         trial_record=trial.trial_record,
     )
     return QualityRunDetail(

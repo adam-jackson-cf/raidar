@@ -50,9 +50,9 @@ from raidar.evaluation.review.quality.sources import (
 )
 from raidar.evaluation.review.quality.stats import pearson, quantiles
 from raidar.scoring.catalog.outcomes import (
-    CODE_QUALITY_REF,
+    CODE_QUALITY,
+    CORRECTNESS,
     CORRECTNESS_METRIC,
-    CORRECTNESS_REF,
     HEADLINE_SCORE,
     VERIFICATION_EFFORT_REF,
 )
@@ -255,7 +255,7 @@ def test_problem_row_is_the_analysis_outcome_of_the_same_assessments(
         outcome = build_outcome(source.record, results, policy=SCB_CANONICAL)
         rates = {
             item.subject: item.value or 0.0
-            for item in results[CORRECTNESS_REF].observations
+            for item in results[CORRECTNESS.ref].observations
             if item.metric == "strict_pass_rate" and item.status is AssessStatus.OK
         }
         steps = source.record.trial.steps
@@ -542,9 +542,9 @@ def test_zero_correctness_remains_scored_when_sensitivity_components_are_unmeasu
         ref = assessment.scorer.ref
         observations = []
         for observation in assessment.result.observations:
-            if ref == CORRECTNESS_REF and observation.metric == "strict_pass_rate":
+            if ref == CORRECTNESS.ref and observation.metric == "strict_pass_rate":
                 observation = observation.model_copy(update={"value": 0.0})
-            elif ref == CODE_QUALITY_REF and observation.metric == "problem_architecture":
+            elif ref == CODE_QUALITY.ref and observation.metric == "problem_architecture":
                 observation = observation.model_copy(
                     update={
                         "status": AssessStatus.INELIGIBLE,
@@ -560,7 +560,7 @@ def test_zero_correctness_remains_scored_when_sensitivity_components_are_unmeasu
     assessments = {
         key: adjusted(assessment)
         for key, assessment in data.assessments.items()
-        if not (quality_gap == "missing" and key[1] == CODE_QUALITY_REF)
+        if not (quality_gap == "missing" and key[1] == CODE_QUALITY.ref)
     }
     changed = replace(data, assessments=assessments)
     result = _project(changed, trials=_with_experiment(data, metric="scb-canonical@2"))
@@ -749,10 +749,10 @@ def test_assessments_are_matched_by_snapshot_content_not_trial_name(
     trials = (*_locked(data), *_locked(replace(data, trials=(other,))))
     result = _project(data, trials=trials, find=StoreIndex(_Lookup(data)).find)
     unmatched = result.run_details[other.review_id]
-    assert unmatched.run.sources == {CODE_QUALITY_REF: None, CORRECTNESS_REF: None}
+    assert unmatched.run.sources == {CODE_QUALITY.ref: None, CORRECTNESS.ref: None}
     assert unmatched.rows[0].cells["V"].status == "unavailable"
     matched = result.run_details[first.review_id]
-    assert matched.run.sources[CODE_QUALITY_REF] is not None
+    assert matched.run.sources[CODE_QUALITY.ref] is not None
     assert any("superseded" in item for item in _problem(result).excluded)
 
 
@@ -778,7 +778,7 @@ class _KeyedStore:
             inputs=self.locked.inputs,
         )
         found = self.by_key.get(key)
-        return TrialAssessments(found={CORRECTNESS_REF: found} if found else {})
+        return TrialAssessments(found={CORRECTNESS.ref: found} if found else {})
 
 
 @pytest.mark.parametrize("changed", ["config", "implementation", "tools", "verifier", "trace"])
@@ -786,7 +786,7 @@ def test_only_the_locked_exact_assessment_is_used_even_when_a_newer_one_has_the_
     data: SyntheticQuality, changed: str
 ) -> None:
     source = _locked(data)[0]
-    original = data.find(CORRECTNESS_REF, source)
+    original = data.find(CORRECTNESS.ref, source)
     assert original is not None
     original = original.model_copy(
         update={
@@ -822,11 +822,11 @@ def test_only_the_locked_exact_assessment_is_used_even_when_a_newer_one_has_the_
         }
     )
     assert newer.key != original.key
-    assert StoreIndex(_KeyedStore(original, [newer])).find(CORRECTNESS_REF, source) == original
-    assert StoreIndex(_KeyedStore(original, [])).find(CORRECTNESS_REF, source) == original
+    assert StoreIndex(_KeyedStore(original, [newer])).find(CORRECTNESS.ref, source) == original
+    assert StoreIndex(_KeyedStore(original, [])).find(CORRECTNESS.ref, source) == original
     gone = _KeyedStore(original, [newer])
     del gone.by_key[original.key]
-    assert StoreIndex(gone).find(CORRECTNESS_REF, source) is None
+    assert StoreIndex(gone).find(CORRECTNESS.ref, source) is None
 
 
 def test_the_store_index_serves_only_the_locks_scorers_for_a_locked_trial(
@@ -834,14 +834,14 @@ def test_the_store_index_serves_only_the_locks_scorers_for_a_locked_trial(
 ) -> None:
     source = _locked(data)[0]
     index = StoreIndex(_Lookup(data))
-    assert index.find(CORRECTNESS_REF, source) == data.find(CORRECTNESS_REF, source)
-    assert index.find(CODE_QUALITY_REF, source) == data.find(CODE_QUALITY_REF, source)
+    assert index.find(CORRECTNESS.ref, source) == data.find(CORRECTNESS.ref, source)
+    assert index.find(CODE_QUALITY.ref, source) == data.find(CODE_QUALITY.ref, source)
     assert index.find(VERIFICATION_EFFORT_REF, source) == data.find(VERIFICATION_EFFORT_REF, source)
-    narrowed = replace(source, experiment=replace(source.experiment, scorers=(CORRECTNESS_REF,)))
-    assert StoreIndex(_Lookup(data)).find(CODE_QUALITY_REF, narrowed) is None
+    narrowed = replace(source, experiment=replace(source.experiment, scorers=(CORRECTNESS.ref,)))
+    assert StoreIndex(_Lookup(data)).find(CODE_QUALITY.ref, narrowed) is None
     unlocked = replace(source, experiment=replace(source.experiment, assessment=None))
-    assert StoreIndex(_Lookup(data)).find(CORRECTNESS_REF, unlocked) is None
-    assert StoreIndex(_Lookup(None)).find(CORRECTNESS_REF, source) is None
+    assert StoreIndex(_Lookup(data)).find(CORRECTNESS.ref, unlocked) is None
+    assert StoreIndex(_Lookup(None)).find(CORRECTNESS.ref, source) is None
 
 
 @pytest.mark.parametrize(
@@ -1006,7 +1006,7 @@ def test_only_raidar_job_manifests_are_discovered_as_runs(
     (tmp_path / "planned" / PLAN_FILE).write_text("{}", encoding="utf-8")
     assert list(_job_dirs(tmp_path)) == [tmp_path / "planned", tmp_path / "run"]
     assert discover_trials(tmp_path) == []
-    assert StoreIndex.open(tmp_path).find(CORRECTNESS_REF, _locked(data)[0]) is None
+    assert StoreIndex.open(tmp_path).find(CORRECTNESS.ref, _locked(data)[0]) is None
 
 
 def test_a_component_missing_only_in_the_compared_arm_is_an_ineligible_pair(
@@ -1014,14 +1014,14 @@ def test_a_component_missing_only_in_the_compared_arm_is_an_ineligible_pair(
 ) -> None:
     target = _source(data, "b00-p0-guided").review_id
     assessments = dict(data.assessments)
-    quality = assessments[(target, CODE_QUALITY_REF)]
+    quality = assessments[(target, CODE_QUALITY.ref)]
     observations = tuple(
         item.model_copy(update={"status": AssessStatus.INELIGIBLE, "value": None, "reason": "x"})
         if item.metric == "problem_erosion"
         else item
         for item in quality.result.observations
     )
-    assessments[(target, CODE_QUALITY_REF)] = quality.model_copy(
+    assessments[(target, CODE_QUALITY.ref)] = quality.model_copy(
         update={"result": quality.result.model_copy(update={"observations": observations})}
     )
     erosion = next(
@@ -1037,12 +1037,12 @@ def test_evidence_of_metrics_without_a_component_is_not_drilled_down(
     data: SyntheticQuality,
 ) -> None:
     source = data.trials[0]
-    quality = data.assessments[(source.review_id, CODE_QUALITY_REF)]
+    quality = data.assessments[(source.review_id, CODE_QUALITY.ref)]
     extra = quality.result.evidence[0].model_copy(update={"metric": "lint_findings"})
     result = quality.result.model_copy(update={"evidence": (*quality.result.evidence, extra)})
     assessments = {
         **data.assessments,
-        (source.review_id, CODE_QUALITY_REF): quality.model_copy(update={"result": result}),
+        (source.review_id, CODE_QUALITY.ref): quality.model_copy(update={"result": result}),
     }
     plain = _project(data).run_details[source.review_id].evidence
     assert (

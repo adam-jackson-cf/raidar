@@ -17,7 +17,7 @@ from pathlib import Path
 from raidar.engine.health.model import HealthReport, load_health
 from raidar.evaluation.analysis.assessed import SOLVABLE_SOLVED, Observed
 from raidar.evaluation.analysis.outcomes import AnalysisModel, DependencyStep, TrialOutcome
-from raidar.scoring.catalog.outcomes import CORRECTNESS_REF
+from raidar.scoring.catalog.outcomes import CORRECTNESS
 from raidar.scoring.framework.result import AssessResult
 
 UNPROVIDED = "unprovided"
@@ -99,7 +99,7 @@ def dependency_steps(
     named = set(unprovided) | set(imports) | missing_d1 | missing_d2
     has_readings = report is not None and any(c.id in _CHECK_IDS.values() for c in report.checks)
     attempted = [s for s in steps if s in named] if has_readings else list(steps)
-    observed = Observed(CORRECTNESS_REF, correctness)
+    observed = Observed(CORRECTNESS.ref, correctness)
     return tuple(
         DependencyStep(
             step=step,
