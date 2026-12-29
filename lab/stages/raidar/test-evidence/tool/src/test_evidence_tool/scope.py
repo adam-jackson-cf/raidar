@@ -5,11 +5,12 @@ from __future__ import annotations
 import json
 import os
 import subprocess
-from collections.abc import Mapping, Sequence
+import sys
+from collections.abc import Sequence
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, Literal
 
 EXCLUDED_DIRS: frozenset[str] = frozenset(
     {
@@ -41,11 +42,6 @@ class SourceFile:
     path: Path
     relpath: str
     is_test: bool
-
-
-def finding_line(code: str, relpath: str, line: int, message: str) -> str:
-    """Format one blocking finding reported by a test-evidence check."""
-    return f"{relpath}:{line}: [{code}] {message}"
 
 
 def is_excluded(relpath: str) -> bool:
@@ -100,19 +96,89 @@ def read_context() -> dict[str, Any]:
     return loaded if isinstance(loaded, dict) else {}
 
 
+def _project_pythonpath(root: Path) -> str:
+    entries = [str(root)]
+    entries.extend(str(p) for p in sorted(root.glob(".venv/lib/python*/site-packages")))
+    existing = os.environ.get("PYTHONPATH")
+    if existing:
+        entries.append(existing)
+    return os.pathsep.join(entries)
+
+
+def _coverage_env(root: Path, data_file: Path) -> dict[str, str]:
+    return {
+        **os.environ,
+        "COVERAGE_FILE": str(data_file),
+        "PYTHONPATH": _project_pythonpath(root),
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
+    }
+
+
+def _stage_invocation(
+    action: Literal["git-show", "coverage-run", "coverage-json"],
+    root: Path,
+    ref_spec: str,
+    cov_paths: tuple[Path, Path, Path] | None,
+) -> tuple[list[str], dict[str, str]]:
+    if action == "git-show":
+        argv = [
+            "git",
+            "-c",
+            "core.fsmonitor=",
+            "-c",
+            "core.hooksPath=/dev/null",
+            "show",
+            ref_spec,
+        ]
+        return argv, sanitized_git_env()
+    assert cov_paths is not None
+    rc_file, data_file, json_file = cov_paths
+    env = _coverage_env(root, data_file)
+    if action == "coverage-run":
+        return [
+            sys.executable,
+            "-B",
+            "-m",
+            "coverage",
+            "run",
+            f"--rcfile={rc_file}",
+            f"--data-file={data_file}",
+            "-m",
+            "pytest",
+            "-q",
+            "-p",
+            "no:cacheprovider",
+        ], env
+    return [
+        sys.executable,
+        "-I",
+        "-B",
+        "-m",
+        "coverage",
+        "json",
+        f"--rcfile={rc_file}",
+        f"--data-file={data_file}",
+        "-o",
+        str(json_file),
+    ], env
+
+
 def run_command(
-    argv: Sequence[str],
+    action: Literal["git-show", "coverage-run", "coverage-json"],
+    root: Path,
     *,
-    cwd: Path,
-    env: Mapping[str, str],
-    timeout_s: float,
+    ref_spec: str = "",
+    cov_paths: tuple[Path, Path, Path] | None = None,
+    timeout_s: float = 30.0,
 ) -> tuple[int, str, str]:
-    """Run one stage-tool subprocess and map timeouts, OSErrors, or signals to ``CRASHED``."""
+    """Execute one test-evidence stage action (git show or coverage pytest/json)."""
+    argv, env = _stage_invocation(action, root, ref_spec, cov_paths)
     try:
         done = subprocess.run(
-            list(argv),
-            cwd=cwd,
-            env=dict(env),
+            argv,
+            cwd=root,
+            env=env,
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
@@ -122,7 +188,7 @@ def run_command(
             check=False,
         )
     except subprocess.TimeoutExpired:
-        return CRASHED, "", f"command timed out after {timeout_s:.0f}s"
+        return CRASHED, "", f"{action} timed out after {timeout_s:.0f}s"
     except OSError as exc:
         return CRASHED, "", str(exc)
     if done.returncode < 0:
@@ -150,16 +216,7 @@ def base_text(root: Path, base: str | None, relpath: str) -> str | None:
     """Return ``relpath``'s UTF-8 content at ``base`` commit, or ``None`` if absent."""
     if not base or not (root / ".git").exists():
         return None
-    argv = [
-        "git",
-        "-c",
-        "core.fsmonitor=",
-        "-c",
-        "core.hooksPath=/dev/null",
-        "show",
-        f"{base}:{relpath}",
-    ]
-    code, stdout, _stderr = run_command(argv, cwd=root, env=sanitized_git_env(), timeout_s=30)
+    code, stdout, _stderr = run_command("git-show", root, ref_spec=f"{base}:{relpath}")
     return stdout if code == 0 else None
 
 

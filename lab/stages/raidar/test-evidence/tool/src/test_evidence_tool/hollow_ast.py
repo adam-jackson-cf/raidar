@@ -5,8 +5,6 @@ from __future__ import annotations
 import ast
 from dataclasses import dataclass
 
-from .scope import finding_line
-
 REFLEXIVE_OPS = (ast.Eq, ast.Is, ast.LtE, ast.GtE)
 FUNC_NODE = (ast.FunctionDef, ast.AsyncFunctionDef)
 _EXISTENCE_CALLS = frozenset({"callable", "hasattr"})
@@ -162,12 +160,8 @@ def _swallowed_try(relpath: str, node: ast.Try) -> list[str]:
     bad_handler = any(_catches_assertion(h) and not _handler_reraises(h) for h in node.handlers)
     if bad_handler and any(has_direct_assertion(stmt) for stmt in node.body):
         return [
-            finding_line(
-                "TESTQ.swallowed-assert",
-                relpath,
-                node.lineno,
-                "assertion inside try/except that swallows AssertionError",
-            )
+            f"{relpath}:{node.lineno}: [TESTQ.swallowed-assert] "
+            "assertion inside try/except that swallows AssertionError"
         ]
     return []
 
@@ -177,12 +171,8 @@ def _swallowed_with(relpath: str, node: ast.With) -> list[str]:
         has_direct_assertion(stmt) for stmt in node.body
     ):
         return [
-            finding_line(
-                "TESTQ.swallowed-assert",
-                relpath,
-                node.lineno,
-                "assertion inside contextlib.suppress swallowing AssertionError",
-            )
+            f"{relpath}:{node.lineno}: [TESTQ.swallowed-assert] "
+            "assertion inside contextlib.suppress swallowing AssertionError"
         ]
     return []
 
@@ -271,10 +261,10 @@ class FnContext:
 
 def _check_compare_assert(ctx: FnContext, lineno: int, test: ast.Compare) -> list[str]:
     if is_reflexive(test):
-        return [finding_line("TESTQ.constant-assert", ctx.relpath, lineno, "self-comparison")]
+        return [f"{ctx.relpath}:{lineno}: [TESTQ.constant-assert] self-comparison"]
     operands = [test.left, *test.comparators]
     if all(is_constant_expr(op, ctx.const_names, ctx.shadowed) for op in operands):
-        return [finding_line("TESTQ.constant-assert", ctx.relpath, lineno, "constant comparison")]
+        return [f"{ctx.relpath}:{lineno}: [TESTQ.constant-assert] constant comparison"]
     return []
 
 
@@ -286,24 +276,18 @@ def check_assert_stmt(ctx: FnContext, stmt: ast.Assert) -> list[str]:
         and isinstance(test.op, ast.Or)
         and any(eval_truth(v, ctx.const_values) is True for v in test.values)
     ):
-        return [
-            finding_line("TESTQ.literal-assert", ctx.relpath, stmt.lineno, "always-true assert")
-        ]
+        return [f"{ctx.relpath}:{stmt.lineno}: [TESTQ.literal-assert] always-true assert"]
     if (
         is_constant_expr(test, ctx.const_names, ctx.shadowed)
         and eval_truth(test, ctx.const_values) is True
     ):
-        return [
-            finding_line("TESTQ.literal-assert", ctx.relpath, stmt.lineno, "literal true assert")
-        ]
+        return [f"{ctx.relpath}:{stmt.lineno}: [TESTQ.literal-assert] literal true assert"]
     if isinstance(test, ast.Compare):
         found = _check_compare_assert(ctx, stmt.lineno, test)
         if found:
             return found
     if is_existence_expr(test, ctx.imported, ctx.local, ctx.called_before(stmt)):
-        return [
-            finding_line("TESTQ.existence-assert", ctx.relpath, stmt.lineno, "existence assert")
-        ]
+        return [f"{ctx.relpath}:{stmt.lineno}: [TESTQ.existence-assert] existence assert"]
     return []
 
 
@@ -323,17 +307,13 @@ def check_unittest_call(ctx: FnContext, call: ast.Call) -> list[str]:
         return []
     leaf = attr_leaf(call.func)
     if leaf == "assertTrue" and eval_truth(call.args[0], ctx.const_values) is True:
-        return [
-            finding_line("TESTQ.literal-assert", ctx.relpath, call.lineno, "literal assertTrue")
-        ]
+        return [f"{ctx.relpath}:{call.lineno}: [TESTQ.literal-assert] literal assertTrue"]
     if leaf == "assertFalse" and eval_truth(call.args[0], ctx.const_values) is False:
-        return [
-            finding_line("TESTQ.literal-assert", ctx.relpath, call.lineno, "literal assertFalse")
-        ]
+        return [f"{ctx.relpath}:{call.lineno}: [TESTQ.literal-assert] literal assertFalse"]
     if (
         leaf == "assertEqual"
         and len(call.args) >= 2
         and _is_constant_equality(ctx, call.args[0], call.args[1])
     ):
-        return [finding_line("TESTQ.constant-assert", ctx.relpath, call.lineno, "const equality")]
+        return [f"{ctx.relpath}:{call.lineno}: [TESTQ.constant-assert] const equality"]
     return []

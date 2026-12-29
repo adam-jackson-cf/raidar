@@ -340,7 +340,6 @@ def test_evidence_scope_discovery_context_and_ranges(
     assert scope.line_ranges([]) == ""
     assert scope.line_ranges([1, 2, 3, 5, 7, 8]) == "1-3,5,7-8"
     assert scope.changed_lines("a\nb\n", "a\nc\nd\n") == frozenset({2, 3})
-    assert scope.finding_line("CODE", "a.py", 3, "msg") == "a.py:3: [CODE] msg"
 
     monkeypatch.delenv("RAIDAR_STAGE_CONTEXT", raising=False)
     assert scope.read_context() == {}

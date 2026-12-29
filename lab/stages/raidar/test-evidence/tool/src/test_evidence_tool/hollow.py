@@ -26,7 +26,7 @@ from .hollow_ast import (
     root_name,
     swallowed_findings,
 )
-from .scope import SourceFile, base_text, discover, finding_line
+from .scope import SourceFile, base_text, discover
 
 _RUNNER_HOOKS = frozenset(
     {
@@ -177,12 +177,12 @@ def _skip_findings(
     body: Sequence[ast.stmt],
 ) -> list[str]:
     findings = [
-        finding_line("TESTQ.skipped", relpath, dec.lineno, "skip or xfail decorator added")
+        f"{relpath}:{dec.lineno}: [TESTQ.skipped] skip or xfail decorator added"
         for dec in (*class_decs, *fn.decorator_list)
         if is_skip_decorator(dec)
     ]
     findings.extend(
-        finding_line("TESTQ.skipped", relpath, stmt.lineno, "unconditional skip/xfail call")
+        f"{relpath}:{stmt.lineno}: [TESTQ.skipped] unconditional skip/xfail call"
         for stmt in body
         if _is_skip_call(stmt)
     )
@@ -207,13 +207,11 @@ def _check_test_function(
     body = _strip_docstring(fn.body)
     findings = _skip_findings(mod.relpath, fn, class_decs, body)
     if _is_delegating_only(body):
-        findings.append(
-            finding_line("TESTQ.delegating-test", mod.relpath, fn.lineno, "delegating-only test")
-        )
+        findings.append(f"{mod.relpath}:{fn.lineno}: [TESTQ.delegating-test] delegating-only test")
         return findings
     if not has_direct_assertion(fn) and not _calls_helper(fn, mod.helpers):
         findings.append(
-            finding_line("TESTQ.no-assertion", mod.relpath, fn.lineno, f"`{fn.name}` has no assert")
+            f"{mod.relpath}:{fn.lineno}: [TESTQ.no-assertion] `{fn.name}` has no assert"
         )
         return findings
     findings.extend(swallowed_findings(mod.relpath, fn))
@@ -282,7 +280,7 @@ def _check_test_file(source: SourceFile, old_text: str | None) -> list[str]:
         helpers=_asserting_helpers(tree),
     )
     findings = [
-        finding_line("TESTQ.runner-hook", source.relpath, line, f"added pytest runner hook ({key})")
+        f"{source.relpath}:{line}: [TESTQ.runner-hook] added pytest runner hook ({key})"
         for key, line in _runner_hook_keys(tree)
         if key not in old_hooks
     ]

@@ -1,6 +1,6 @@
 {
   "arm64": {
-    "tree_digest": "f309803a048309cec6061759ebd5e8c707b28731b419c1f4bc40108c83323fd7",
+    "tree_digest": "177894690ac98af33e416c947a026c5da9b9f02b058839b62f19835f0a945ee7",
     "wheels": [
       {
         "filename": "colorama-0.4.6-py2.py3-none-any.whl",

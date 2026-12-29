@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import ast
 import json
-import os
 import re
 import sys
 import tempfile
@@ -24,7 +23,6 @@ from .scope import (
     base_text,
     changed_lines,
     discover,
-    finding_line,
     line_ranges,
     run_command,
 )
@@ -190,21 +188,13 @@ def _block_evasion(
         header = range(start, header_end + 1)
         if _has_inherited_pragma(header, text_lines, changed):
             findings.append(
-                finding_line(
-                    "GATE.coverage-pragma-inherited",
-                    source.relpath,
-                    hidden[0],
-                    f"changed line(s) {line_ranges(hidden)} lie inside an excluded pragma block",
-                )
+                f"{source.relpath}:{hidden[0]}: [GATE.coverage-pragma-inherited] "
+                f"changed line(s) {line_ranges(hidden)} lie inside an excluded pragma block"
             )
         if _has_nonstmt_ellipsis(header, text_lines, index):
             findings.append(
-                finding_line(
-                    "GATE.coverage-ellipsis-exclusion",
-                    source.relpath,
-                    hidden[0],
-                    f"bare `...` header hides changed line(s) {line_ranges(hidden)}",
-                )
+                f"{source.relpath}:{hidden[0]}: [GATE.coverage-ellipsis-exclusion] "
+                f"bare `...` header hides changed line(s) {line_ranges(hidden)}"
             )
     return findings
 
@@ -215,12 +205,8 @@ def _rebound_evasion(source: SourceFile, text: str, changed: frozenset[int]) -> 
     except SyntaxError:
         return []
     return [
-        finding_line(
-            "GATE.coverage-exclusion-rebound",
-            source.relpath,
-            lineno,
-            f"rebound coverage-excluded name `{name}`",
-        )
+        f"{source.relpath}:{lineno}: [GATE.coverage-exclusion-rebound] "
+        f"rebound coverage-excluded name `{name}`"
         for node in ast.walk(tree)
         for name, lineno in _rebound_targets(node)
         if lineno in changed
@@ -230,37 +216,14 @@ def _rebound_evasion(source: SourceFile, text: str, changed: frozenset[int]) -> 
 def _check_evasion(source: SourceFile, text: str, changed: frozenset[int]) -> list[str]:
     text_lines = text.splitlines()
     findings: list[str] = [
-        finding_line(
-            "GATE.coverage-pragma-added",
-            source.relpath,
-            line_no,
-            "added a coverage no-cover directive on a changed line",
-        )
+        f"{source.relpath}:{line_no}: [GATE.coverage-pragma-added] "
+        "added a coverage no-cover directive on a changed line"
         for line_no in sorted(changed)
         if line_no <= len(text_lines) and _PRAGMA_RE.search(text_lines[line_no - 1])
     ]
     findings.extend(_block_evasion(source, text_lines, _index_statements(text), changed))
     findings.extend(_rebound_evasion(source, text, changed))
     return findings
-
-
-def _project_pythonpath(root: Path) -> str:
-    entries = [str(root)]
-    entries.extend(str(p) for p in sorted(root.glob(".venv/lib/python*/site-packages")))
-    existing = os.environ.get("PYTHONPATH")
-    if existing:
-        entries.append(existing)
-    return os.pathsep.join(entries)
-
-
-def _coverage_env(root: Path, data_file: Path) -> dict[str, str]:
-    return {
-        **os.environ,
-        "COVERAGE_FILE": str(data_file),
-        "PYTHONPATH": _project_pythonpath(root),
-        "PYTHONDONTWRITEBYTECODE": "1",
-        "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
-    }
 
 
 def _missing_by_relpath(root: Path, report: Mapping[str, object]) -> dict[str, set[int]]:
@@ -289,47 +252,20 @@ def _run_coverage_pytest(root: Path, test_timeout: int) -> tuple[int, dict[str, 
     budget = float(max(30, min(280, test_timeout * 4)))
     with tempfile.TemporaryDirectory(prefix="test-evidence-cov-") as tmp:
         tmp_dir = Path(tmp)
-        data_file = tmp_dir / ".coverage"
-        rc_file = tmp_dir / "coveragerc"
-        json_file = tmp_dir / "coverage.json"
-        rc_file.write_text(_COVERAGERC, encoding="utf-8")
-        env = _coverage_env(root, data_file)
-        run_argv = [
-            sys.executable,
-            "-B",
-            "-m",
-            "coverage",
-            "run",
-            f"--rcfile={rc_file}",
-            f"--data-file={data_file}",
-            "-m",
-            "pytest",
-            "-q",
-            "-p",
-            "no:cacheprovider",
-        ]
-        code, stdout, stderr = run_command(run_argv, cwd=root, env=env, timeout_s=budget)
+        cov_paths = (tmp_dir / "coveragerc", tmp_dir / ".coverage", tmp_dir / "coverage.json")
+        cov_paths[0].write_text(_COVERAGERC, encoding="utf-8")
+        code, stdout, stderr = run_command(
+            "coverage-run", root, cov_paths=cov_paths, timeout_s=budget
+        )
         if code == CRASHED:
             return CRASHED, {}, (stdout + stderr).strip()
         if code != 0:
             return 1, {}, (stdout + stderr).strip()
-        json_argv = [
-            sys.executable,
-            "-I",
-            "-B",
-            "-m",
-            "coverage",
-            "json",
-            f"--rcfile={rc_file}",
-            f"--data-file={data_file}",
-            "-o",
-            str(json_file),
-        ]
-        code, stdout, stderr = run_command(json_argv, cwd=root, env=env, timeout_s=30)
-        if code != 0 or not json_file.is_file():
+        code, stdout, stderr = run_command("coverage-json", root, cov_paths=cov_paths)
+        if code != 0 or not cov_paths[2].is_file():
             detail = (stdout + stderr).strip()
             return CRASHED, {}, f"coverage json failed: {detail}"
-        loaded = json.loads(json_file.read_text(encoding="utf-8"))
+        loaded = json.loads(cov_paths[2].read_text(encoding="utf-8"))
         return 0, _missing_by_relpath(root, loaded), ""
 
 
@@ -363,12 +299,8 @@ def _uncovered_diagnostics(
         if uncovered:
             detail = _describe_lines(index, uncovered)
             findings.append(
-                finding_line(
-                    "TEST.changed-line-uncovered",
-                    relpath,
-                    uncovered[0],
-                    f"changed production statements not executed by tests: {detail}",
-                )
+                f"{relpath}:{uncovered[0]}: [TEST.changed-line-uncovered] "
+                f"changed production statements not executed by tests: {detail}"
             )
     return findings
 
