@@ -20,20 +20,15 @@ from raidar.scoring.framework.manifest import (
 )
 from raidar.subject.environment.python.pack_definition import ToolExecution
 
-_CHECKPOINT = MetricLevel.CHECKPOINT
-_TRANSITION = MetricLevel.TRANSITION
-_TRAJECTORY = MetricLevel.TRAJECTORY
-_DET = Tier.DETERMINISTIC
-
 
 def _group_rate(group: str) -> MetricSpec:
     return MetricSpec(
         id=f"{group}_pass_rate",
         description=f"Passed / graded {group} cases at the checkpoint (SCB all-cases rule).",
-        level=_CHECKPOINT,
+        level=MetricLevel.CHECKPOINT,
         type=MetricType.RATIO,
         direction=Direction.HIGHER_BETTER,
-        tier=_DET,
+        tier=Tier.DETERMINISTIC,
         exactness=Exactness.SCB_EXACT,
     )
 
@@ -52,19 +47,19 @@ CORRECTNESS = ScorerManifest(
             description=(
                 "Strict solve: every graded case passed and grading had no infrastructure failure."
             ),
-            level=_CHECKPOINT,
+            level=MetricLevel.CHECKPOINT,
             type=MetricType.BOOLEAN,
             direction=Direction.HIGHER_BETTER,
-            tier=_DET,
+            tier=Tier.DETERMINISTIC,
             exactness=Exactness.SCB_EXACT,
         ),
         MetricSpec(
             id="strict_pass_rate",
             description="Passed / graded cases across all groups at the checkpoint.",
-            level=_CHECKPOINT,
+            level=MetricLevel.CHECKPOINT,
             type=MetricType.RATIO,
             direction=Direction.HIGHER_BETTER,
-            tier=_DET,
+            tier=Tier.DETERMINISTIC,
             exactness=Exactness.SCB_EXACT,
         ),
         _group_rate("core"),
@@ -74,28 +69,28 @@ CORRECTNESS = ScorerManifest(
         MetricSpec(
             id="regression_failures",
             description="Graded regression cases (from earlier checkpoints) that did not pass.",
-            level=_CHECKPOINT,
+            level=MetricLevel.CHECKPOINT,
             type=MetricType.COUNT,
             direction=Direction.LOWER_BETTER,
-            tier=_DET,
+            tier=Tier.DETERMINISTIC,
             exactness=Exactness.NATIVE,
         ),
         MetricSpec(
             id="solved_checkpoints",
             description="Checkpoints solved in the trajectory (continue view); C = this / K.",
-            level=_TRAJECTORY,
+            level=MetricLevel.TRAJECTORY,
             type=MetricType.COUNT,
             direction=Direction.HIGHER_BETTER,
-            tier=_DET,
+            tier=Tier.DETERMINISTIC,
             exactness=Exactness.SCB_EXACT,
         ),
         MetricSpec(
             id="reached",
             description="Consecutive checkpoints solved from the first (strict view).",
-            level=_TRAJECTORY,
+            level=MetricLevel.TRAJECTORY,
             type=MetricType.COUNT,
             direction=Direction.HIGHER_BETTER,
-            tier=_DET,
+            tier=Tier.DETERMINISTIC,
             exactness=Exactness.NATIVE,
         ),
         MetricSpec(
@@ -105,19 +100,19 @@ CORRECTNESS = ScorerManifest(
                 "problem errata keeps (exclude-from-solved cases left out); not_applicable without "
                 "an errata."
             ),
-            level=_CHECKPOINT,
+            level=MetricLevel.CHECKPOINT,
             type=MetricType.BOOLEAN,
             direction=Direction.HIGHER_BETTER,
-            tier=_DET,
+            tier=Tier.DETERMINISTIC,
             exactness=Exactness.NATIVE,
         ),
         MetricSpec(
             id="solved_checkpoints_errata",
             description="Errata-applied solved checkpoints in the trajectory (continue view).",
-            level=_TRAJECTORY,
+            level=MetricLevel.TRAJECTORY,
             type=MetricType.COUNT,
             direction=Direction.HIGHER_BETTER,
-            tier=_DET,
+            tier=Tier.DETERMINISTIC,
             exactness=Exactness.NATIVE,
         ),
         MetricSpec(
@@ -125,10 +120,10 @@ CORRECTNESS = ScorerManifest(
             description=(
                 "Errata-applied consecutive checkpoints solved from the first (strict view)."
             ),
-            level=_TRAJECTORY,
+            level=MetricLevel.TRAJECTORY,
             type=MetricType.COUNT,
             direction=Direction.HIGHER_BETTER,
-            tier=_DET,
+            tier=Tier.DETERMINISTIC,
             exactness=Exactness.NATIVE,
         ),
         MetricSpec(
@@ -138,10 +133,10 @@ CORRECTNESS = ScorerManifest(
                 "validation repeat passed; unavailable without a solvable set, never zero. Not "
                 "specification compliance."
             ),
-            level=_CHECKPOINT,
+            level=MetricLevel.CHECKPOINT,
             type=MetricType.BOOLEAN,
             direction=Direction.HIGHER_BETTER,
-            tier=_DET,
+            tier=Tier.DETERMINISTIC,
             exactness=Exactness.NATIVE,
         ),
         MetricSpec(
@@ -149,19 +144,19 @@ CORRECTNESS = ScorerManifest(
             description=(
                 "Reference-solvable SCB successful checkpoints in the trajectory (continue view)."
             ),
-            level=_TRAJECTORY,
+            level=MetricLevel.TRAJECTORY,
             type=MetricType.COUNT,
             direction=Direction.HIGHER_BETTER,
-            tier=_DET,
+            tier=Tier.DETERMINISTIC,
             exactness=Exactness.NATIVE,
         ),
         MetricSpec(
             id="reached_solvable",
             description="Reference-solvable SCB consecutive successful checkpoints (strict view).",
-            level=_TRAJECTORY,
+            level=MetricLevel.TRAJECTORY,
             type=MetricType.COUNT,
             direction=Direction.HIGHER_BETTER,
-            tier=_DET,
+            tier=Tier.DETERMINISTIC,
             exactness=Exactness.NATIVE,
         ),
     ),
@@ -175,7 +170,7 @@ def _component(metric_id: str, name: str, level: MetricLevel) -> MetricSpec:
         level=level,
         type=MetricType.RATIO,
         direction=Direction.HIGHER_BETTER,
-        tier=_DET,
+        tier=Tier.DETERMINISTIC,
         exactness=Exactness.SCB_EXACT,
     )
 
@@ -198,45 +193,51 @@ CODE_QUALITY = ScorerManifest(
     tools=("scb-python-quality", "scb-check"),
     execution=ToolExecution.HOST_PARSE,
     metrics=(
-        _component("verbosity", "verbosity (V)", _CHECKPOINT),
-        _component("erosion", "erosion (E)", _CHECKPOINT),
-        _component("architecture", "architecture (H)", _CHECKPOINT),
-        _component("rework", "rework (R)", _TRANSITION),
-        _component("regression", "regression breadth (G)", _TRANSITION),
+        _component("verbosity", "verbosity (V)", MetricLevel.CHECKPOINT),
+        _component("erosion", "erosion (E)", MetricLevel.CHECKPOINT),
+        _component("architecture", "architecture (H)", MetricLevel.CHECKPOINT),
+        _component("rework", "rework (R)", MetricLevel.TRANSITION),
+        _component("regression", "regression breadth (G)", MetricLevel.TRANSITION),
         MetricSpec(
             id="lint_findings",
             description="Ruff diagnostics under the SCB contract in production files.",
-            level=_CHECKPOINT,
+            level=MetricLevel.CHECKPOINT,
             type=MetricType.COUNT,
             direction=Direction.LOWER_BETTER,
-            tier=_DET,
+            tier=Tier.DETERMINISTIC,
             exactness=Exactness.SCB_EXACT,
         ),
         MetricSpec(
             id="production_loc",
             description="Production lines of code in the assessor-owned inventory.",
-            level=_CHECKPOINT,
+            level=MetricLevel.CHECKPOINT,
             type=MetricType.COUNT,
             direction=Direction.NEUTRAL,
-            tier=_DET,
+            tier=Tier.DETERMINISTIC,
             exactness=Exactness.SCB_EXACT,
             unit="lines",
         ),
-        _component("problem_verbosity", "problem-level verbosity mean (V)", _TRAJECTORY),
-        _component("problem_erosion", "problem-level erosion mean (E)", _TRAJECTORY),
-        _component("problem_architecture", "problem-level architecture mean (H)", _TRAJECTORY),
-        _component("problem_rework", "problem-level rework mean (R)", _TRAJECTORY),
-        _component("problem_regression", "problem-level regression-breadth mean (G)", _TRAJECTORY),
+        _component("problem_verbosity", "problem-level verbosity mean (V)", MetricLevel.TRAJECTORY),
+        _component("problem_erosion", "problem-level erosion mean (E)", MetricLevel.TRAJECTORY),
+        _component(
+            "problem_architecture", "problem-level architecture mean (H)", MetricLevel.TRAJECTORY
+        ),
+        _component("problem_rework", "problem-level rework mean (R)", MetricLevel.TRAJECTORY),
+        _component(
+            "problem_regression",
+            "problem-level regression-breadth mean (G)",
+            MetricLevel.TRAJECTORY,
+        ),
         MetricSpec(
             id="regression_parity_excluded_cases",
             description=(
                 "Grader cases G left out at the transition because their outcome differed between "
                 "the grading run and the coverage run (0 when parity held)."
             ),
-            level=_TRANSITION,
+            level=MetricLevel.TRANSITION,
             type=MetricType.COUNT,
             direction=Direction.NEUTRAL,
-            tier=_DET,
+            tier=Tier.DETERMINISTIC,
             exactness=Exactness.NATIVE,
             unit="cases",
         ),
@@ -252,7 +253,7 @@ def _usage(metric_id: str, description: str, level: MetricLevel, unit: str) -> M
         level=level,
         type=metric_type,
         direction=Direction.LOWER_BETTER,
-        tier=_DET,
+        tier=Tier.DETERMINISTIC,
         exactness=Exactness.NATIVE,
         unit=unit,
     )
@@ -267,27 +268,40 @@ RESOURCE_USAGE = ScorerManifest(
     runtimes=("*",),
     evidence_required=(EvidenceInput.TRACE,),
     metrics=(
-        _usage("input_tokens", "Input tokens used in the step.", _CHECKPOINT, "tokens"),
-        _usage("output_tokens", "Output tokens used in the step.", _CHECKPOINT, "tokens"),
+        _usage("input_tokens", "Input tokens used in the step.", MetricLevel.CHECKPOINT, "tokens"),
         _usage(
-            "cost_usd", "Agent model spend plus host judge spend in the step.", _CHECKPOINT, "usd"
+            "output_tokens", "Output tokens used in the step.", MetricLevel.CHECKPOINT, "tokens"
         ),
-        _usage("turns", "Agent turns in the step.", _CHECKPOINT, "turns"),
-        _usage("agent_wall_s", "Agent execution wall time in the step.", _CHECKPOINT, "seconds"),
         _usage(
-            "total_tokens", "Input plus output tokens over the trajectory.", _TRAJECTORY, "tokens"
+            "cost_usd",
+            "Agent model spend plus host judge spend in the step.",
+            MetricLevel.CHECKPOINT,
+            "usd",
+        ),
+        _usage("turns", "Agent turns in the step.", MetricLevel.CHECKPOINT, "turns"),
+        _usage(
+            "agent_wall_s",
+            "Agent execution wall time in the step.",
+            MetricLevel.CHECKPOINT,
+            "seconds",
+        ),
+        _usage(
+            "total_tokens",
+            "Input plus output tokens over the trajectory.",
+            MetricLevel.TRAJECTORY,
+            "tokens",
         ),
         _usage(
             "total_cost_usd",
             "Agent model spend plus host judge spend over the trajectory.",
-            _TRAJECTORY,
+            MetricLevel.TRAJECTORY,
             "usd",
         ),
-        _usage("total_turns", "Agent turns over the trajectory.", _TRAJECTORY, "turns"),
+        _usage("total_turns", "Agent turns over the trajectory.", MetricLevel.TRAJECTORY, "turns"),
         _usage(
             "total_agent_wall_s",
             "Agent execution wall time over the trajectory.",
-            _TRAJECTORY,
+            MetricLevel.TRAJECTORY,
             "seconds",
         ),
     ),

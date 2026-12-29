@@ -69,10 +69,10 @@
       },
       "scorer": {
         "correctness@10": {
-          "digest": "2c7180d3f2416fecf21175ae9211831892a28911dc647813df0292ae120cd40b",
+          "digest": "fe0c3946ccebebcfad1b89679e9ebbb71cb6a30ecd1f8f91b0ac266ba6c67ad9",
           "metadata": {
             "implementation": "raidar.scoring.correctness:correctness_scorer",
-            "implementation_digest": "c0404ed01edf733c7e0aba3e54f1ff5167b54bca484ca6ecbb750c995ed4f302",
+            "implementation_digest": "b1c1227c035f6f16c8119fe62e455553265002eaa2f77cf8fdb2be0e63eb508e",
             "manifest": {
               "description": "Reference-solvable SCB success and raw SCB verdicts per checkpoint and trajectory.",
               "evidence_required": [
@@ -272,10 +272,10 @@
           }
         },
         "resource-usage@8": {
-          "digest": "e1f2258329fbec0ae5eda885c4280791194ce308b108a8800c7684feeebfefad",
+          "digest": "4d8426f2085b7fe948f67dc81629210186dd84c772a867824323a983d1c00dec",
           "metadata": {
             "implementation": "raidar.scoring.resource_usage:resource_usage_scorer",
-            "implementation_digest": "91869bb7406f798f533f94f8b9690972b0387d00406da2ff9f6a09db01e30838",
+            "implementation_digest": "0922201eda403da75bce790153d2de1c7a89e9b293e563c34978ddf53e3e8f40",
             "manifest": {
               "description": "Tokens, canonical-table agent cost plus host judge spend, turns and agent wall time.",
               "evidence_required": [
@@ -418,7 +418,7 @@
     },
     "tools": {}
   },
-  "document_sha256": "91d7d72c92b9a0e2230109e282c2f8843039ffaa393aab557e59edd55278b2b8",
+  "document_sha256": "941440354cb960a9e977dadac0251291fdfd5c055582c399d1fccbfbe50ad522",
   "execution": {
     "arms": {
       "baseline": {
@@ -684,7 +684,7 @@
   },
   "sections": {
     "analysis": "ddb892e26dbbb74e81eed19c9bd5d076c1fbe3a68aa59eb60ab1f439d88e9b19",
-    "assessment": "d696c10e3383bd3d573be01514f3c060aee16a22dc1147149da2050102e3f423",
+    "assessment": "400370212176a3bef55cc40912e51947eed0861a2ae62914a9f2e00939ad6add",
     "execution": "28582870c5f660ca8ab6ca511f1cf906d8f12d118c84b4e4167ccd55052be131",
     "toolchain": "320627de9098fb9aef7436702b40e290caa7810e8f9ad33c94219d67ad57c82d"
   },
