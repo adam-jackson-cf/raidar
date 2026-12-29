@@ -29,6 +29,8 @@ shift 2  # --context <name>
 case "$1" in
   info)
     echo "aarch64"; exit 0 ;;
+  version)
+    echo '{"Components":[{"Name":"Engine","Version":"29.0"}]}'; exit 0 ;;
   image)
     [ -f "$state/image_present" ] || { echo "No such image"; exit 1; }
     echo "sha256:fakeimageid"; exit 0 ;;

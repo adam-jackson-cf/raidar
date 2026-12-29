@@ -373,11 +373,26 @@ def test_a_grader_without_a_pin_cannot_be_named(tmp_path: Path) -> None:
         grader_image_tag(make_bundle(tmp_path / "plain"))
 
 
+DOCKER_SERVER_JSON = (
+    '{"Platform":{"Name":"Docker Engine - Community"},'
+    '"Components":[{"Name":"Engine","Version":"29.0"}]}'
+)
+PODMAN_SERVER_JSON = '{"Components":[{"Name":"Podman Engine","Version":"6.1.4"}]}'
+
+
 class FakeDocker:
     """Stands in for the docker CLI: image presence, daemon architecture, builds."""
 
-    def __init__(self, arch: str = "aarch64") -> None:
+    def __init__(
+        self,
+        arch: str = "aarch64",
+        *,
+        server_version: str = DOCKER_SERVER_JSON,
+        version_code: int = 0,
+    ) -> None:
         self.arch = arch
+        self.server_version = server_version
+        self.version_code = version_code
         self.images: dict[str, str] = {}
         self.builds: list[dict[str, object]] = []
 
@@ -394,6 +409,8 @@ class FakeDocker:
             return (0, self.images[tag] + "\n") if tag in self.images else (1, "No such image")
         if args[0] == "info":
             return 0, self.arch + "\n"
+        if args[0] == "version":
+            return self.version_code, self.server_version + "\n"
         assert args[0] == "build"
         tag, context = args[2], Path(args[-1])
         self.builds.append(
@@ -454,6 +471,8 @@ async def test_a_failed_image_build_is_reported_with_its_output(
     async def failing(*args: str, **kwargs: object) -> tuple[int, str]:
         if args[2] == "info":
             return 0, "x86_64"
+        if args[2] == "version":
+            return 1, ""
         if args[2:4] == ("image", "inspect"):
             return 1, ""
         return 1, "boom: no space left"
@@ -463,6 +482,42 @@ async def test_a_failed_image_build_is_reported_with_its_output(
     bundle, _ = pinned_bundle(tmp_path / "p", resolver=FakeResolver(wheels=wheels))
     with pytest.raises(RuntimeError, match="boom: no space left"):
         await ensure_grader_image(bundle, docker_context="mbp", cache_root=tmp_path / "c")
+
+
+@pytest.mark.parametrize(
+    ("server_version", "version_code", "expected_buildkit"),
+    [
+        (PODMAN_SERVER_JSON, 0, "0"),
+        (DOCKER_SERVER_JSON, 0, "1"),
+        ("", 1, "1"),
+    ],
+)
+async def test_grader_and_closure_builds_select_buildkit_by_daemon_engine(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    server_version: str,
+    version_code: int,
+    expected_buildkit: str,
+) -> None:
+    docker = FakeDocker(arch="x86_64", server_version=server_version, version_code=version_code)
+    monkeypatch.setattr(closure, "run_docker", docker)
+    wheels = _wheeled(tmp_path, "pytest", "pytest-timeout", "coverage", "pkg")
+    resolver = FakeResolver(wheels=wheels)
+    bundle, _ = pinned_bundle(tmp_path / "p", resolver=resolver)
+    lock = resolver(["pkg"], arch="amd64", exclude_newer=CUTOFF).lock_text
+    cache = tmp_path / "cache"
+
+    grader = await ensure_grader_image(bundle, docker_context="nuc", cache_root=cache)
+    built_closure = await closure.ensure_closure_image(
+        closure.ClosureBase(grader.tag, "/py"), lock, docker_context="nuc", cache_root=cache
+    )
+
+    assert grader.built
+    assert built_closure.built
+    assert [entry["env"] for entry in docker.builds] == [
+        {"DOCKER_BUILDKIT": expected_buildkit},
+        {"DOCKER_BUILDKIT": expected_buildkit},
+    ]
 
 
 async def test_an_unknown_daemon_architecture_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:

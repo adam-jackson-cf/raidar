@@ -397,6 +397,7 @@
     "orchestrator/src/raidar/contract/AGENTS.md": "orchestrator/src/raidar/contract",
     "orchestrator/src/raidar/contract/__init__.py": "orchestrator/src/raidar/contract",
     "orchestrator/src/raidar/contract/activity.py": "orchestrator/src/raidar/contract",
+    "orchestrator/src/raidar/contract/container_engine.py": "orchestrator/src/raidar/contract",
     "orchestrator/src/raidar/contract/harbor_result.py": "orchestrator/src/raidar/contract",
     "orchestrator/src/raidar/contract/job_layout.py": "orchestrator/src/raidar/contract",
     "orchestrator/src/raidar/contract/paths.py": "orchestrator/src/raidar/contract",

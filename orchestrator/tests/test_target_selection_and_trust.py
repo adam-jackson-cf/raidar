@@ -12,6 +12,7 @@ from click.testing import CliRunner
 
 from raidar.cli import main
 from raidar.cli.target_options import docker_selection, job_target, run_guarded
+from raidar.contract.container_engine import ContainerEngine
 from raidar.engine.target.config import (
     TARGETS_TEMPLATE,
     TargetError,
@@ -54,7 +55,7 @@ trusted = false
 
 @pytest.fixture(autouse=True)
 def clean_environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    for name in ("RAIDAR_TARGET", "DOCKER_HOST", "DOCKER_CONTEXT"):
+    for name in ("RAIDAR_TARGET", "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_BUILDKIT"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("RAIDAR_TARGETS_FILE", str(tmp_path / "targets.toml"))
     monkeypatch.setenv("RAIDAR_STATE_DIR", str(tmp_path / "run"))
@@ -204,6 +205,12 @@ def test_activate_points_docker_at_the_target_and_drops_docker_host(
 
     assert os.environ["DOCKER_CONTEXT"] == "raidar-mbp"
     assert "DOCKER_HOST" not in os.environ
+    assert "DOCKER_BUILDKIT" not in os.environ
+
+    activate(resolve_target("mbp"), engine=ContainerEngine.PODMAN)
+    assert os.environ["DOCKER_BUILDKIT"] == "0"
+    activate(resolve_target("mbp"), engine=ContainerEngine.DOCKER)
+    assert os.environ["DOCKER_BUILDKIT"] == "1"
 
 
 def test_the_init_template_is_a_valid_file_and_is_never_overwritten(
@@ -303,6 +310,20 @@ def test_selection_without_ensure_touches_no_docker_but_still_activates(
 
     assert docker_steps == []
     assert os.environ["DOCKER_CONTEXT"] == "orbstack"
+
+
+def test_selection_propagates_detected_engine_to_buildkit_env(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    write_targets(tmp_path)
+    monkeypatch.setattr(
+        "raidar.cli.target_options.ensure_target", lambda _target: ContainerEngine.PODMAN
+    )
+
+    docker_selection("local")
+
+    assert os.environ["DOCKER_CONTEXT"] == "orbstack"
+    assert os.environ["DOCKER_BUILDKIT"] == "0"
 
 
 def test_an_unavailable_target_is_a_command_error_and_is_not_activated(

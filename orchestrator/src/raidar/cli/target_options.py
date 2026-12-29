@@ -9,6 +9,7 @@ from typing import Any
 
 import click
 
+from raidar.contract.container_engine import ContainerEngine
 from raidar.engine.target.config import (
     Selection,
     TargetError,
@@ -47,6 +48,7 @@ def docker_selection(
     Both targets are ensured reachable, and the trial target becomes this
     process's Docker target (``DOCKER_CONTEXT``).
     """
+    trial_engine: ContainerEngine | None = None
     try:
         selection = resolve_selection(target_name)
         if trial_purpose:
@@ -54,14 +56,14 @@ def docker_selection(
         if grader_purpose:
             require_trusted(selection.grader, grader_purpose)
         if ensure:
-            ensure_target(selection.trial)
+            trial_engine = ensure_target(selection.trial)
             if selection.grader is not selection.trial:
                 ensure_target(selection.grader)
             if grader_purpose:
                 sweep_grader_orphans(selection.grader.docker_context)
     except TargetError as error:
         raise click.ClickException(str(error)) from error
-    activate(selection.trial)
+    activate(selection.trial, engine=trial_engine)
     return selection
 
 

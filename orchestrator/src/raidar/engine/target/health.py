@@ -6,8 +6,14 @@ import json
 from dataclasses import asdict, dataclass, replace
 from typing import Any
 
+from raidar.contract.container_engine import (
+    SERVER_VERSION_ARGS,
+    ContainerEngine,
+    detect_container_engine,
+)
 from raidar.engine.target.config import Target, TargetError
 from raidar.engine.target.transport import (
+    HEALTH_TIMEOUT_S,
     HostSeams,
     Runner,
     bounded_runner,
@@ -74,19 +80,19 @@ def data_check_failure(target: Target, runner: Runner = run_command) -> str | No
 
 def ensure_target(
     target: Target, *, host: HostSeams | None = None, timeout_s: float | None = None
-) -> None:
+) -> ContainerEngine:
     """Healthy: no-op. Unhealthy transport target: restart the tunnel. Then the data check."""
     host = host or HostSeams()
     deadline = None if timeout_s is None else host.clock() + timeout_s
     if deadline is not None:
         host = replace(host, runner=bounded_runner(host.runner, deadline, host.clock))
     try:
-        _ensure_target(target, host, deadline)
+        return _ensure_target(target, host, deadline)
     except TimeoutError as error:
         raise TargetUnavailableError(f"target {target.name!r}: {error}") from error
 
 
-def _ensure_target(target: Target, host: HostSeams, deadline: float | None) -> None:
+def _ensure_target(target: Target, host: HostSeams, deadline: float | None) -> ContainerEngine:
     if not docker_healthy(target.docker_context, host.runner):
         if target.transport is None:
             raise TargetUnavailableError(
@@ -101,3 +107,12 @@ def _ensure_target(target: Target, host: HostSeams, deadline: float | None) -> N
     failure = data_check_failure(target, host.runner)
     if failure is not None:
         raise TargetUnavailableError(f"target {target.name!r}: {failure}")
+    version = host.runner(
+        ["docker", "--context", target.docker_context, *SERVER_VERSION_ARGS],
+        HEALTH_TIMEOUT_S,
+    )
+    return (
+        detect_container_engine(version.stdout)
+        if version.returncode == 0
+        else ContainerEngine.DOCKER
+    )

@@ -15,6 +15,11 @@ import pytest
 from click.testing import CliRunner
 
 from raidar.cli import main
+from raidar.contract.container_engine import (
+    ContainerEngine,
+    detect_container_engine,
+    docker_build_env,
+)
 from raidar.engine.target import transport as transport_module
 from raidar.engine.target.config import Target, parse_targets
 from raidar.engine.target.health import (
@@ -798,6 +803,83 @@ def test_a_target_without_a_transport_has_nothing_to_start_or_stop(
 
     assert result.exit_code != 0
     assert "has no transport" in result.output
+
+
+# ---- container engine detection and BuildKit selection ---------------------------------
+
+
+@pytest.mark.parametrize(
+    ("server_json", "expected"),
+    [
+        (
+            '{"Platform":{"Name":"linux/amd64/arch"},'
+            '"Components":[{"Name":"Podman Engine","Version":"6.1.4"}]}',
+            ContainerEngine.PODMAN,
+        ),
+        (
+            '{"Platform":{"Name":"Podman Linux"},"Components":[{"Name":"Conmon"}]}',
+            ContainerEngine.PODMAN,
+        ),
+        (
+            '{"Platform":{"Name":"Docker Engine - Community"},'
+            '"Components":[{"Name":"Engine","Version":"29.10.2"}]}',
+            ContainerEngine.DOCKER,
+        ),
+        ('{"Platform":null,"Components":["not-a-dict",{"Name":123}]}', ContainerEngine.DOCKER),
+        ("null", ContainerEngine.DOCKER),
+        ("not json", ContainerEngine.DOCKER),
+        ("[]", ContainerEngine.DOCKER),
+    ],
+)
+def test_container_engine_detection_distinguishes_podman_from_docker(
+    server_json: str, expected: ContainerEngine
+) -> None:
+    assert detect_container_engine(server_json) is expected
+    assert docker_build_env(expected) == {
+        "DOCKER_BUILDKIT": "0" if expected is ContainerEngine.PODMAN else "1"
+    }
+
+
+def test_ensure_target_reports_podman_and_falls_back_to_docker_on_version_error(
+    tmp_path: Path,
+) -> None:
+    mbp = targets(tmp_path)["mbp"]
+    podman_json = '{"Components":[{"Name":"Podman Engine","Version":"6.1.4"}]}'
+
+    def podman_runner(
+        argv: Sequence[str], timeout: float | None = None
+    ) -> subprocess.CompletedProcess[str]:
+        if "version" in argv:
+            return subprocess.CompletedProcess(list(argv), 0, stdout=podman_json, stderr="")
+        return subprocess.CompletedProcess(list(argv), 0, stdout="", stderr="")
+
+    def version_error_on_second_probe_runner(
+        argv: Sequence[str], timeout: float | None = None
+    ) -> subprocess.CompletedProcess[str]:
+        if "{{.Server.Version}}" in argv:
+            return subprocess.CompletedProcess(list(argv), 0, stdout="29.0\n", stderr="")
+        if "version" in argv:
+            return subprocess.CompletedProcess(list(argv), 1, stdout="", stderr="boom")
+        return subprocess.CompletedProcess(list(argv), 0, stdout="", stderr="")
+
+    assert ensure_target(mbp, host=HostSeams(runner=podman_runner, base=tmp_path)) is (
+        ContainerEngine.PODMAN
+    )
+    assert (
+        ensure_target(
+            mbp, host=HostSeams(runner=version_error_on_second_probe_runner, base=tmp_path)
+        )
+        is ContainerEngine.DOCKER
+    )
+
+    docker = FakeDocker()
+    tunnel = FakeTunnel(docker)
+    assert (
+        ensure_target(
+            mbp, host=HostSeams(runner=docker, spawner=tunnel, base=tmp_path, sleep=lambda _: None)
+        )
+        is ContainerEngine.DOCKER
+    )
 
 
 def test_ensure_reports_ok_or_why_the_target_is_unavailable(

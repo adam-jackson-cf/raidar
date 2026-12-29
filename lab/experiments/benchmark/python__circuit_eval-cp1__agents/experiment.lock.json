@@ -281,7 +281,7 @@
     },
     "tools": {}
   },
-  "document_sha256": "6811b2fc02723bfa450b71eb1d4a88a9e819a81271e2a6d104f5fd98d7925830",
+  "document_sha256": "1df7b8322cbdeb701f9198675349c2fdde67074d9819b01a753e0c293a4e3851",
   "execution": {
     "arms": {
       "codex": {
@@ -452,9 +452,9 @@
             "task_sha256": "0cdda12fb5a2c68270f63581682b7f7e94a0cc8be0641a0ab1b78142cf278938",
             "validation": {
               "grader": {
-                "environment_id": "sha256:7d5d77ef653e83b668356835beb31c6c551621cba33ff47562989a7eea770e1b",
+                "environment_id": "sha256:630ba2368b293f127db033c3422292de90d6e274ea0755c1032b476bb782e42f",
                 "image": "raidar-oracle-grader:963c14e63ff5e15d",
-                "implementation_sha256": "a918650bba118541ad111baf1e57d856506e4fa8b3050abc9703a708b1b10861"
+                "implementation_sha256": "71690c0d7a2998b0dd4564a0d5b97d6941d5734ffc33b05df4337bd31c2b591e"
               },
               "not_run": [
                 "native_parity_positive",
@@ -501,7 +501,7 @@
     "source_sha256": "5e40cab21cd7f98b921e27158f36f98ea08446be7ad4bdf40b949318b8abd237",
     "spec_sha256": "6c116ee9ce80cbb364a937a5622305ec77288bd348e4aa6f0909ce1d8753df75"
   },
-  "lock_sha256": "d5193b967f72396e9a7a21dcc38fdfd89f52c87ab29e50c24971107b9ea2cd5a",
+  "lock_sha256": "5e6b91cd3bc09aad2ee9107b3b166e759678cb51e71033a1f35ea1452da9fa02",
   "lock_version": 5,
   "overrides": {
     "flags": {},
@@ -510,7 +510,7 @@
   "sections": {
     "analysis": "33aede75abee4373a36e88c3e4bad96deaadffcf5db85e1efadee2a8414fd67b",
     "assessment": "7e1b6e1ed14c1a255357f5fa1800916e18e3c6c488ead2f5149cd2eeacd22c79",
-    "execution": "d5193b967f72396e9a7a21dcc38fdfd89f52c87ab29e50c24971107b9ea2cd5a",
+    "execution": "5e6b91cd3bc09aad2ee9107b3b166e759678cb51e71033a1f35ea1452da9fa02",
     "toolchain": "5e3520d40d1e68176ce0eef0d9b08ae5f12a86c806ce18504064b9be0e4600ff"
   },
   "spec": {

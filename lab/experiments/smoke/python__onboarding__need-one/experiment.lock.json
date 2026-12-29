@@ -283,7 +283,7 @@
     },
     "tools": {}
   },
-  "document_sha256": "b51e86b97e27bed89409b2aa2ec7e9b815e81306dfa4669c6a87d034f998d41c",
+  "document_sha256": "a345db4b26668c5c7060c1151efdf39c3d0c4f52af80e59d57d032fbd15212cd",
   "execution": {
     "arms": {
       "baseline": {
@@ -559,9 +559,9 @@
             "task_sha256": "5a8c97c1a560dbd2b3f0a027b2bd4c56522506f4fe8d06e3856ac3f95b64721e",
             "validation": {
               "grader": {
-                "environment_id": "sha256:7d5d77ef653e83b668356835beb31c6c551621cba33ff47562989a7eea770e1b",
+                "environment_id": "sha256:630ba2368b293f127db033c3422292de90d6e274ea0755c1032b476bb782e42f",
                 "image": "raidar-oracle-grader:963c14e63ff5e15d",
-                "implementation_sha256": "a918650bba118541ad111baf1e57d856506e4fa8b3050abc9703a708b1b10861"
+                "implementation_sha256": "71690c0d7a2998b0dd4564a0d5b97d6941d5734ffc33b05df4337bd31c2b591e"
               },
               "not_run": [
                 "native_parity_positive",
@@ -1860,9 +1860,9 @@
             "task_sha256": "87bf08fbb0332d2ab4378772a81af8ad771c8d8391641a7592772a6d84979cdc",
             "validation": {
               "grader": {
-                "environment_id": "sha256:7d5d77ef653e83b668356835beb31c6c551621cba33ff47562989a7eea770e1b",
+                "environment_id": "sha256:630ba2368b293f127db033c3422292de90d6e274ea0755c1032b476bb782e42f",
                 "image": "raidar-oracle-grader:963c14e63ff5e15d",
-                "implementation_sha256": "a918650bba118541ad111baf1e57d856506e4fa8b3050abc9703a708b1b10861"
+                "implementation_sha256": "71690c0d7a2998b0dd4564a0d5b97d6941d5734ffc33b05df4337bd31c2b591e"
               },
               "not_run": [
                 "native_parity_positive",
@@ -1909,7 +1909,7 @@
     "source_sha256": "05b02bba280640d136b5bea02db23d3286ea99b02b1f602b78cecf322266a66a",
     "spec_sha256": "fbaa8778230cd22df145360d20868d91bb3ce0d5ecacae41843ae52367cdd4e0"
   },
-  "lock_sha256": "84a6bea049402046a957990c5c11080a74c21b97251e2a42912dd0b019198f2f",
+  "lock_sha256": "8966af6a60a5588295e8f63719ea399eac6cd7274fc0192af4d580234771ea5c",
   "lock_version": 5,
   "overrides": {
     "flags": {},
@@ -1918,7 +1918,7 @@
   "sections": {
     "analysis": "59bfabf9aa8be2bb5ceb15f67d7b3cee206ddd8a9f4450fb0b815f0045ec5eb6",
     "assessment": "7d84d2e0955bb2f7ddc18d650c8e162fdca369b80bddfecb085533818bd5a731",
-    "execution": "84a6bea049402046a957990c5c11080a74c21b97251e2a42912dd0b019198f2f",
+    "execution": "8966af6a60a5588295e8f63719ea399eac6cd7274fc0192af4d580234771ea5c",
     "toolchain": "5e3520d40d1e68176ce0eef0d9b08ae5f12a86c806ce18504064b9be0e4600ff"
   },
   "spec": {

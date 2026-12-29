@@ -21,6 +21,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
+from raidar.contract.container_engine import ContainerEngine, docker_build_env
+
 ENV_TARGETS_FILE = "RAIDAR_TARGETS_FILE"
 ENV_TARGET = "RAIDAR_TARGET"
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*$")
@@ -235,10 +237,12 @@ def resolve_selection(name: str | None = None, *, book: TargetBook | None = None
     return Selection(trial=trial, grader=grader)
 
 
-def activate(target: Target) -> None:
+def activate(target: Target, *, engine: ContainerEngine | None = None) -> None:
     """Point this process's Docker CLI (and Harbor's Compose children) at ``target``."""
     os.environ["DOCKER_CONTEXT"] = target.docker_context
     os.environ.pop("DOCKER_HOST", None)
+    if engine is not None:
+        os.environ.update(docker_build_env(engine))
 
 
 def require_trusted(target: Target, purpose: str) -> None:

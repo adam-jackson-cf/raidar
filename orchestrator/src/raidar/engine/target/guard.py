@@ -56,7 +56,7 @@ def reconnect_budget_s() -> float:
 class TargetGuard:
     target: Target
     healthy: Callable[[], bool]
-    ensure: Callable[[float], None]
+    ensure: Callable[[float], object]
     reap: Callable[[str, Path], dict[str, Any]]
     reconnect_s: float = DEFAULT_RECONNECT_S
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep

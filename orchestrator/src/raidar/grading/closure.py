@@ -20,6 +20,12 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from raidar.contract.container_engine import (
+    SERVER_VERSION_ARGS,
+    ContainerEngine,
+    detect_container_engine,
+    docker_build_env,
+)
 from raidar.contract.wheel_cache import fetch_wheels
 from raidar.contract.wheels import (
     LOCKED_FLAGS,
@@ -134,9 +140,18 @@ async def image_id(docker_bin: str, docker_context: str, tag: str) -> str | None
     return text if code == 0 and text else None
 
 
+async def docker_engine(docker_bin: str, docker_context: str) -> ContainerEngine:
+    """Whether ``docker_context`` serves Docker Engine or a Podman Docker-compat socket."""
+    code, output = await run_docker(docker_bin, docker_context, *SERVER_VERSION_ARGS)
+    if code != 0:
+        return ContainerEngine.DOCKER
+    return detect_container_engine(output)
+
+
 async def build_image(
     docker_bin: str, docker_context: str, tag: str, dockerfile: str, context: Path
 ) -> None:
+    engine = await docker_engine(docker_bin, docker_context)
     code, output = await run_docker(
         docker_bin,
         docker_context,
@@ -147,7 +162,7 @@ async def build_image(
         "-",
         str(context),
         stdin=dockerfile.encode(),
-        env={"DOCKER_BUILDKIT": "1"},
+        env=docker_build_env(engine),
     )
     if code != 0:
         raise RuntimeError(f"image build failed for {tag}:\n{output[-4000:]}")
