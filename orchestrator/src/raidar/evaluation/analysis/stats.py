@@ -22,11 +22,13 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from fractions import Fraction
+from statistics import NormalDist
 from typing import Any
 
 from raidar.evaluation.analysis.outcomes import AnalysisModel
 
 CONFIDENCE = 0.95
+_STANDARD_NORMAL = NormalDist()
 BOOTSTRAP_MIN_PAIRS = 10
 BOOTSTRAP_SAMPLES = 10_000
 POWER_CONSTANT = 7.84  # (z_{0.975} + z_{0.80})^2: 80% power, two-sided alpha 0.05
@@ -126,20 +128,10 @@ def t_quantile(probability: float, df: float) -> float:
 
 
 def normal_quantile(probability: float) -> float:
-    """Inverse standard normal CDF for ``probability`` in ``(0.5, 1)``, by bisection."""
+    """Inverse standard normal CDF for ``probability`` in ``(0.5, 1)``."""
     if not 0.5 < probability < 1.0:
         raise ValueError(f"probability must be in (0.5, 1), got {probability}")
-    low, high = 0.0, 1.0
-    root2 = math.sqrt(2.0)
-    while 0.5 * math.erfc(-high / root2) < probability:
-        high *= 2.0
-    for _ in range(_BISECTION_STEPS):
-        middle = (low + high) / 2.0
-        if 0.5 * math.erfc(-middle / root2) < probability:
-            low = middle
-        else:
-            high = middle
-    return (low + high) / 2.0
+    return _STANDARD_NORMAL.inv_cdf(probability)
 
 
 def wilson_interval(successes: int, total: int, *, confidence: float = CONFIDENCE) -> Interval:

@@ -43,17 +43,9 @@ class SourceFile:
     is_test: bool
 
 
-@dataclass(frozen=True)
-class Diagnostic:
-    """One blocking finding reported by a test-evidence check."""
-
-    code: str
-    relpath: str
-    line: int
-    message: str
-
-    def format(self) -> str:
-        return f"{self.relpath}:{self.line}: [{self.code}] {self.message}"
+def finding_line(code: str, relpath: str, line: int, message: str) -> str:
+    """Format one blocking finding reported by a test-evidence check."""
+    return f"{relpath}:{line}: [{code}] {message}"
 
 
 def is_excluded(relpath: str) -> bool:
@@ -114,20 +106,28 @@ def run_command(
     cwd: Path,
     env: Mapping[str, str],
     timeout_s: float,
-) -> subprocess.CompletedProcess[str]:
-    """Run one external process with captured text output."""
-    return subprocess.run(
-        list(argv),
-        cwd=cwd,
-        env=dict(env),
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=timeout_s,
-        check=False,
-    )
+) -> tuple[int, str, str]:
+    """Run one stage-tool subprocess and map timeouts, OSErrors, or signals to ``CRASHED``."""
+    try:
+        done = subprocess.run(
+            list(argv),
+            cwd=cwd,
+            env=dict(env),
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout_s,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return CRASHED, "", f"command timed out after {timeout_s:.0f}s"
+    except OSError as exc:
+        return CRASHED, "", str(exc)
+    if done.returncode < 0:
+        return CRASHED, done.stdout, done.stderr
+    return done.returncode, done.stdout, done.stderr
 
 
 def sanitized_git_env() -> dict[str, str]:
@@ -159,11 +159,8 @@ def base_text(root: Path, base: str | None, relpath: str) -> str | None:
         "show",
         f"{base}:{relpath}",
     ]
-    try:
-        done = run_command(argv, cwd=root, env=sanitized_git_env(), timeout_s=30)
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    return done.stdout if done.returncode == 0 else None
+    code, stdout, _stderr = run_command(argv, cwd=root, env=sanitized_git_env(), timeout_s=30)
+    return stdout if code == 0 else None
 
 
 def changed_lines(old_text: str | None, new_text: str) -> frozenset[int]:

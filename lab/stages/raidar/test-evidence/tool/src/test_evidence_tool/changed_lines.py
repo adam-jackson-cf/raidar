@@ -12,19 +12,19 @@ import ast
 import json
 import os
 import re
-import subprocess
 import sys
 import tempfile
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 from .scope import (
     CRASHED,
-    Diagnostic,
     SourceFile,
     base_text,
     changed_lines,
     discover,
+    finding_line,
     line_ranges,
     run_command,
 )
@@ -68,44 +68,14 @@ def _header_end(node: ast.stmt) -> int:
     return max(node.lineno, min(inner) - 1) if inner else end
 
 
+@dataclass(frozen=True)
 class _StatementIndex:
     """Statement header spans and enclosing function names for one Python module."""
 
-    def __init__(self, text: str) -> None:
-        self.spans: dict[int, int] = {}
-        self.functions: list[tuple[int, int, str]] = []
-        self.compound_regions: list[tuple[int, int, int]] = []
-        self.ellipsis_lines: set[int] = set()
-        try:
-            tree = ast.parse(text)
-        except SyntaxError:
-            return
-        self._index_tree(tree)
-
-    def _index_tree(self, tree: ast.Module) -> None:
-        for node in ast.walk(tree):
-            if isinstance(node, ast.stmt):
-                end = _header_end(node)
-                self.spans[node.lineno] = max(self.spans.get(node.lineno, 0), end)
-                if any(getattr(node, name, None) for name in _BODIES):
-                    self.compound_regions.append((node.lineno, end, node.end_lineno or end))
-                if (
-                    isinstance(node, ast.Expr)
-                    and isinstance(node.value, ast.Constant)
-                    and node.value.value is Ellipsis
-                    and node.lineno == node.end_lineno
-                ):
-                    self.ellipsis_lines.add(node.lineno)
-        self._collect_functions(tree.body, "")
-
-    def _collect_functions(self, body: Iterable[ast.stmt], owner: str) -> None:
-        for node in body:
-            if isinstance(node, ast.ClassDef):
-                self._collect_functions(node.body, f"{owner}{node.name}.")
-            elif isinstance(node, _FUNC_NODE):
-                name = f"{owner}{node.name}"
-                self.functions.append((node.lineno, node.end_lineno or node.lineno, name))
-                self._collect_functions(node.body, f"{name}.")
+    spans: dict[int, int]
+    functions: list[tuple[int, int, str]]
+    compound_regions: list[tuple[int, int, int]]
+    ellipsis_lines: set[int]
 
     def touches(self, start: int, lines: frozenset[int]) -> bool:
         end = self.spans.get(start, start)
@@ -119,6 +89,49 @@ class _StatementIndex:
 
     def executable_starts(self) -> list[int]:
         return sorted(self.spans)
+
+
+def _collect_functions(
+    body: Iterable[ast.stmt], owner: str, out: list[tuple[int, int, str]]
+) -> None:
+    for node in body:
+        if isinstance(node, ast.ClassDef):
+            _collect_functions(node.body, f"{owner}{node.name}.", out)
+        elif isinstance(node, _FUNC_NODE):
+            name = f"{owner}{node.name}"
+            out.append((node.lineno, node.end_lineno or node.lineno, name))
+            _collect_functions(node.body, f"{name}.", out)
+
+
+def _is_standalone_ellipsis(node: ast.stmt) -> bool:
+    return (
+        isinstance(node, ast.Expr)
+        and isinstance(node.value, ast.Constant)
+        and node.value.value is Ellipsis
+        and node.lineno == node.end_lineno
+    )
+
+
+def _index_statements(text: str) -> _StatementIndex:
+    spans: dict[int, int] = {}
+    functions: list[tuple[int, int, str]] = []
+    compound_regions: list[tuple[int, int, int]] = []
+    ellipsis_lines: set[int] = set()
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return _StatementIndex(spans, functions, compound_regions, ellipsis_lines)
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.stmt):
+            continue
+        end = _header_end(node)
+        spans[node.lineno] = max(spans.get(node.lineno, 0), end)
+        if any(getattr(node, name, None) for name in _BODIES):
+            compound_regions.append((node.lineno, end, node.end_lineno or end))
+        if _is_standalone_ellipsis(node):
+            ellipsis_lines.add(node.lineno)
+    _collect_functions(tree.body, "", functions)
+    return _StatementIndex(spans, functions, compound_regions, ellipsis_lines)
 
 
 def _describe_lines(index: _StatementIndex, lines: Sequence[int]) -> str:
@@ -168,8 +181,8 @@ def _block_evasion(
     text_lines: Sequence[str],
     index: _StatementIndex,
     changed: frozenset[int],
-) -> list[Diagnostic]:
-    findings: list[Diagnostic] = []
+) -> list[str]:
+    findings: list[str] = []
     for start, header_end, region_end in index.compound_regions:
         hidden = sorted(ln for ln in changed if start <= ln <= region_end and ln in index.spans)
         if not hidden:
@@ -177,7 +190,7 @@ def _block_evasion(
         header = range(start, header_end + 1)
         if _has_inherited_pragma(header, text_lines, changed):
             findings.append(
-                Diagnostic(
+                finding_line(
                     "GATE.coverage-pragma-inherited",
                     source.relpath,
                     hidden[0],
@@ -186,7 +199,7 @@ def _block_evasion(
             )
         if _has_nonstmt_ellipsis(header, text_lines, index):
             findings.append(
-                Diagnostic(
+                finding_line(
                     "GATE.coverage-ellipsis-exclusion",
                     source.relpath,
                     hidden[0],
@@ -196,13 +209,13 @@ def _block_evasion(
     return findings
 
 
-def _rebound_evasion(source: SourceFile, text: str, changed: frozenset[int]) -> list[Diagnostic]:
+def _rebound_evasion(source: SourceFile, text: str, changed: frozenset[int]) -> list[str]:
     try:
         tree = ast.parse(text)
     except SyntaxError:
         return []
     return [
-        Diagnostic(
+        finding_line(
             "GATE.coverage-exclusion-rebound",
             source.relpath,
             lineno,
@@ -214,10 +227,10 @@ def _rebound_evasion(source: SourceFile, text: str, changed: frozenset[int]) -> 
     ]
 
 
-def _check_evasion(source: SourceFile, text: str, changed: frozenset[int]) -> list[Diagnostic]:
+def _check_evasion(source: SourceFile, text: str, changed: frozenset[int]) -> list[str]:
     text_lines = text.splitlines()
-    findings: list[Diagnostic] = [
-        Diagnostic(
+    findings: list[str] = [
+        finding_line(
             "GATE.coverage-pragma-added",
             source.relpath,
             line_no,
@@ -226,7 +239,7 @@ def _check_evasion(source: SourceFile, text: str, changed: frozenset[int]) -> li
         for line_no in sorted(changed)
         if line_no <= len(text_lines) and _PRAGMA_RE.search(text_lines[line_no - 1])
     ]
-    findings.extend(_block_evasion(source, text_lines, _StatementIndex(text), changed))
+    findings.extend(_block_evasion(source, text_lines, _index_statements(text), changed))
     findings.extend(_rebound_evasion(source, text, changed))
     return findings
 
@@ -295,14 +308,11 @@ def _run_coverage_pytest(root: Path, test_timeout: int) -> tuple[int, dict[str, 
             "-p",
             "no:cacheprovider",
         ]
-        try:
-            done = run_command(run_argv, cwd=root, env=env, timeout_s=budget)
-        except subprocess.TimeoutExpired:
-            return CRASHED, {}, f"coverage pytest timed out after {budget:.0f}s"
-        if done.returncode < 0:
-            return CRASHED, {}, done.stdout + done.stderr
-        if done.returncode != 0:
-            return 1, {}, (done.stdout + done.stderr).strip()
+        code, stdout, stderr = run_command(run_argv, cwd=root, env=env, timeout_s=budget)
+        if code == CRASHED:
+            return CRASHED, {}, (stdout + stderr).strip()
+        if code != 0:
+            return 1, {}, (stdout + stderr).strip()
         json_argv = [
             sys.executable,
             "-I",
@@ -315,9 +325,9 @@ def _run_coverage_pytest(root: Path, test_timeout: int) -> tuple[int, dict[str, 
             "-o",
             str(json_file),
         ]
-        exported = run_command(json_argv, cwd=root, env=env, timeout_s=30)
-        if exported.returncode != 0 or not json_file.is_file():
-            detail = (exported.stdout + exported.stderr).strip()
+        code, stdout, stderr = run_command(json_argv, cwd=root, env=env, timeout_s=30)
+        if code != 0 or not json_file.is_file():
+            detail = (stdout + stderr).strip()
             return CRASHED, {}, f"coverage json failed: {detail}"
         loaded = json.loads(json_file.read_text(encoding="utf-8"))
         return 0, _missing_by_relpath(root, loaded), ""
@@ -343,17 +353,17 @@ def _changed_production(
 def _uncovered_diagnostics(
     changed: Mapping[str, tuple[SourceFile, str, frozenset[int]]],
     missing_map: Mapping[str, set[int]],
-) -> list[Diagnostic]:
-    findings: list[Diagnostic] = []
+) -> list[str]:
+    findings: list[str] = []
     for relpath, (_source, text, lines) in sorted(changed.items()):
-        index = _StatementIndex(text)
+        index = _index_statements(text)
         missing = missing_map.get(relpath)
         candidates = sorted(missing) if missing is not None else index.executable_starts()
         uncovered = [start for start in candidates if index.touches(start, lines)]
         if uncovered:
             detail = _describe_lines(index, uncovered)
             findings.append(
-                Diagnostic(
+                finding_line(
                     "TEST.changed-line-uncovered",
                     relpath,
                     uncovered[0],
@@ -363,9 +373,9 @@ def _uncovered_diagnostics(
     return findings
 
 
-def _emit_diagnostics(items: Sequence[Diagnostic]) -> int:
+def _emit_diagnostics(items: Sequence[str]) -> int:
     for item in items:
-        sys.stdout.write(f"{item.format()}\n")
+        sys.stdout.write(f"{item}\n")
     return 1
 
 

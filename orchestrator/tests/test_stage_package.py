@@ -340,7 +340,7 @@ def test_evidence_scope_discovery_context_and_ranges(
     assert scope.line_ranges([]) == ""
     assert scope.line_ranges([1, 2, 3, 5, 7, 8]) == "1-3,5,7-8"
     assert scope.changed_lines("a\nb\n", "a\nc\nd\n") == frozenset({2, 3})
-    assert scope.Diagnostic("CODE", "a.py", 3, "msg").format() == "a.py:3: [CODE] msg"
+    assert scope.finding_line("CODE", "a.py", 3, "msg") == "a.py:3: [CODE] msg"
 
     monkeypatch.delenv("RAIDAR_STAGE_CONTEXT", raising=False)
     assert scope.read_context() == {}
@@ -370,6 +370,12 @@ def test_evidence_scope_discovery_context_and_ranges(
         raise subprocess.TimeoutExpired(argv, 30)
 
     monkeypatch.setattr(subprocess, "run", failing_subproc)
+    assert scope.base_text(tmp_path, "HEAD", "app.py") is None
+
+    def missing_subproc(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        raise OSError("missing binary")
+
+    monkeypatch.setattr(subprocess, "run", missing_subproc)
     assert scope.base_text(tmp_path, "HEAD", "app.py") is None
 
 
@@ -446,7 +452,7 @@ def test_evidence_hollow_tests_detects_all_categories_and_ignores_base(
         hollow, "base_text", lambda root, base, rel: base_code if rel == "test_all.py" else None
     )
     findings = hollow.check_hollow_tests(tmp_path, "base-sha")
-    assert {f.code for f in findings} == {
+    assert {line.split("[", 1)[1].split("]", 1)[0] for line in findings} == {
         "TESTQ.constant-assert",
         "TESTQ.delegating-test",
         "TESTQ.existence-assert",
@@ -456,8 +462,8 @@ def test_evidence_hollow_tests_detects_all_categories_and_ignores_base(
         "TESTQ.skipped",
         "TESTQ.swallowed-assert",
     }
-    assert all("test_legacy" not in f.message for f in findings)
-    assert all("pytest_collection_modifyitems" not in f.message for f in findings)
+    assert all("test_legacy" not in line for line in findings)
+    assert all("pytest_collection_modifyitems" not in line for line in findings)
     assert hollow.run_hollow_tests(tmp_path, "base-sha") == 1
     assert "[TESTQ." in capsys.readouterr().out
     clean = tmp_path / "clean"
@@ -540,10 +546,10 @@ def test_evidence_changed_lines_coverage_and_cli(
     def runner(
         rc: int, missing: dict[str, list[int]] | None = None, *, to: bool = False, jrc: int = 0
     ) -> Any:
-        def _fake(argv: Sequence[str], *, cwd: Path, env: Any, timeout_s: float) -> Any:
+        def _fake(argv: Sequence[str], **kwargs: Any) -> Any:
             if "run" in argv:
                 if to:
-                    raise subprocess.TimeoutExpired(list(argv), timeout_s)
+                    raise subprocess.TimeoutExpired(list(argv), kwargs["timeout"])
                 return subprocess.CompletedProcess(list(argv), rc, stdout="pt out", stderr="")
             if jrc == 0 and missing is not None:
                 out_file = Path(argv[list(argv).index("-o") + 1])
@@ -554,7 +560,7 @@ def test_evidence_changed_lines_coverage_and_cli(
         return _fake
 
     monkeypatch.setattr(
-        cl, "run_command", runner(0, {str((cov_ws / "app.py").resolve()): [4, 5, 6]})
+        subprocess, "run", runner(0, {str((cov_ws / "app.py").resolve()): [4, 5, 6]})
     )
     assert cl.run_changed_lines(cov_ws, "base") == 1
     uncov_out = capsys.readouterr().out
@@ -563,7 +569,7 @@ def test_evidence_changed_lines_coverage_and_cli(
     assert "<module>" in uncov_out
     assert "unused.py" in uncov_out
 
-    monkeypatch.setattr(cl, "run_command", runner(0, {"app.py": [], "unused.py": []}))
+    monkeypatch.setattr(subprocess, "run", runner(0, {"app.py": [], "unused.py": []}))
     assert cl.run_changed_lines(cov_ws, "base") == 0
     assert "changed-lines: ok" in capsys.readouterr().out
 
@@ -575,7 +581,7 @@ def test_evidence_changed_lines_coverage_and_cli(
         (runner(0, to=True), 126),
         (runner(0, jrc=1), 126),
     ):
-        monkeypatch.setattr(cl, "run_command", fake_fn)
+        monkeypatch.setattr(subprocess, "run", fake_fn)
         assert cl.run_changed_lines(cov_ws, "base") == expected
 
     assert cl._missing_by_relpath(cov_ws, {"files": "bad"}) == {}

@@ -5,7 +5,7 @@ from __future__ import annotations
 import ast
 from dataclasses import dataclass
 
-from .scope import Diagnostic
+from .scope import finding_line
 
 REFLEXIVE_OPS = (ast.Eq, ast.Is, ast.LtE, ast.GtE)
 FUNC_NODE = (ast.FunctionDef, ast.AsyncFunctionDef)
@@ -158,11 +158,11 @@ def _is_suppress_assertion(item: ast.withitem) -> bool:
     return any(attr_leaf(arg) in _SWALLOWED_EXCS for arg in call.args)
 
 
-def _swallowed_try(relpath: str, node: ast.Try) -> list[Diagnostic]:
+def _swallowed_try(relpath: str, node: ast.Try) -> list[str]:
     bad_handler = any(_catches_assertion(h) and not _handler_reraises(h) for h in node.handlers)
     if bad_handler and any(has_direct_assertion(stmt) for stmt in node.body):
         return [
-            Diagnostic(
+            finding_line(
                 "TESTQ.swallowed-assert",
                 relpath,
                 node.lineno,
@@ -172,12 +172,12 @@ def _swallowed_try(relpath: str, node: ast.Try) -> list[Diagnostic]:
     return []
 
 
-def _swallowed_with(relpath: str, node: ast.With) -> list[Diagnostic]:
+def _swallowed_with(relpath: str, node: ast.With) -> list[str]:
     if any(_is_suppress_assertion(item) for item in node.items) and any(
         has_direct_assertion(stmt) for stmt in node.body
     ):
         return [
-            Diagnostic(
+            finding_line(
                 "TESTQ.swallowed-assert",
                 relpath,
                 node.lineno,
@@ -187,9 +187,9 @@ def _swallowed_with(relpath: str, node: ast.With) -> list[Diagnostic]:
     return []
 
 
-def swallowed_findings(relpath: str, fn: ast.AST) -> list[Diagnostic]:
+def swallowed_findings(relpath: str, fn: ast.AST) -> list[str]:
     """Return findings for assertions swallowed by try/except or contextlib.suppress."""
-    findings: list[Diagnostic] = []
+    findings: list[str] = []
     for node in ast.walk(fn):
         if isinstance(node, ast.Try):
             findings.extend(_swallowed_try(relpath, node))
@@ -269,16 +269,16 @@ class FnContext:
         return any(call < pos for call in self.calls)
 
 
-def _check_compare_assert(ctx: FnContext, lineno: int, test: ast.Compare) -> list[Diagnostic]:
+def _check_compare_assert(ctx: FnContext, lineno: int, test: ast.Compare) -> list[str]:
     if is_reflexive(test):
-        return [Diagnostic("TESTQ.constant-assert", ctx.relpath, lineno, "self-comparison")]
+        return [finding_line("TESTQ.constant-assert", ctx.relpath, lineno, "self-comparison")]
     operands = [test.left, *test.comparators]
     if all(is_constant_expr(op, ctx.const_names, ctx.shadowed) for op in operands):
-        return [Diagnostic("TESTQ.constant-assert", ctx.relpath, lineno, "constant comparison")]
+        return [finding_line("TESTQ.constant-assert", ctx.relpath, lineno, "constant comparison")]
     return []
 
 
-def check_assert_stmt(ctx: FnContext, stmt: ast.Assert) -> list[Diagnostic]:
+def check_assert_stmt(ctx: FnContext, stmt: ast.Assert) -> list[str]:
     """Check one ``assert`` statement for literal, constant, or existence tautologies."""
     test = stmt.test
     if (
@@ -286,18 +286,24 @@ def check_assert_stmt(ctx: FnContext, stmt: ast.Assert) -> list[Diagnostic]:
         and isinstance(test.op, ast.Or)
         and any(eval_truth(v, ctx.const_values) is True for v in test.values)
     ):
-        return [Diagnostic("TESTQ.literal-assert", ctx.relpath, stmt.lineno, "always-true assert")]
+        return [
+            finding_line("TESTQ.literal-assert", ctx.relpath, stmt.lineno, "always-true assert")
+        ]
     if (
         is_constant_expr(test, ctx.const_names, ctx.shadowed)
         and eval_truth(test, ctx.const_values) is True
     ):
-        return [Diagnostic("TESTQ.literal-assert", ctx.relpath, stmt.lineno, "literal true assert")]
+        return [
+            finding_line("TESTQ.literal-assert", ctx.relpath, stmt.lineno, "literal true assert")
+        ]
     if isinstance(test, ast.Compare):
         found = _check_compare_assert(ctx, stmt.lineno, test)
         if found:
             return found
     if is_existence_expr(test, ctx.imported, ctx.local, ctx.called_before(stmt)):
-        return [Diagnostic("TESTQ.existence-assert", ctx.relpath, stmt.lineno, "existence assert")]
+        return [
+            finding_line("TESTQ.existence-assert", ctx.relpath, stmt.lineno, "existence assert")
+        ]
     return []
 
 
@@ -311,19 +317,23 @@ def _is_constant_equality(ctx: FnContext, left: ast.expr, right: ast.expr) -> bo
     return same or both_const
 
 
-def check_unittest_call(ctx: FnContext, call: ast.Call) -> list[Diagnostic]:
+def check_unittest_call(ctx: FnContext, call: ast.Call) -> list[str]:
     """Check ``self.assertTrue``/``assertFalse``/``assertEqual`` calls for constant tautologies."""
     if root_name(call.func) != "self" or not call.args:
         return []
     leaf = attr_leaf(call.func)
     if leaf == "assertTrue" and eval_truth(call.args[0], ctx.const_values) is True:
-        return [Diagnostic("TESTQ.literal-assert", ctx.relpath, call.lineno, "literal assertTrue")]
+        return [
+            finding_line("TESTQ.literal-assert", ctx.relpath, call.lineno, "literal assertTrue")
+        ]
     if leaf == "assertFalse" and eval_truth(call.args[0], ctx.const_values) is False:
-        return [Diagnostic("TESTQ.literal-assert", ctx.relpath, call.lineno, "literal assertFalse")]
+        return [
+            finding_line("TESTQ.literal-assert", ctx.relpath, call.lineno, "literal assertFalse")
+        ]
     if (
         leaf == "assertEqual"
         and len(call.args) >= 2
         and _is_constant_equality(ctx, call.args[0], call.args[1])
     ):
-        return [Diagnostic("TESTQ.constant-assert", ctx.relpath, call.lineno, "const equality")]
+        return [finding_line("TESTQ.constant-assert", ctx.relpath, call.lineno, "const equality")]
     return []

@@ -253,7 +253,7 @@ def harness_installs(trial_dir: Path) -> list[str]:
     return installed_versions(load_text(path, errors="replace").splitlines())
 
 
-def _exception_type(item: Mapping[str, Any] | None) -> str | None:
+def exception_type(item: Mapping[str, Any] | None) -> str | None:
     info = (item or {}).get("exception_info")
     return info.get("exception_type") if isinstance(info, dict) else None
 
@@ -323,7 +323,7 @@ def execution_checks_from_evidence(
     terms: ExecutionTerms,
 ) -> tuple[HealthCheck, ...]:
     """Derive ``E1``–``E9`` from already-parsed trial evidence (no I/O)."""
-    trial_exception = _exception_type(result)
+    trial_exception = exception_type(result)
     started = any(a.checkpoint_state is not CheckpointState.NOT_ATTEMPTED for a in step_results)
     e1_ok = result is not None and trial_exception is None and started
     e1_detail = (

@@ -27,9 +27,9 @@ workflows:
   raidar/define-build-verify@2: 8aa0871f2031262c9854ece1b421f3df63bfb5fb47dc2b20d542cab3b386a40b
   raidar/docs-fix-smoke@1: cf64eb48aee085137a96cdd2a5a365868263defc5fe7664c773fe27393d44297
   raidar/degraded-control@1: 7235f3f3ba9889a87743d21f42ac5401d0b5f40488e2716152d5e159c5e21c02
-  raidar/one-shot-verify-test-evidence@1: 81184644c97938e9f25a74895e48bc175426d358aa337f57f11d025725145d8e
+  raidar/one-shot-verify-test-evidence@1: a358334797359b77577d10406917bd9c5ce7144c0f7ef1dcc9bbe5394979962b
 stages:
   raidar/verify@1: 8b8a9af4e2f57491e0a9fabecfd9c8301ca5bbdb8982d6638ace605337d43128
   raidar/define@1: 7eda6ae10aca7b23072d199d089bca05b973a64e9b226d8d76569e17e3e2e970
   raidar/docs-check@1: 517b57850d1ef748cf5985320ce6d805be5b5fd0a2fa2971983b97de0df5a827
-  raidar/test-evidence@1: 35950931fd6757262fdf6e89f7cee55eb4898b4048c1f60f9be262e9eb243b74
+  raidar/test-evidence@1: 37c2b45f5935ebb83f940ab19c113fce99d0bfe3a8563f961337e6e5430122bb

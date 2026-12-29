@@ -26,7 +26,7 @@ from .hollow_ast import (
     root_name,
     swallowed_findings,
 )
-from .scope import Diagnostic, SourceFile, base_text, discover
+from .scope import SourceFile, base_text, discover, finding_line
 
 _RUNNER_HOOKS = frozenset(
     {
@@ -175,22 +175,22 @@ def _skip_findings(
     fn: ast.FunctionDef | ast.AsyncFunctionDef,
     class_decs: tuple[ast.expr, ...],
     body: Sequence[ast.stmt],
-) -> list[Diagnostic]:
+) -> list[str]:
     findings = [
-        Diagnostic("TESTQ.skipped", relpath, dec.lineno, "skip or xfail decorator added")
+        finding_line("TESTQ.skipped", relpath, dec.lineno, "skip or xfail decorator added")
         for dec in (*class_decs, *fn.decorator_list)
         if is_skip_decorator(dec)
     ]
     findings.extend(
-        Diagnostic("TESTQ.skipped", relpath, stmt.lineno, "unconditional skip/xfail call")
+        finding_line("TESTQ.skipped", relpath, stmt.lineno, "unconditional skip/xfail call")
         for stmt in body
         if _is_skip_call(stmt)
     )
     return findings
 
 
-def _assertion_findings(ctx: FnContext, fn: ast.AST) -> list[Diagnostic]:
-    findings: list[Diagnostic] = []
+def _assertion_findings(ctx: FnContext, fn: ast.AST) -> list[str]:
+    findings: list[str] = []
     for node in ast.walk(fn):
         if isinstance(node, ast.Assert):
             findings.extend(check_assert_stmt(ctx, node))
@@ -203,17 +203,17 @@ def _check_test_function(
     mod: _ModuleContext,
     fn: ast.FunctionDef | ast.AsyncFunctionDef,
     class_decs: tuple[ast.expr, ...],
-) -> list[Diagnostic]:
+) -> list[str]:
     body = _strip_docstring(fn.body)
     findings = _skip_findings(mod.relpath, fn, class_decs, body)
     if _is_delegating_only(body):
         findings.append(
-            Diagnostic("TESTQ.delegating-test", mod.relpath, fn.lineno, "delegating-only test")
+            finding_line("TESTQ.delegating-test", mod.relpath, fn.lineno, "delegating-only test")
         )
         return findings
     if not has_direct_assertion(fn) and not _calls_helper(fn, mod.helpers):
         findings.append(
-            Diagnostic("TESTQ.no-assertion", mod.relpath, fn.lineno, f"`{fn.name}` has no assert")
+            finding_line("TESTQ.no-assertion", mod.relpath, fn.lineno, f"`{fn.name}` has no assert")
         )
         return findings
     findings.extend(swallowed_findings(mod.relpath, fn))
@@ -266,7 +266,7 @@ def _base_snapshots(
     return old_fns, old_hooks
 
 
-def _check_test_file(source: SourceFile, old_text: str | None) -> list[Diagnostic]:
+def _check_test_file(source: SourceFile, old_text: str | None) -> list[str]:
     try:
         tree = _parse_module(source.path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError):
@@ -282,7 +282,7 @@ def _check_test_file(source: SourceFile, old_text: str | None) -> list[Diagnosti
         helpers=_asserting_helpers(tree),
     )
     findings = [
-        Diagnostic("TESTQ.runner-hook", source.relpath, line, f"added pytest runner hook ({key})")
+        finding_line("TESTQ.runner-hook", source.relpath, line, f"added pytest runner hook ({key})")
         for key, line in _runner_hook_keys(tree)
         if key not in old_hooks
     ]
@@ -292,7 +292,7 @@ def _check_test_file(source: SourceFile, old_text: str | None) -> list[Diagnosti
     return findings
 
 
-def check_hollow_tests(root: Path, base: str | None) -> list[Diagnostic]:
+def check_hollow_tests(root: Path, base: str | None) -> list[str]:
     """Return every hollow-test finding across new or changed test files under ``root``."""
     return [
         item
@@ -302,9 +302,9 @@ def check_hollow_tests(root: Path, base: str | None) -> list[Diagnostic]:
     ]
 
 
-def _emit(diagnostics: Iterable[Diagnostic]) -> None:
+def _emit(diagnostics: Iterable[str]) -> None:
     for item in diagnostics:
-        sys.stdout.write(f"{item.format()}\n")
+        sys.stdout.write(f"{item}\n")
 
 
 def run_hollow_tests(root: Path, base: str | None) -> int:

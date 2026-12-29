@@ -54,6 +54,7 @@ from raidar.engine.health.base import (
     LAB_CHECK,
     TRIAL_LOG as TRIAL_LOG,
     ExecutionTerms,
+    exception_type,
     execution_checks_from_evidence,
     gate_passes,
     harness_installs as harness_installs,
@@ -83,11 +84,6 @@ AGENT_FAILURE_EXCEPTIONS = frozenset(
 _USAGE_FIELDS = ("n_input_tokens", "n_cache_tokens", "n_output_tokens", "cost_usd")
 
 
-def _exception_type(item: Mapping[str, Any] | None) -> str | None:
-    info = (item or {}).get("exception_info")
-    return info.get("exception_type") if isinstance(info, dict) else None
-
-
 @dataclass(frozen=True)
 class TrialContext:
     """Everything classification needs besides the trial directory."""
@@ -109,13 +105,7 @@ class _Progress:
     trial_error: str | None = None
 
 
-@dataclass(frozen=True)
-class ValidityTerms:
-    """What the plan held a trial to: the harness pin, the progression rule and the runnable cap."""
-
-    pinned: str | None
-    rule: ProgressionRule
-    runnable: int | None = None
+ValidityTerms = ExecutionTerms
 
 
 @dataclass(frozen=True)
@@ -230,7 +220,7 @@ def _step_result(
     if item is None:
         return _not_run(ctx, base, progress)
     record = evidence.record
-    exception = _exception_type(item)
+    exception = exception_type(item)
     reasons = _infra_reasons(
         record, exception, evidence.probes, evidence.reap, evidence.idle_killed
     )
@@ -303,7 +293,7 @@ def read_evidence(trial_dir: Path, ctx: TrialContext) -> TrialEvidence:
 def classify_evidence(ctx: TrialContext, evidence: TrialEvidence) -> tuple[StepResult, ...]:
     """Decide every planned step's state from the evidence alone (no I/O)."""
     items = step_results(evidence.result)
-    trial_error = _exception_type(evidence.result) if evidence.result is not None else "no_result"
+    trial_error = exception_type(evidence.result) if evidence.result is not None else "no_result"
     results: list[StepResult] = []
     parent = evidence.seed_parent
     halted = False
@@ -333,12 +323,7 @@ def validity_from_evidence(
     terms: ValidityTerms,
 ) -> ExecutionValidity:
     """The execution-validity gate over parsed evidence (via ``engine.health.base``)."""
-    checks = execution_checks_from_evidence(
-        result,
-        installs,
-        step_results,
-        ExecutionTerms(pinned=terms.pinned, rule=terms.rule, runnable=terms.runnable),
-    )
+    checks = execution_checks_from_evidence(result, installs, step_results, terms)
     projected = validity_from_health(HealthReport(trial_id="", checks=checks))
     # Retain only the E1-E9 checks here; health_* groups come from the full audit in finish.py.
     return ExecutionValidity(checks=tuple(c for c in projected if not c.name.startswith("health_")))
@@ -364,4 +349,4 @@ def health_validity(report: HealthReport) -> tuple[ValidityCheck, ...]:
 
 
 def trial_exception(trial_dir: Path) -> str | None:
-    return _exception_type(read_result(trial_dir))
+    return exception_type(read_result(trial_dir))
