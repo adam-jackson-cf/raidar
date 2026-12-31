@@ -14,14 +14,20 @@ import yaml
 from click.testing import CliRunner
 
 from raidar.cli import main
-from raidar.contract.paths import agents_root
-from raidar.contract.releases import ReleaseKind, parse_register
+from raidar.contract.paths import agents_root, workflows_root
+from raidar.contract.references import RefKind, RegistryRef, RegistryReferenceError
+from raidar.contract.releases import ReleaseKind, parse_register, removed_releases
 from raidar.subject import agent_checks
 from raidar.subject.agent.definition import load_agent
 from raidar.subject.environment import load_runtime_pack
 from raidar.subject.package.registry import load_stage_package
 from raidar.subject.release_check import history_issues, release_base, release_issues
-from raidar.subject.releases import released_agent, released_workflow
+from raidar.subject.releases import (
+    AgentResolver,
+    WorkflowResolver,
+    released_agent,
+    released_workflow,
+)
 from raidar_contract.canonical import digest_json
 from raidar_contract.references import Release, ReleaseError
 from tests.release_support import (
@@ -591,3 +597,52 @@ def test_git_timeout_is_not_an_empty_or_clean_history(monkeypatch: pytest.Monkey
     monkeypatch.setattr(subprocess, "run", timeout)
     with pytest.raises(subprocess.TimeoutExpired):
         release_base(Path("repo"))
+
+
+def test_retiring_a_release_preserves_history_and_refuses_resolution(tree: Path) -> None:
+    path = tree / "lab" / "releases.yaml"
+    before = path.read_text(encoding="utf-8")
+    digest = one_shot_digest(tree)
+    document = yaml.safe_load(before)
+    del document["workflows"]["raidar/one-shot@1"]
+    document["retired"] = {"workflows": {"raidar/one-shot@1": digest}}
+    path.write_text(yaml.safe_dump(document), encoding="utf-8")
+    shutil.rmtree(workflows_root(tree) / "raidar" / "one-shot")
+
+    assert (
+        removed_releases(parse_register(before, "before"), parse_register(path.read_text(), "now"))
+        == []
+    )
+    assert release_issues(tree, base="prior", git=_git(at_base=before)) == []
+    with pytest.raises(ReleaseError, match="is retired"):
+        released_workflow("raidar/one-shot@1", repo_root=tree)
+
+
+def test_a_removed_retired_release_is_refused() -> None:
+    earlier = parse_register(f"retired:\n  stages:\n    raidar/old@1: {'a' * 64}\n", "earlier")
+    now = parse_register("retired: {}\n", "now")
+
+    assert any(
+        "retired release raidar/old@1 was removed" in item
+        for item in removed_releases(earlier, now)
+    )
+
+
+def test_a_release_cannot_be_both_active_and_retired() -> None:
+    text = (
+        f"workflows:\n  raidar/one-shot@1: {'a' * 64}\n"
+        f"retired:\n  workflows:\n    raidar/one-shot@1: {'a' * 64}\n"
+    )
+    with pytest.raises(ReleaseError, match="both active and retired"):
+        parse_register(text, "overlap")
+
+
+def test_resolvers_convert_release_errors_into_registry_reference_errors(tree: Path) -> None:
+    with pytest.raises(RegistryReferenceError, match="not in lab/releases.yaml"):
+        AgentResolver(repo_root=tree).resolve(
+            RegistryRef.parse(RefKind.AGENT, "ghost@1"), base_dir=tree
+        )
+    with pytest.raises(RegistryReferenceError, match="not in lab/releases.yaml"):
+        WorkflowResolver(repo_root=tree).resolve(
+            RegistryRef.parse(RefKind.WORKFLOW, "raidar/ghost@1"), base_dir=tree
+        )

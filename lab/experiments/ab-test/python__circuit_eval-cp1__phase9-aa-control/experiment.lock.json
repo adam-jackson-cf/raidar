@@ -418,7 +418,7 @@
     },
     "tools": {}
   },
-  "document_sha256": "aac807074542fd14594d9d12aff603cf662c4ff0b7311bea1e29271c91cc85cf",
+  "document_sha256": "14cfd836cb7791198487dbb5e8a8565001243bda3200f3a3f9867f6eaaff41ae",
   "execution": {
     "arms": {
       "baseline": {
@@ -436,13 +436,13 @@
           "version_pin": "0.156.1",
           "workflow_skills": "placement.skills .agents/skills in the workspace /app"
         },
-        "digest": "5498a2a675eefd93ce8b5ff99313becd09e3eeca52d252c4147d752e3021f1de",
+        "digest": "e78601974f8f37754bae9e972b0828ac92a3b559394a567d629a53f94c220e9f",
         "model": "gpt-6-luna",
         "packages": {},
         "primitive_code": {
           "frame/1": "69eb690e11de26ef47f3a8bbdc0d381d4038ee9b7d00cd781678513ec0b9dcbf",
           "install/1": "311ef12adadf4f2b8ac4218eec80f5800e2ff39c25a58ca5920532a71baba63b",
-          "runner/1": "9d2b62cd87a64168f1a642decc3a7739874af42d1abe4d92c8e49e99e5b001cd"
+          "runner/1": "e25c788d16ad6a620d4d66bb7a9c03d2f9f1a972ce95563ab19a0ddcf4fb8ccf"
         },
         "provider": "openai",
         "reasoning": "low",
@@ -469,13 +469,13 @@
           "version_pin": "0.156.1",
           "workflow_skills": "placement.skills .agents/skills in the workspace /app"
         },
-        "digest": "5498a2a675eefd93ce8b5ff99313becd09e3eeca52d252c4147d752e3021f1de",
+        "digest": "e78601974f8f37754bae9e972b0828ac92a3b559394a567d629a53f94c220e9f",
         "model": "gpt-6-luna",
         "packages": {},
         "primitive_code": {
           "frame/1": "69eb690e11de26ef47f3a8bbdc0d381d4038ee9b7d00cd781678513ec0b9dcbf",
           "install/1": "311ef12adadf4f2b8ac4218eec80f5800e2ff39c25a58ca5920532a71baba63b",
-          "runner/1": "9d2b62cd87a64168f1a642decc3a7739874af42d1abe4d92c8e49e99e5b001cd"
+          "runner/1": "e25c788d16ad6a620d4d66bb7a9c03d2f9f1a972ce95563ab19a0ddcf4fb8ccf"
         },
         "provider": "openai",
         "reasoning": "low",
@@ -676,7 +676,7 @@
     "source_sha256": "f3decd3f12caf8c7cb66caf8dc4123c554d8f7d5f823b2186208e6de26900a30",
     "spec_sha256": "eaf668008411a166586ff583393603c36fb6029739b4a804bc69553917276cdf"
   },
-  "lock_sha256": "95cebc0633154a61382f9efbf70092d65c350f4afe8068a4f2976499da942158",
+  "lock_sha256": "595e99cde4dd8d961a9f9699b81d37a05181c7f1d9e0fe1ab841b1bc4ff36f2e",
   "lock_version": 5,
   "overrides": {
     "flags": {},
@@ -685,7 +685,7 @@
   "sections": {
     "analysis": "ddb892e26dbbb74e81eed19c9bd5d076c1fbe3a68aa59eb60ab1f439d88e9b19",
     "assessment": "400370212176a3bef55cc40912e51947eed0861a2ae62914a9f2e00939ad6add",
-    "execution": "95cebc0633154a61382f9efbf70092d65c350f4afe8068a4f2976499da942158",
+    "execution": "595e99cde4dd8d961a9f9699b81d37a05181c7f1d9e0fe1ab841b1bc4ff36f2e",
     "toolchain": "320627de9098fb9aef7436702b40e290caa7810e8f9ad33c94219d67ad57c82d"
   },
   "spec": {

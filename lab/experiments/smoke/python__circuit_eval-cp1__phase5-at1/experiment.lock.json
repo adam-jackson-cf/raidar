@@ -668,7 +668,7 @@
     },
     "tools": {}
   },
-  "document_sha256": "e3427a728211f1c49d5310b8a44c9e8770250662b020c716c84ab47f4bc541e8",
+  "document_sha256": "addc73dfeb4a2d1f059479ddc7457dc768f0e93b1068127e17363a5ddb782d99",
   "execution": {
     "arms": {
       "docs-fix": {
@@ -686,7 +686,7 @@
           "version_pin": "0.156.1",
           "workflow_skills": "placement.skills .agents/skills in the workspace /app"
         },
-        "digest": "b5656ff09ae7c58e3dcc719a80f7fbea917805a6bba4e33cdb1ec473be0ced84",
+        "digest": "186467251b7877ba4a55e3cf6f82c1cb8b396e544164545e5f0fdcc13588416c",
         "model": "gpt-6-luna",
         "packages": {
           "raidar/docs-check": {
@@ -708,7 +708,7 @@
           "frame/1": "69eb690e11de26ef47f3a8bbdc0d381d4038ee9b7d00cd781678513ec0b9dcbf",
           "gate/1": "7ac22d41915ba982dfe73f1a464ee49f723cdc39462158d275c8fa4c45e36140",
           "install/1": "311ef12adadf4f2b8ac4218eec80f5800e2ff39c25a58ca5920532a71baba63b",
-          "runner/1": "9d2b62cd87a64168f1a642decc3a7739874af42d1abe4d92c8e49e99e5b001cd"
+          "runner/1": "e25c788d16ad6a620d4d66bb7a9c03d2f9f1a972ce95563ab19a0ddcf4fb8ccf"
         },
         "provider": "openai",
         "reasoning": "low",
@@ -907,7 +907,7 @@
     "source_sha256": "ee4771b997a090438d3611fe5cd2fc09fb6e1a6cc7b9b6e4feb44db1c2656736",
     "spec_sha256": "0e03d713fd6942f8f1fb6f91b6e8106f1d270d3d6fd4cca7edf65bcfe66e4ba8"
   },
-  "lock_sha256": "436410ca697f142f076c29770b5463f96b7f60f6429de9a7c354e11e0108c021",
+  "lock_sha256": "091666e4f4945b2fd08d3d8980c3b77f2d2627e108757d3bc2ad207452110bbe",
   "lock_version": 5,
   "overrides": {
     "flags": {},
@@ -916,7 +916,7 @@
   "sections": {
     "analysis": "2165078bb3edf1fd89313bb7b0fdb121366bd76e9a351568321984d79da72faa",
     "assessment": "cee1802a5f4e1365a2a41e9097b989fa1823fd08617db82baadb8e696364a3dc",
-    "execution": "436410ca697f142f076c29770b5463f96b7f60f6429de9a7c354e11e0108c021",
+    "execution": "091666e4f4945b2fd08d3d8980c3b77f2d2627e108757d3bc2ad207452110bbe",
     "toolchain": "320627de9098fb9aef7436702b40e290caa7810e8f9ad33c94219d67ad57c82d"
   },
   "spec": {

@@ -34,8 +34,6 @@ _The experiment and lock select versions; this matrix is not a substitute for th
 | `code-quality@9`        | Graded current/prior Python snapshots and verifier coverage | V verbosity, E erosion, H architecture, R rework, G regression breadth; eligibility travels with the reading.        |
 | `resource-usage@8`      | Retained accounting trace                                   | Tokens, agent model cost plus host judge spend, turns and agent wall time.                                           |
 | `verification-effort@1` | Host-written `gate/1` records and offline pre-fix grades    | Seals, first-pass/final cleanliness, failed blocking checks, fix turns and their cost; no gate means not applicable. |
-| `definition-coverage@6` | Required issue units and citing sealed criteria             | Jev reads how fully the criteria capture each required unit; no define means not applicable.                         |
-| `test-coverage@6`       | Sealed criteria and final mapped tests                      | Jev reads whether tests detect wrong behaviour; includes regression criteria; no define means not applicable.        |
 
 ## 3 · Separate outcome from headline
 
@@ -49,14 +47,3 @@ _A checkpoint solve rate and the canonical score answer different questions._
 
 > [!IMPORTANT]
 > **Version rule:** canonical `@2` metrics return `S = 0` for measured `C = 0` even when quality evidence is missing; `@1` does not.
-
-## 4 · Diagnose coverage readings
-
-_Coverage scorers retain uncertainty rather than inventing a pass/fail threshold._
-
-- **Levels:** `mean_best_expected_level` summarizes probabilities on a 0–2 scale; these uncalibrated readings are neither line coverage nor headline scores.
-- **Test evidence:** retained test source plus one hop of helpers is read; skipped tests or tests without a real assertion are capped at level 1.
-- **Evidence:** inspect Assessment `readings.json` for probabilities, gaps and undecided questions, then `jev/<step>/call-NNNN.*` for raw request, response and interpretation; credentials are never retained.
-- **Provisional:** undecided questions leave `awaiting_answers`; a later rescore can complete the Assessment.
-- **Boundary:** a workflow’s `verified` judgement is treatment evidence, not hidden-grader correctness.
-- **Credentials:** `OPENROUTER_API_KEY` supplies host workflow judges and offline coverage scorers; it must never enter the agent sandbox.

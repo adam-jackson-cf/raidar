@@ -101,7 +101,7 @@ def test_path_policy_skips_documentation_and_generated_files(tmp_path: Path, rel
 @pytest.mark.parametrize(
     "relative",
     [
-        "lab/stages/raidar/define/fixtures/program.py",
+        "lab/stages/raidar/verify/fixtures/program.py",
         "orchestrator/tests/fixtures/stages/acme/gate-check/fixtures/pass/state/calc_ok.py",
     ],
 )

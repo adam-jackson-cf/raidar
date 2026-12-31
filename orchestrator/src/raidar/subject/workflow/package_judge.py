@@ -25,7 +25,7 @@ producer neither done nor closed leaves zero criteria, judged as such (never ``v
 
 ``record`` is the primitive's evidence at ``workflow.json["jev-judge/1"]``::
 
-    {"criteria": "define.criteria", "criteria_sha256": str | None, "model": str,
+    {"criteria": "<package>.<output>", "criteria_sha256": str | None, "model": str,
      "ending", "gate_ending", "errors": [str],
      "passes", "max_passes", "judge": {model, closed_at, open_at, question_set,
          regression_needs_baseline, retries, timeout_s, context_tokens, stall_repeats, fit_rework},

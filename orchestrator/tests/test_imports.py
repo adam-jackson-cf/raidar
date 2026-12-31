@@ -282,3 +282,13 @@ def test_the_workflow_import_command_is_refused_without_its_dependencies(
 
     assert result.exit_code != 0
     assert not (root / "lab/workflows").exists()
+
+
+def test_import_refuses_parent_traversal_paths(tmp_path: Path) -> None:
+    with pytest.raises(PackageImportError, match="traversal is refused"):
+        import_folder(
+            ReleaseKind.STAGE,
+            tmp_path / "a" / ".." / "b",
+            {"name": "acme/check", "sha256": "a" * 64, "source": "repo@abc:pkg"},
+            tmp_path,
+        )

@@ -138,7 +138,7 @@ class Declared:
 
     leaf: str
     release: str
-    """The qualified release name (``raidar/define``) the host's call records carry."""
+    """The qualified release name (``acme/criteria``) the host's call records carry."""
     setup: bool
     stop: bool
     outputs: tuple[str, ...]
@@ -392,7 +392,7 @@ def _gap_setup_passed(step: Step) -> str | None:
 def _call_gap(call: Any, package: str, primitive: str) -> str | None:
     """Why ``call`` is not the host's ``call/1`` record of ``package``'s ``primitive``.
 
-    ``package`` is the qualified release name the call record carries (``raidar/define``), never
+    ``package`` is the qualified release name the call record carries (``acme/criteria``), never
     the leaf the primitive records are keyed by.
     """
     if not isinstance(call, dict) or call.get("schema") != CALL_SCHEMA:
@@ -634,7 +634,7 @@ def _producer_closed(step: Step, judge: Mapping[str, Any]) -> bool:
 
 
 def _judge_excused(step: Step, judge: Mapping[str, Any]) -> bool:
-    """A cut checkpoint or a closed define with no criteria owes no judge pass.
+    """A cut checkpoint or a closed criteria producer with no criteria owes no judge pass.
 
     A cut checkpoint carries the host-owned ``endings`` marker. A producer that claimed ``done``
     is never excused: absent, invalid or drifted criteria are a violation (the runner records an

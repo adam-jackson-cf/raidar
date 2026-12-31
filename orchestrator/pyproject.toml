@@ -86,11 +86,11 @@ exclude = [
     ".build", ".git", ".tox", ".venv", "venv", "__pycache__", "*.egg-info",
     "build", "dist", "node_modules", ".pytest_cache", ".mypy_cache", ".ruff_cache",
 ]
-# The define and test-evidence tool unit tests import their source in place (test-only paths).
+# The verify and test-evidence tool unit tests import their source in place (test-only paths).
 src = [
     ".",
     "src",
-    "../lab/stages/raidar/define/tool/src",
+    "../lab/stages/raidar/verify/tool/src",
     "../lab/stages/raidar/test-evidence/tool/src",
 ]
 extend-exclude = [
@@ -138,7 +138,7 @@ max-complexity = 10
 [tool.ruff.lint.isort]
 combine-as-imports = true
 force-single-line = false
-known-first-party = ["raidar", "raidar_contract", "define_tool", "verify_tool", "test_evidence_tool"]
+known-first-party = ["raidar", "raidar_contract", "verify_tool", "test_evidence_tool"]
 split-on-trailing-comma = true
 
 [tool.ruff.lint.pylint]
@@ -164,7 +164,7 @@ asyncio_mode = "auto"
 addopts = "--strict-markers --ignore-glob=.env* --ignore-glob=**/.env*"
 testpaths = ["tests"]
 pythonpath = [
-    "../lab/stages/raidar/define/tool/src",
+    "../lab/stages/raidar/verify/tool/src",
     "../lab/stages/raidar/test-evidence/tool/src",
     "../scripts/checks",
 ]
@@ -201,7 +201,6 @@ files = [
     "tests",
     "../contract/src",
     "../scripts",
-    "../lab/stages/raidar/define/tool/src",
     "../lab/stages/raidar/verify/tool/src",
     "../lab/stages/raidar/test-evidence/tool/src",
 ]
@@ -211,7 +210,6 @@ mypy_path = [
     "$MYPY_CONFIG_FILE_DIR/../scripts",
     "$MYPY_CONFIG_FILE_DIR/../scripts/checks",
     "$MYPY_CONFIG_FILE_DIR/../contract/src",
-    "$MYPY_CONFIG_FILE_DIR/../lab/stages/raidar/define/tool/src",
     "$MYPY_CONFIG_FILE_DIR/../lab/stages/raidar/verify/tool/src",
     "$MYPY_CONFIG_FILE_DIR/../lab/stages/raidar/test-evidence/tool/src",
 ]

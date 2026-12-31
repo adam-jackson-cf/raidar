@@ -198,7 +198,7 @@ def import_issues(repo_root: Path) -> list[str]:
         issues += _folder_issues(kind, root, repo_root, recorded)
         issues += [
             f"{release}: no matching import entry for {digest}"
-            for release, digest in register.of(kind).items()
+            for release, digest in (*register.of(kind).items(), *register.retired_of(kind).items())
             if "/" in release.name
             and not release.name.startswith("raidar/")
             and (release.name, digest) not in recorded

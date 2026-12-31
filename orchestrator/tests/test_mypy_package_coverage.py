@@ -16,7 +16,7 @@ ROOTS = (
     "orchestrator/tests",
     "contract/src",
     "scripts",
-    "lab/stages/raidar/define/tool/src",
+    "lab/stages/raidar/verify/tool/src",
     "lab/stages/custom/new/tool/src",
 )
 
@@ -63,7 +63,7 @@ def test_nonmaintained_paths_never_create_inventory_drift() -> None:
         "docs/examples",
         "var/generated/tool/src",
         "orchestrator/tests/fixtures/stages/acme/probe/fixtures/case/state",
-        "lab/stages/raidar/define/fixtures/tool/src",
+        "lab/stages/raidar/verify/fixtures/tool/src",
     ]
     assert _checker().coverage_findings([*ROOTS, *excluded], ROOTS) == []
     assert _checker().coverage_findings(excluded, []) == []

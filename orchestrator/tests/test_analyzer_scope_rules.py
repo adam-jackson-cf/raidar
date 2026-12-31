@@ -250,7 +250,7 @@ def test_new_io_in_a_previously_noncompliant_file_is_not_hidden(
     "relative",
     [
         f"{SCOPE_ROOTS[0]}/snapshot_tool/graph.py",
-        f"{SCOPE_ROOTS[0]}/coverage_inputs/scorer.py",
+        f"{SCOPE_ROOTS[0]}/verification_effort/scorer.py",
     ],
 )
 def test_existing_io_modules_are_findings_not_blanket_exemptions(

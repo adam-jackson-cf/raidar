@@ -636,7 +636,7 @@
       "tree-sitter-language-pack": "0.13.0"
     }
   },
-  "document_sha256": "3af36882119c0f379b3b11bf97d84c010bb8e5692799f4d86c688b3d19e6100e",
+  "document_sha256": "251664fc323a3a02b533bc6ec04e3e0b9125013e03194aca4cc218f66e278b22",
   "execution": {
     "arms": {
       "baseline": {
@@ -654,13 +654,13 @@
           "version_pin": "0.156.1",
           "workflow_skills": "placement.skills .agents/skills in the workspace /app"
         },
-        "digest": "86a700b7483442a76fe870fefbe52d8e3bc54d32086fdf71140156b108f8b4f2",
+        "digest": "c558a7e4d9b9e8b77fa6fa153fb4ddecbdd16704f86fc70c4b82cfbb6660fc30",
         "model": "gpt-6-luna",
         "packages": {},
         "primitive_code": {
           "frame/1": "69eb690e11de26ef47f3a8bbdc0d381d4038ee9b7d00cd781678513ec0b9dcbf",
           "install/1": "311ef12adadf4f2b8ac4218eec80f5800e2ff39c25a58ca5920532a71baba63b",
-          "runner/1": "9d2b62cd87a64168f1a642decc3a7739874af42d1abe4d92c8e49e99e5b001cd"
+          "runner/1": "e25c788d16ad6a620d4d66bb7a9c03d2f9f1a972ce95563ab19a0ddcf4fb8ccf"
         },
         "provider": "openai",
         "reasoning": "low",
@@ -1485,7 +1485,7 @@
     "source_sha256": "8de496ab3c86f0cdde529e9849150b689f8a6d942c0221bf81e5396eaf057476",
     "spec_sha256": "0912bfb36f6838622e2e1aa2893269ac5d010f2f5d14afb97cb531212a566230"
   },
-  "lock_sha256": "27a87a1af8038a64d2feaec373fc7e3f783681c6f756bc4b0fca4c5ea02afb5b",
+  "lock_sha256": "05177a8a2566b751470e36d91f76d1b42679d1a481fb209edab713274efe084b",
   "lock_version": 5,
   "overrides": {
     "flags": {},
@@ -1494,7 +1494,7 @@
   "sections": {
     "analysis": "1b12d4c79118b1962282a0c33350352b893d39995117c241bba045eff2a1d044",
     "assessment": "6e94a5e9ef80318fcad5fb6ce9e12c1142293db5110373c14bb83de0e8fbe9f0",
-    "execution": "27a87a1af8038a64d2feaec373fc7e3f783681c6f756bc4b0fca4c5ea02afb5b",
+    "execution": "05177a8a2566b751470e36d91f76d1b42679d1a481fb209edab713274efe084b",
     "toolchain": "320627de9098fb9aef7436702b40e290caa7810e8f9ad33c94219d67ad57c82d"
   },
   "spec": {

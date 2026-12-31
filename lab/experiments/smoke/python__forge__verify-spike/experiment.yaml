@@ -1,4 +1,4 @@
-# Verify-stage spike: forge x one codex arm running raidar/one-shot-verify@2 (the
+# Verify-stage spike: forge x one codex arm running raidar/build-verify@1 (the
 # build prompt plus the verify gate: hook and recording seal, no fix turns) x one
 # attempt, to show the second stage's mechanics inside the checkpoint's one primary session and
 # what they cost. Kind smoke, not citable.
@@ -6,7 +6,7 @@
 schema_version: 3
 kind: smoke
 id: python__forge__verify-spike
-description: Verify-stage spike on forge (raidar/one-shot-verify@2); not citable.
+description: Verify-stage spike on forge (raidar/build-verify@1); not citable.
 
 problems:
   - ref: scb/forge@38d627ecf668
@@ -28,7 +28,7 @@ protocol:
 arms:
   - id: verify
     agent: agent
-    workflow: raidar/one-shot-verify@2
+    workflow: raidar/build-verify@1
 
 assessment:
   scorers: [correctness@10, code-quality@9, resource-usage@8]

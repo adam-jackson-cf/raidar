@@ -10,11 +10,11 @@ A package-driven checkpoint lifecycle inside one primary agent session.
 
 _Workflow data composes registered package releases with a build frame._
 
-| Workflow                       | Packages / policy                                                                                   | Role                                                |
-| ------------------------------ | --------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| `raidar/one-shot@2`            | No stages.                                                                                          | Default for an arm with no workflow.                |
-| `raidar/one-shot-verify@2`     | `raidar/verify@1`; zero gate fixes.                                                                 | Default `workflow-new` source.                      |
-| `raidar/define-build-verify@2` | Define then verify; two gate fixes; `acceptance-reply/1`, `criteria/1`, judge at most three passes. | Method judgement, separate from hidden correctness. |
+| Workflow                  | Packages / policy                                                              | Role                                  |
+| ------------------------- | ------------------------------------------------------------------------------ | ------------------------------------- |
+| `raidar/one-shot@2`       | No stages.                                                                     | Default for an arm with no workflow.  |
+| `raidar/build-verify@1`   | `raidar/verify@1`; zero gate fixes.                                            | Default `workflow-new` source.        |
+| `raidar/docs-fix-smoke@1` | `raidar/verify@1` plus `raidar/docs-check@1`; one bounded gate fix.            | Operational AT1 gate-fix smoke.       |
 
 ```bash
 make stage-new NAME=acme/my-check
@@ -37,7 +37,7 @@ Use the [stage authoring contract](../../lab/stages/README.md) for manifest fiel
 <summary>Upstream package limits</summary>
 
 - **Verify:** lint, format, strict types and individual pytest outcomes; default per-test timeout 60 seconds, overridable via `test_timeout`; whole checks at most 300 seconds; empty test collections refuse.
-- **Define:** setup, sealing prerequisite and stop have 60-second timeouts; stop permits at most three resume turns; unusable draft receives one repair, then closes.
+- **Test evidence:** changed-line coverage and AST hollow-test refusal over files changed since the checkpoint base commit.
 - **Docs check:** real codespell 2.4.1 checker over repository text, not a placeholder.
 
 </details>

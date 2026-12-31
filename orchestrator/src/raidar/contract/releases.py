@@ -16,7 +16,8 @@ Earlier versions stay in the register as history; the tree holds only the defini
 name's latest version, so only that version resolves. A definition is edited in place: its
 registered hash is updated to the current bytes (the check prints the line to put in the
 register), then the affected experiments are relocked and rerun. A registered ``name@N`` may be
-re-hashed but never removed (``removed_releases``). Archive tags are optional history.
+re-hashed or moved under ``retired:`` (keeping its history while preventing resolution) but never
+removed (``removed_releases``). Archive tags are optional history.
 
 Workflow and stage references require a namespace (``<ns>/<name>@<N>``). Bare workflow entries
 of the pre-namespace register stay as frozen history: they parse, never resolve (active
@@ -26,7 +27,7 @@ references always use ``Release.parse_workflow``) and name no tree definition.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 from typing import Annotated
@@ -48,7 +49,7 @@ class ReleaseKind(StrEnum):
     STAGE = "stages"
 
 
-class _Register(BaseModel):
+class _RetiredRegister(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     agents: dict[str, Sha256] = Field(default_factory=dict)
@@ -56,14 +57,27 @@ class _Register(BaseModel):
     stages: dict[str, Sha256] = Field(default_factory=dict)
 
 
+class _Register(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    agents: dict[str, Sha256] = Field(default_factory=dict)
+    workflows: dict[str, Sha256] = Field(default_factory=dict)
+    stages: dict[str, Sha256] = Field(default_factory=dict)
+    retired: _RetiredRegister = Field(default_factory=_RetiredRegister)
+
+
 @dataclass(frozen=True)
 class ReleaseRegister:
     """Every registered release, by kind: ``{Release: content hash}``."""
 
     entries: Mapping[ReleaseKind, Mapping[Release, str]]
+    retired: Mapping[ReleaseKind, Mapping[Release, str]] = field(default_factory=dict)
 
     def of(self, kind: ReleaseKind) -> Mapping[Release, str]:
         return self.entries.get(kind, {})
+
+    def retired_of(self, kind: ReleaseKind) -> Mapping[Release, str]:
+        return self.retired.get(kind, {})
 
     def latest(self, kind: ReleaseKind, name: str) -> Release | None:
         """The highest registered version of ``name``: the one the tree must hold."""
@@ -79,6 +93,18 @@ class ReleaseRegister:
         )
 
 
+def _parse_entries(section: _Register | _RetiredRegister) -> dict[ReleaseKind, dict[Release, str]]:
+    return {
+        ReleaseKind.AGENT: {Release.parse(ref): digest for ref, digest in section.agents.items()},
+        ReleaseKind.WORKFLOW: {
+            Release.parse(ref): digest for ref, digest in section.workflows.items()
+        },
+        ReleaseKind.STAGE: {
+            Release.parse_stage(ref): digest for ref, digest in section.stages.items()
+        },
+    }
+
+
 def parse_register(text: str, source: str) -> ReleaseRegister:
     """Parse register ``text`` (read from ``source``); ``ReleaseError`` names a malformed entry."""
     try:
@@ -86,16 +112,15 @@ def parse_register(text: str, source: str) -> ReleaseRegister:
         register = _Register.model_validate(document)
     except (yaml.YAMLError, ValidationError) as exc:
         raise ReleaseError(f"{source}: unreadable release register: {exc}") from exc
-    entries = {
-        ReleaseKind.AGENT: {Release.parse(ref): digest for ref, digest in register.agents.items()},
-        ReleaseKind.WORKFLOW: {
-            Release.parse(ref): digest for ref, digest in register.workflows.items()
-        },
-        ReleaseKind.STAGE: {
-            Release.parse_stage(ref): digest for ref, digest in register.stages.items()
-        },
-    }
-    return ReleaseRegister(entries)
+    entries = _parse_entries(register)
+    retired = _parse_entries(register.retired)
+    for kind in ReleaseKind:
+        overlap = sorted(set(entries[kind]) & set(retired[kind]))
+        if overlap:
+            raise ReleaseError(
+                f"{source}: {kind.value} release {overlap[0]} cannot be both active and retired"
+            )
+    return ReleaseRegister(entries, retired)
 
 
 def _parse_reference(kind: ReleaseKind, text: str) -> Release:
@@ -125,6 +150,8 @@ def resolve_registered(
     may name an unregistered or older release: its hash is ``None`` or whatever is registered.
     """
     release = _parse_reference(kind, text)
+    if release in register.retired_of(kind) and not draft:
+        raise ReleaseError(f"{kind.value} release {text} is retired")
     registered = register.of(kind).get(release)
     if registered is None:
         if draft:
@@ -148,13 +175,20 @@ def changed_message(release: Release, registered: str, now: str) -> str:
 
 
 def removed_releases(earlier: ReleaseRegister, now: ReleaseRegister) -> list[str]:
-    """Every release of ``earlier`` that ``now`` removed (re-hashing in place is allowed)."""
-    return [
+    """Every release of ``earlier`` that ``now`` removed (re-hashing or retiring is allowed)."""
+    issues = [
         f"{kind.value} release {release} was removed: registered versions stay as history"
         for kind in ReleaseKind
         for release in sorted(earlier.of(kind))
-        if release not in now.of(kind)
+        if release not in now.of(kind) and release not in now.retired_of(kind)
     ]
+    issues.extend(
+        f"{kind.value} retired release {release} was removed: registered versions stay as history"
+        for kind in ReleaseKind
+        for release in sorted(earlier.retired_of(kind))
+        if release not in now.retired_of(kind)
+    )
+    return issues
 
 
 def registration_issues(

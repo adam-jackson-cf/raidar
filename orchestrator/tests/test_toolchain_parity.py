@@ -305,7 +305,7 @@ def test_prettier_selects_maintained_markdown_yaml_without_protected_docs(
             "orchestrator/.venv/lib/README.md",
             "review-surface/dist/report.yaml",
             "orchestrator/src/example.py",
-            "lab/stages/raidar/define/fixtures/pass/expect.yaml",
+            "lab/stages/raidar/verify/fixtures/pass/expect.yaml",
             "orchestrator/tests/fixtures/stages/acme/note-state/fixtures/done/state/note.md",
         ]
     ) == [
@@ -351,12 +351,12 @@ def test_frozen_exclusions_require_latest_release_digest_equality(checker: Parit
     ]
     released = {
         "lab/stages/raidar/verify": "released-verify",
-        "lab/stages/raidar/define": "released-define",
+        "lab/stages/raidar/test-evidence": "released-test-evidence",
         "lab/stages/raidar/docs-check": "released-docs",
     }
     current = {
         "lab/stages/raidar/verify": "released-verify",
-        "lab/stages/raidar/define": "new-release-in-progress",
+        "lab/stages/raidar/test-evidence": "new-release-in-progress",
         "lab/stages/local/draft": "unreleased",
     }
     assert checker.frozen_exclusions(released, current, payloads) == sorted(

@@ -281,7 +281,7 @@
     },
     "tools": {}
   },
-  "document_sha256": "3c8cd15f753f3a7321b4bdec0806bfe85e5206b4ea764fd00f9e5def98c75dae",
+  "document_sha256": "2e23facf7a69243301645830315b491211f4fa6ed83ad2f6066f2c23c0acac29",
   "execution": {
     "arms": {
       "codex": {
@@ -299,13 +299,13 @@
           "version_pin": "0.156.1",
           "workflow_skills": "placement.skills .agents/skills in the workspace /app"
         },
-        "digest": "5498a2a675eefd93ce8b5ff99313becd09e3eeca52d252c4147d752e3021f1de",
+        "digest": "e78601974f8f37754bae9e972b0828ac92a3b559394a567d629a53f94c220e9f",
         "model": "gpt-6-luna",
         "packages": {},
         "primitive_code": {
           "frame/1": "69eb690e11de26ef47f3a8bbdc0d381d4038ee9b7d00cd781678513ec0b9dcbf",
           "install/1": "311ef12adadf4f2b8ac4218eec80f5800e2ff39c25a58ca5920532a71baba63b",
-          "runner/1": "9d2b62cd87a64168f1a642decc3a7739874af42d1abe4d92c8e49e99e5b001cd"
+          "runner/1": "e25c788d16ad6a620d4d66bb7a9c03d2f9f1a972ce95563ab19a0ddcf4fb8ccf"
         },
         "provider": "openai",
         "reasoning": "low",
@@ -501,7 +501,7 @@
     "source_sha256": "5e40cab21cd7f98b921e27158f36f98ea08446be7ad4bdf40b949318b8abd237",
     "spec_sha256": "6c116ee9ce80cbb364a937a5622305ec77288bd348e4aa6f0909ce1d8753df75"
   },
-  "lock_sha256": "ddefc3ec13d8eeb2faf8126c094958e5f653504e7ec7f3886c36b0d694687b55",
+  "lock_sha256": "e05794edb130a3fd20cf56a8eec35cd7dcdec68db42c16212a0616e227a465cd",
   "lock_version": 5,
   "overrides": {
     "flags": {},
@@ -510,7 +510,7 @@
   "sections": {
     "analysis": "33aede75abee4373a36e88c3e4bad96deaadffcf5db85e1efadee2a8414fd67b",
     "assessment": "c70c165fcd1f80f82edba865813095897ecd859522bf89777c71244a1ccd0176",
-    "execution": "ddefc3ec13d8eeb2faf8126c094958e5f653504e7ec7f3886c36b0d694687b55",
+    "execution": "e05794edb130a3fd20cf56a8eec35cd7dcdec68db42c16212a0616e227a465cd",
     "toolchain": "320627de9098fb9aef7436702b40e290caa7810e8f9ad33c94219d67ad57c82d"
   },
   "spec": {

@@ -100,9 +100,6 @@ RAIDAR_PACKAGES: dict[str, frozenset[str]] = {
             "verification_effort",
             "resource_usage",
             "judge",
-            "coverage_inputs",
-            "definition_coverage",
-            "test_coverage",
         }
     ),
     "evaluation": frozenset({"analysis", "review", "ledger"}),

@@ -3,7 +3,7 @@
 ::
 
     schema: 2
-    name: one-shot-verify
+    name: build-verify
     build:
       prompt: "...%%%VERIFY%%%...%%%TASK%%%"
     stages:                              # order = setup, gate and stop order

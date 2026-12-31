@@ -1,7 +1,7 @@
 """``raidar workflow new``: start a workflow definition from an existing one.
 
 The new workflow ``<ns>/<name>`` is a copy of ``lab/workflows/<from>/`` (default
-``raidar/one-shot-verify``) under its own name; its manifest ``name`` is the leaf. Nothing is
+``raidar/build-verify``) under its own name; its manifest ``name`` is the leaf. Nothing is
 released until its register line is added (``make releases-check`` prints it). An existing
 folder is never overwritten.
 """
@@ -16,7 +16,7 @@ import yaml
 
 from raidar.contract.paths import workflows_root
 
-DEFAULT_TEMPLATE = "raidar/one-shot-verify"
+DEFAULT_TEMPLATE = "raidar/build-verify"
 WORKFLOW_FILE = "workflow.yaml"
 _NAME = re.compile(r"^[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*$")
 

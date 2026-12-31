@@ -281,7 +281,7 @@
     },
     "tools": {}
   },
-  "document_sha256": "0d7db98d5ee2d28c77406af838b2f66096993a51ff23cea7fb60cac9217711f1",
+  "document_sha256": "30a84a756c59ff759c35f65983d4bbf76efa7a0649a38c813cc0443087e10dce",
   "execution": {
     "arms": {
       "baseline": {
@@ -299,13 +299,13 @@
           "version_pin": "0.156.1",
           "workflow_skills": "placement.skills .agents/skills in the workspace /app"
         },
-        "digest": "86a700b7483442a76fe870fefbe52d8e3bc54d32086fdf71140156b108f8b4f2",
+        "digest": "c558a7e4d9b9e8b77fa6fa153fb4ddecbdd16704f86fc70c4b82cfbb6660fc30",
         "model": "gpt-6-luna",
         "packages": {},
         "primitive_code": {
           "frame/1": "69eb690e11de26ef47f3a8bbdc0d381d4038ee9b7d00cd781678513ec0b9dcbf",
           "install/1": "311ef12adadf4f2b8ac4218eec80f5800e2ff39c25a58ca5920532a71baba63b",
-          "runner/1": "9d2b62cd87a64168f1a642decc3a7739874af42d1abe4d92c8e49e99e5b001cd"
+          "runner/1": "e25c788d16ad6a620d4d66bb7a9c03d2f9f1a972ce95563ab19a0ddcf4fb8ccf"
         },
         "provider": "openai",
         "reasoning": "low",
@@ -501,7 +501,7 @@
     "source_sha256": "0bff2a286fca5ecd28d140558aaa645381aaeb1c4eef5a53196aa3434b8bef42",
     "spec_sha256": "76f0308dd2c40ac3bf2b4c8a31ef3c3b8c4b2cc8f5edc338f7958d470215d27c"
   },
-  "lock_sha256": "4b5c92f69a44dd3eecf3f3afb9e02acafcad41a2c600acc66bc4e43f531d8574",
+  "lock_sha256": "d47a32ff54d03ef264afc77490f57b78ef56c95bdcf303eee763e8c362c89587",
   "lock_version": 5,
   "overrides": {
     "flags": {},
@@ -510,7 +510,7 @@
   "sections": {
     "analysis": "a9e70f16a3d8fde7db8251be753771af765c98ad0c0b01202934c7622c4976f4",
     "assessment": "c70c165fcd1f80f82edba865813095897ecd859522bf89777c71244a1ccd0176",
-    "execution": "4b5c92f69a44dd3eecf3f3afb9e02acafcad41a2c600acc66bc4e43f531d8574",
+    "execution": "d47a32ff54d03ef264afc77490f57b78ef56c95bdcf303eee763e8c362c89587",
     "toolchain": "320627de9098fb9aef7436702b40e290caa7810e8f9ad33c94219d67ad57c82d"
   },
   "spec": {

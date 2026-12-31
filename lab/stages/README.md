@@ -150,7 +150,7 @@ A criteria output is a strict JSON object with `contract: criteria/1` and `featu
 
 `stage-tree/1` is `digest_json({scheme: 'stage-tree/1', files: [[path, sha256, exec], ...]})`: sorted package-relative POSIX paths, exact file bytes, executable-bit boolean. Fixtures do not ship and are excluded; `.git`, `__pycache__` and `.DS_Store` are ignored. Symlinks (including in excluded fixture trees), traversal, absolute paths and special files are refused. Dependency lock bytes, prompts, skills, instructions and own tool bytes are included. Transport and checkout location are not identity.
 
-`lab/releases.yaml` has a `stages:` mapping from `<ns>/<name>@N` to its digest. N starts at 1. A package is edited in place: its registered digest is updated to the current bytes, keeping its `@N`. `releases-check` fails while a registered digest differs from the current bytes and prints the line to put in the register; it refuses a registered version removed against main's history, never a re-hash. Only the latest release's current bytes resolve. Archive tags are optional history, not required. No release writer exists: checks print the line to put in the register. Stage and workflow references require their namespace; bare references, paths, branches, tags and `latest` do not resolve, with no alias. Bare workflow register entries remain frozen history only. Agent references retain `name@N`. A changed package requires updating its registered digest and every dependent workflow's digest in place, then relocking and rerunning the affected experiments.
+`lab/releases.yaml` has a `stages:` mapping from `<ns>/<name>@N` to its digest. N starts at 1. A package is edited in place: its registered digest is updated to the current bytes, keeping its `@N`. `releases-check` fails while a registered digest differs from the current bytes and prints the line to put in the register; it refuses a registered version removed against main's history, never a re-hash or a move into `retired:`. Retired releases stay in `lab/releases.yaml` as immutable history and never resolve. Only the latest active release's current bytes resolve. Archive tags are optional history, not required. No release writer exists: checks print the line to put in the register. Stage and workflow references require their namespace; bare references, paths, branches, tags and `latest` do not resolve, with no alias. Bare workflow register entries remain frozen history only. Agent references retain `name@N`. A changed package requires updating its registered digest and every dependent workflow's digest in place, then relocking and rerunning the affected experiments.
 
 Workflow identity folds in every package release, digest and effective params. Arm locks carry `packages` and `primitive_code` (`python-ast/1` inventories including transitive primitive imports, Harbor and native adapter code); neither field can be overridden in pooling. Trial evidence records installed-tree digests and wheels; a mismatch invalidates the trial. Prompt, tool-byte and param changes each change identity and stale locks are refused.
 
@@ -190,7 +190,7 @@ make stage-check NAME=acme/my-check TARGET=local
 make stage-check NAME=acme/my-check REPLAY=<trial> TARGET=local
 make stage-list
 make stage-info NAME=acme/my-check
-make workflow-new NAME=acme/my-workflow            # FROM=raidar/one-shot-verify by default
+make workflow-new NAME=acme/my-workflow            # FROM=raidar/build-verify by default
 make experiment-lock EXPERIMENT=<smoke-yaml> DRAFT=1
 make stage-import SRC=<dir> NAME=acme/my-check SHA256=<digest> SOURCE='<repo>@<commit>:<path>'
 make workflow-import SRC=<dir> NAME=acme/my-workflow SHA256=<digest> SOURCE='<repo>@<commit>:<path>'
@@ -232,15 +232,6 @@ Fixtures cover each failing check, excluded directories, a six-second test passi
 default and the same test refusing at a two-second override. Whole checks use the maximum
 `stage/1` budget of 300 seconds; the spike's 600-second watchdog is not preserved.
 
-`raidar/define@1` owns `define_tool` under its tool source, not under the orchestrator.
-Setup, the sealing prerequisite and the stop each have a 60-second timeout; the stop allows
-at most three resume turns. The defaults retain unit rules 2 and two accepted clarification
-rounds. Ready drafts emit the definition and `criteria/1`, including aspects and examples.
-An unusable draft requests one repair, then closes; a corrupt draft cannot turn into an
-instrument error merely because its agent-authored bytes do not parse. Trusted-context
-errors still fail the call. Fixtures cover done, closed, resume, clarification, repair,
-regression criteria and gate acceptance/refusal.
-
 `raidar/docs-check@1` runs codespell 2.4.1 over repository text, skipping `.git`. Fixtures cover
 passing and refusing text, nested misspellings, non-ASCII text, zero-byte files and binary files.
 The package invokes the pinned dependency directly; there is no generated placeholder checker.
@@ -254,23 +245,15 @@ tests (no assertion, constant assertion, skipped test).
 ## Shipped workflows (schema 2)
 
 - `raidar/one-shot@2`: no stages; the default of an arm that names no workflow.
-- `raidar/one-shot-verify@2`: `raidar/verify@1`, zero gate fix turns; the default source of
+- `raidar/build-verify@1`: `raidar/verify@1`, zero gate fix turns; the default source of
   `make workflow-new NAME=acme/my-workflow`.
-- `raidar/one-shot-verify-test-evidence@1`: `raidar/verify@1` plus `raidar/test-evidence@1`,
-  zero gate fix turns; M-001 comparison workflow leaving `raidar/verify@1` clean as the control.
-- `raidar/define-build-verify@2`: `raidar/define@1` then `raidar/verify@1`, two gate fixes,
-  `acceptance-reply/1`, `define.criteria` and the pinned aspect judge (at most three passes).
-  Reply parsing, repair and judging consume portable `criteria/1` data. A judge verdict is
-  method evidence, not the hidden verifier's correctness result.
 - `raidar/docs-fix-smoke@1`: operational AT1 fixture, not a default. Verify and docs-check run
   together with one bounded gate fix; the first-turn prompt deliberately retains a spelling
-  error after a refused commit, then corrects it on the fix turn. AT1/AT2 are normally locked
-  codex `gpt-6-luna`/low experiments, prepared but not executed with a model.
-- `raidar/degraded-control@1`: deliberately weakened one-shot prompt for Phase 9 lab-control
-  calibration against `raidar/one-shot@2`.
+  error after a refused commit, then corrects it on the fix turn. AT1 is a normally locked
+  codex `gpt-6-luna`/low experiment, prepared but not executed with a model.
 
 The schema-1 namespaced `@1` releases are preserved by immutable `archive/raidar/<name>@1`
-tags. All three build prompt strings and the judge rework string remain byte-identical.
+tags, and retired releases stay under `retired:` in `lab/releases.yaml`.
 Fixed framing, equal checkpoint deadlines and the fit rule are unchanged. Package parameters
 retain their defaults. Wheel installation uses `--no-installer-metadata`: transient uv cache
 timestamps cannot stale installed-tree locks, and every file actually installed is still hashed.

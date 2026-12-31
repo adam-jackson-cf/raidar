@@ -93,6 +93,14 @@ def test_a_workflow_must_be_named_for_its_directory(tree: Path) -> None:
         _load(tree)
 
 
+def test_degraded_control_fixture_loads_as_a_valid_schema_2_workflow() -> None:
+    fixture = Path(__file__).parent / "fixtures" / "workflows" / "degraded-control"
+    definition = load_package_workflow(fixture, "raidar/degraded-control")
+
+    assert definition.name == "degraded-control"
+    assert definition.stages == ()
+
+
 # ---- agents --------------------------------------------------------------------------
 
 

@@ -73,7 +73,7 @@ def run_ruff_quality_gates(*, fix: bool) -> None:
         options.extend(
             [
                 "--extend-exclude",
-                "../lab/stages/raidar/define,../lab/stages/raidar/verify,"
+                "../lab/stages/raidar/verify,"
                 "../lab/stages/raidar/test-evidence,"
                 "../lab/stages/raidar/docs-check,src/raidar/grading/runtime/raidar_oracle_plugin.py,"
                 "src/raidar/grading/runtime/sitecustomize.py",

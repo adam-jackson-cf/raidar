@@ -204,7 +204,7 @@ help:
 	@echo "                                                        contract and publish the canary record; REPLAY runs a trial's captured state through the package"
 	@echo "  make stage-list                                       List stage packages with digest and release state"
 	@echo "  make stage-info NAME=<ns>/<name>                      Show a package's manifest facts, digest, next register line, lock state and canary record"
-	@echo "  make workflow-new NAME=<ns>/<name> [FROM=raidar/one-shot-verify]  Copy a workflow template to lab/workflows/<ns>/<name> (never overwrites)"
+	@echo "  make workflow-new NAME=<ns>/<name> [FROM=raidar/build-verify]  Copy a workflow template to lab/workflows/<ns>/<name> (never overwrites)"
 	@echo "  make workflow-import SRC=<dir> NAME=<ns>/<name> SHA256=<digest> SOURCE=<line>  Import exact workflow bytes and registered dependencies"
 	@echo "  make contract-build [CONTRACT_DIST_DIR=<new-dir>]       Build unpublished wheel/sdist artifacts and print SHA-256 hashes; refuse an existing output directory"
 	@echo "  make releases-check [RELEASES_BASE=<commit>]          Fail unless lab/releases.yaml registers each agent, workflow and stage at its current hash, agent pins equal the pack's, and no release in the base commit (default: merge base with main, or HEAD's parent on main) was removed or re-hashed; part of make quality"

@@ -12,7 +12,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from raidar.contract.references import RefKind, RegistryRef, ResolvedReference
-from raidar.scoring.definition_coverage.manifest import DEFINITION_COVERAGE
 from raidar.scoring.framework.builtin_manifests import BUILTIN_MANIFESTS
 from raidar.scoring.framework.manifest import ScorerManifest
 from raidar.scoring.framework.registry import (
@@ -21,15 +20,12 @@ from raidar.scoring.framework.registry import (
     tool_lock_for,
     tool_versions,
 )
-from raidar.scoring.test_coverage.manifest import TEST_COVERAGE
 from raidar.scoring.verification_effort.manifest import VERIFICATION_EFFORT
 from raidar_contract.canonical import digest_json
 
 REGISTERED_MANIFESTS = (
     *BUILTIN_MANIFESTS,
     VERIFICATION_EFFORT,
-    DEFINITION_COVERAGE,
-    TEST_COVERAGE,
 )
 
 BUILTIN_IMPLEMENTATIONS: dict[str, str] = {
@@ -37,8 +33,6 @@ BUILTIN_IMPLEMENTATIONS: dict[str, str] = {
     "code-quality@9": "raidar.scoring.code_quality:code_quality_scorer",
     "resource-usage@8": "raidar.scoring.resource_usage:resource_usage_scorer",
     "verification-effort@1": "raidar.scoring.verification_effort:verification_effort_scorer",
-    "definition-coverage@6": "raidar.scoring.definition_coverage:definition_coverage_scorer",
-    "test-coverage@6": "raidar.scoring.test_coverage:make_test_coverage_scorer",
 }
 # Scorers bound to the assessment store at rescore time.
 BUILTIN_STORE_IMPLEMENTATIONS: dict[str, str] = {

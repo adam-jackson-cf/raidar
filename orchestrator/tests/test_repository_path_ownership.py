@@ -178,7 +178,7 @@ def test_test_directory_alone_does_not_establish_behavior_ownership(
             False,
         ),
         (
-            "lab/stages/raidar/define/tool/src/define_tool/probe.py",
+            "lab/stages/raidar/verify/tool/src/verify_tool/probe.py",
             "from raidar.engine.trial import execution\n",
             False,
         ),

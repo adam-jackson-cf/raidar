@@ -1,7 +1,7 @@
-"""The engine's judgement of the acceptance criteria (define-build-verify's ``[judge]``).
+"""The engine's judgement of acceptance criteria (a criteria-judged workflow's ``judge`` block).
 
 Pure host-side functions, ported from factory-x-loops at ``ac5db0f`` and kept to what the
-aspect judge of ``define-build-verify/v2`` reads: ``capability/judge/questions.py`` (the question,
+aspect judge reads: ``capability/judge/questions.py`` (the question,
 wording ``dbv5-aspect/1``), ``capability/judge/context.py`` (the state each aspect is asked on),
 ``capability/verify/collected.py`` (which tests a gate run collected),
 ``engine/workflow/criteria.py`` (statuses, stop rules and the pushback). Nothing here touches the
@@ -61,7 +61,6 @@ BASELINE = "baseline"
 UNMAPPED = "unmapped"
 NO_ASPECTS = "no_aspects"
 PRECHECK = "precheck"
-UNSETTLED = "undecided"
 PRECHECK_REASONS = frozenset({UNMAPPED, NO_ASPECTS, PRECHECK})
 """Why a criterion may be open with no aspect asked (its record's ``failing``)."""
 
@@ -404,7 +403,7 @@ def decide_aspects(
     if statuses and tests_ok and not _with_status(statuses, UNDECIDED):
         return CLOSED, ()
     waiting = tuple(ident for ident, status in statuses.items() if status != CLOSED)
-    return UNDECIDED, waiting or (UNSETTLED,)
+    return UNDECIDED, waiting or (UNDECIDED,)
 
 
 def _with_status(statuses: Mapping[str, str], wanted: str) -> tuple[str, ...]:

@@ -1,8 +1,7 @@
 """Execution policy owned by ``jev-judge/1``, not authored workflow settings.
 
 The workflow supplies only what ``PackageJudge`` declares (model, thresholds, pass limit and the
-rework prompt); everything else here is the primitive's constant, as the spike's
-``define-build-verify@4`` declared it.
+rework prompt); everything else here is the primitive's constant.
 """
 
 from __future__ import annotations

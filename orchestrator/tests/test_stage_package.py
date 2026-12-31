@@ -641,3 +641,43 @@ def test_evidence_changed_lines_coverage_and_cli(
     monkeypatch.setattr(cli_main, "run_changed_lines", lambda root, base, test_timeout: 0)
     assert cli_main.main(["hollow-tests"]) == 0
     assert cli_main.main(["changed-lines"]) == 0
+
+
+def test_verify_tool_file_discovery_commands_and_empty_tree(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from verify_tool import checks as verify_checks
+
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / "pkg" / "mod.py").write_text("x = 1\n", encoding="utf-8")
+    (tmp_path / "notes.txt").write_text("ignore\n", encoding="utf-8")
+    (tmp_path / "__pycache__").mkdir()
+    (tmp_path / "__pycache__" / "ignored.py").write_text("x = 0\n", encoding="utf-8")
+    venv_python = tmp_path / ".venv" / "bin" / "python"
+    venv_python.parent.mkdir(parents=True)
+    venv_python.write_text("", encoding="utf-8")
+
+    assert verify_checks.python_files(tmp_path) == ["pkg/mod.py"]
+    assert verify_checks.command("lint", tmp_path, ["pkg/mod.py"])[3:] == [
+        "-m",
+        "ruff",
+        "check",
+        "pkg/mod.py",
+    ]
+    with_venv = verify_checks.command("types", tmp_path, ["pkg/mod.py"])
+    assert "--python-executable" in with_venv
+    assert str(venv_python) in with_venv
+    venv_python.unlink()
+    assert "--python-executable" not in verify_checks.command("types", tmp_path, ["pkg/mod.py"])
+
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    assert verify_checks.run("lint", empty) == 0
+    assert verify_checks.NO_FILES in capsys.readouterr().out
+
+
+def test_non_utf8_stage_member_name_is_refused() -> None:
+    from raidar_contract.package.digest import _require_utf8
+
+    with pytest.raises(StagePackageError, match="not UTF-8"):
+        _require_utf8("bad\udcffname")

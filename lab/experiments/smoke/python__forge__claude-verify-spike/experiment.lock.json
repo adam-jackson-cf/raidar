@@ -636,7 +636,7 @@
       "tree-sitter-language-pack": "0.13.0"
     }
   },
-  "document_sha256": "7144cfec35f09856284191036abbb7c13f552baf4189a4aa32e7401339b4cd88",
+  "document_sha256": "6bf7b4f28a9a610589e7d486fbaa15cd9dfc3b2243d08e701ac020d0e124acee",
   "execution": {
     "arms": {
       "verify": {
@@ -654,7 +654,7 @@
           "version_pin": "2.1.285",
           "workflow_skills": "placement.skills .claude/skills in the workspace /app"
         },
-        "digest": "0516a125915ad7ff1631d20674a2281d0b9611d9d5c7a3417ed18bb39fee2d7e",
+        "digest": "ff92ea37f0e9b9ea92aa193ec875a307b0e0ba7ea131abde2160712b03218a89",
         "model": "claude-sonnet-4-6",
         "packages": {
           "raidar/verify": {
@@ -669,7 +669,7 @@
           "frame/1": "291d7cfa19930d6b9b7bcb945c30e03430a3fcc242986a2a99dab9b0ae7f5388",
           "gate/1": "a7ef16b153270206855fec569baba048bc3ee2744520928f99a28f3845fd5be9",
           "install/1": "e9ae8d40d1decb464aa6e8c438dd36e9f9a016e1741f1a0a53b21680dceb033e",
-          "runner/1": "0ecc3d4d1d524fc1d75db49ba6badd5ebba618fabdb69657949d3738216b00ec"
+          "runner/1": "b72ccaf0efe44ec056c0c75c0e9b50803ca5c52d9884f01e999d5596b3300ce3"
         },
         "provider": "anthropic",
         "reasoning": "low",
@@ -678,8 +678,8 @@
           "package": "@anthropic-ai/claude-code",
           "version": "2.1.285"
         },
-        "workflow": "raidar/one-shot-verify@2",
-        "workflow_sha256": "1e126c13cd59d709df90b385081b3cbf28d30d03412a9f60950cebdf6de0a041"
+        "workflow": "raidar/build-verify@1",
+        "workflow_sha256": "57fb6ee35e521a2723f8d46cb4339da0de5e69ee4689759afc199fea1b93fc6b"
       }
     },
     "design": {
@@ -695,7 +695,7 @@
         {
           "agent": "agent",
           "id": "verify",
-          "workflow": "raidar/one-shot-verify@2"
+          "workflow": "raidar/build-verify@1"
         }
       ],
       "attempts": 1,
@@ -1469,8 +1469,8 @@
         }
       },
       "workflow": {
-        "raidar/one-shot-verify@2": {
-          "digest": "1e126c13cd59d709df90b385081b3cbf28d30d03412a9f60950cebdf6de0a041",
+        "raidar/build-verify@1": {
+          "digest": "57fb6ee35e521a2723f8d46cb4339da0de5e69ee4689759afc199fea1b93fc6b",
           "metadata": {
             "stages": [
               "raidar/verify"
@@ -1493,10 +1493,10 @@
   "experiment": {
     "id": "python__forge__claude-verify-spike",
     "source": "experiment.yaml",
-    "source_sha256": "e6f67da0c6658e07d7061b004631abd29869ab3166e0fd6115b75238362a7060",
-    "spec_sha256": "79d1f63e4a53c3f75a120c83c9052adf1f0f047b5004305e3afb8263aecdf061"
+    "source_sha256": "af437f3ae59e0aec4a3630b8b97c791ea6c3ae478f89c5b6d267b4444c8373c1",
+    "spec_sha256": "cf2edbe47a3d3b8d790a5d777faa5cd45d35879838163bbf393d182f4b33cb36"
   },
-  "lock_sha256": "91aa4e7d5cb5ec438f43db1f6ee1a0064e6964bdad482a0f57f0af6de4f48eed",
+  "lock_sha256": "8455680098d917d1493183a340894945154d7e2dc45e8e706c7dd29ef4daeb4f",
   "lock_version": 5,
   "overrides": {
     "flags": {},
@@ -1505,7 +1505,7 @@
   "sections": {
     "analysis": "81cdc2d12aacc031bb70595c13973ff647ab49a68bebda4be7a9b65ba3127a78",
     "assessment": "6e94a5e9ef80318fcad5fb6ce9e12c1142293db5110373c14bb83de0e8fbe9f0",
-    "execution": "91aa4e7d5cb5ec438f43db1f6ee1a0064e6964bdad482a0f57f0af6de4f48eed",
+    "execution": "8455680098d917d1493183a340894945154d7e2dc45e8e706c7dd29ef4daeb4f",
     "toolchain": "320627de9098fb9aef7436702b40e290caa7810e8f9ad33c94219d67ad57c82d"
   },
   "spec": {
@@ -1532,7 +1532,7 @@
       {
         "agent": "agent",
         "id": "verify",
-        "workflow": "raidar/one-shot-verify@2"
+        "workflow": "raidar/build-verify@1"
       }
     ],
     "assessment": {

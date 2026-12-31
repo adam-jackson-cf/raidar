@@ -53,13 +53,17 @@ class Evidence:
         ]
 
 
-def _evidence(root: Path, name: str = "define") -> Evidence:
-    package_root = root / "lab/stages/raidar" / name
-    shutil.copytree(ROOT / "lab/stages/raidar" / name, package_root)
+def _evidence(root: Path, name: str = "note-state") -> Evidence:
+    if name == "note-state":
+        namespace, source = "acme", ROOT / "orchestrator/tests/fixtures/stages/acme/note-state"
+    else:
+        namespace, source = "raidar", ROOT / "lab/stages/raidar" / name
+    package_root = root / "lab/stages" / namespace / name
+    shutil.copytree(source, package_root)
     package = load_stage_package(package_root)
     digest = package.digest
     (root / "lab/releases.yaml").write_text(
-        f"agents: {{}}\nworkflows: {{}}\nstages:\n  raidar/{name}@1: {digest}\n",
+        f"agents: {{}}\nworkflows: {{}}\nstages:\n  {namespace}/{name}@1: {digest}\n",
         encoding="utf-8",
     )
     store = root / "lab/stage-checks"
@@ -136,7 +140,7 @@ def test_missing_stale_or_inconsistent_seam_evidence_is_rejected(
         )
         inventory.append(f"lab/stage-checks/{'f' * 64}.installed.json")
     elif damage == "changed-package":
-        (tmp_path / "lab/stages/raidar/define/prompt.md").write_text(
+        (tmp_path / "lab/stages/acme/note-state/prompt.md").write_text(
             "Changed package prompt.\n", encoding="utf-8"
         )
     else:
@@ -146,9 +150,7 @@ def test_missing_stale_or_inconsistent_seam_evidence_is_rejected(
             "stale-runtime": {"primitives": {"stop/1": "f" * 64}},
             "missing-output": {"outputs": {}},
             "unknown-output": {"outputs": {"unregistered-report": "d" * 64}},
-            "invalid-output-digest": {
-                "outputs": {"criteria": "not-a-digest", "definition": "d" * 64}
-            },
+            "invalid-output-digest": {"outputs": {"note": "not-a-digest"}},
         }
         record.update(changes[damage])
         evidence.canary.write_text(json.dumps(record), encoding="utf-8")
@@ -164,7 +166,7 @@ def test_registered_historical_records_are_not_orphan_findings(
     evidence = _evidence(tmp_path)
     (tmp_path / "lab/releases.yaml").write_text(
         "agents: {}\nworkflows: {}\nstages:\n"
-        f"  raidar/define@1: {'f' * 64}\n  raidar/define@2: {evidence.digest}\n",
+        f"  acme/note-state@1: {'f' * 64}\n  acme/note-state@2: {evidence.digest}\n",
         encoding="utf-8",
     )
     (evidence.installed.parent / f"{'f' * 64}.installed.json").write_text(

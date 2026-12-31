@@ -1,31 +1,6 @@
 {
   "exceptions": [
     {
-      "path": "lab/stages/raidar/define/tool/src/define_tool/compact.py",
-      "rule": "TEST.no-test-hooks",
-      "reason": "Legacy test-only symbol waiver recorded at gate adoption; burn down in product PR"
-    },
-    {
-      "path": "lab/stages/raidar/define/tool/src/define_tool/enumerated.py",
-      "rule": "TEST.no-test-hooks",
-      "reason": "Legacy test-only symbol waiver recorded at gate adoption; burn down in product PR"
-    },
-    {
-      "path": "lab/stages/raidar/define/tool/src/define_tool/featuredef.py",
-      "rule": "TEST.no-test-hooks",
-      "reason": "Legacy test-only symbol waiver recorded at gate adoption; burn down in product PR"
-    },
-    {
-      "path": "lab/stages/raidar/define/tool/src/define_tool/normative.py",
-      "rule": "TEST.no-test-hooks",
-      "reason": "Legacy test-only symbol waiver recorded at gate adoption; burn down in product PR"
-    },
-    {
-      "path": "lab/stages/raidar/define/tool/src/define_tool/tool.py",
-      "rule": "TEST.no-test-hooks",
-      "reason": "Legacy test-only symbol waiver recorded at gate adoption; burn down in product PR"
-    },
-    {
       "path": "lab/stages/raidar/test-evidence/tool/src/test_evidence_tool/hollow.py",
       "rule": "TEST.no-test-hooks",
       "reason": "Product code inspects subject pytest calls and hooks, not a test hook"
@@ -84,11 +59,6 @@
       "path": "orchestrator/src/raidar/scoring/judge/gating.py",
       "rule": "TEST.no-test-hooks",
       "reason": "Legacy test-only symbol waiver recorded at gate adoption; burn down in product PR"
-    },
-    {
-      "path": "orchestrator/src/raidar/scoring/test_coverage/__init__.py",
-      "rule": "TEST.no-test-hooks",
-      "reason": "Product code names subject test-runner vocabulary (pytest/test metrics), not a test hook"
     },
     {
       "path": "orchestrator/src/raidar/subject/agent/harness.py",
@@ -247,11 +217,6 @@
     },
     {
       "path": "orchestrator/tests/test_code_quality_scorer.py",
-      "rule": "TEST.no-self-mocking",
-      "reason": "Legacy self-mocking waiver recorded at gate adoption; burn down by injecting collaborators"
-    },
-    {
-      "path": "orchestrator/tests/test_coverage_scorer_readings.py",
       "rule": "TEST.no-self-mocking",
       "reason": "Legacy self-mocking waiver recorded at gate adoption; burn down by injecting collaborators"
     },

@@ -12,6 +12,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import click
 import pytest
 import yaml
 from click.testing import CliRunner
@@ -330,14 +331,14 @@ def test_stage_list_and_info_show_the_package_and_its_next_register_line(
     assert document["canary_record"] == (str(record) if record_present else None)
 
 
-def test_workflow_new_defaults_to_one_shot_verify_and_refuses_overwrite(
+def test_workflow_new_defaults_to_build_verify_and_refuses_overwrite(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = tmp_path / "workflows"
-    template = root / "raidar" / "one-shot-verify"
+    template = root / "raidar" / "build-verify"
     template.mkdir(parents=True)
     (template / "workflow.yaml").write_text(
-        "schema: 2\nname: one-shot-verify\nbuild:\n  prompt: do %%%TASK%%%\n"
+        "schema: 2\nname: build-verify\nbuild:\n  prompt: do %%%TASK%%%\n"
     )
     monkeypatch.setattr(workflow_new, "workflows_root", lambda: root)
 
@@ -506,3 +507,16 @@ def test_a_missing_or_invalid_expected_output_refuses_a_gate_fixture() -> None:
     assert any("note: expected" in item for item in problems)
     assert any("report is invalid: missing" in item for item in problems)
     assert stage_check._output_problems(Expectation("pass", {"note": "b" * 64}), observed) == []
+
+
+def test_stage_new_ignores_os_metadata_files_and_refuses_unmarked_yaml_events(
+    stages: Path,
+) -> None:
+    (stages / "raidar" / "docs-check" / ".DS_Store").write_bytes(b"ignored")
+
+    result = CliRunner().invoke(main, ["stage", "new", "acme/clean-copy"])
+
+    assert result.exit_code == 0, result.output
+    assert not (stages / "acme" / "clean-copy" / ".DS_Store").exists()
+    with pytest.raises(click.ClickException, match="no source position"):
+        stage_package._event_span(yaml.ScalarEvent(None, None, (True, True), "x"))

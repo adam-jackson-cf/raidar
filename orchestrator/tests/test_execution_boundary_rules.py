@@ -309,8 +309,8 @@ def test_lab_holds_only_the_allowlisted_data_trees_and_the_release_register() ->
 def test_a_workflow_lives_at_namespace_name_and_holds_its_definition() -> None:
     allowed = [
         "lab/workflows/raidar/one-shot/workflow.yaml",
-        "lab/workflows/raidar/define-build-verify/skills/a/SKILL.md",
-        "lab/workflows/raidar/define-build-verify/workflow.yaml",
+        "lab/workflows/raidar/build-verify/skills/a/SKILL.md",
+        "lab/workflows/raidar/build-verify/workflow.yaml",
     ]
     refused = [
         "lab/workflows/one-shot/workflow.yaml",
