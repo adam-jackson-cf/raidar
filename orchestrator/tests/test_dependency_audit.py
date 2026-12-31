@@ -268,11 +268,11 @@ def _scan_cmd(lockfile_spec: str) -> list[str]:
         "--locked",
         "py-osv-scanner",
         "scan",
-        "--lockfile",
-        lockfile_spec,
         "--format",
         "json",
         "--all-packages",
+        "--lockfile",
+        lockfile_spec,
     ]
 
 
@@ -316,6 +316,32 @@ def test_requirements_and_shrinkwrap_files_are_audited_with_explicit_specs(
         _scan_cmd("loose/requirements-dev.txt"),
         _scan_cmd("package-lock.json:shrink/npm-shrinkwrap.json"),
     ]
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "widget==1.5.0\nother @ https://example.org/other-1.0.0-py3-none-any.whl\n",
+        "widget>=1.5.0\n",
+        "-r other.txt\nwidget==1.5.0\n",
+        "widget==1.5.0\nextra==2.0.0\n",
+    ],
+)
+def test_requirements_audit_fails_closed_on_unpinned_or_omitted_declarations(
+    checker: AuditChecker, repo: Path, content: str
+) -> None:
+    (repo / "loose/requirements-dev.txt").write_text(content)
+    found = checker.audit_findings(
+        repo,
+        ["loose/pyproject.toml", "loose/requirements-dev.txt", EXCEPTIONS],
+        run=ScriptedAuditors(),
+        today=TODAY,
+    )
+    assert len(found) == 1
+    assert re.fullmatch(
+        rf"{re.escape(RULE)} failure=auditor path=loose/requirements-dev\.txt reason=\S.*",
+        found[0],
+    )
 
 
 def test_every_advisory_blocks_with_a_machine_readable_line(

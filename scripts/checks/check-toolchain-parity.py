@@ -273,33 +273,20 @@ def prettier_paths(tracked_paths: Sequence[str]) -> list[str]:
 AUDITOR_PACKAGE = "py-osv-scanner"
 
 
-def _auditor_pins(project_toml: str) -> list[Requirement]:
-    project = tomllib.loads(project_toml)["project"]
-    return [
-        Requirement(item)
-        for item in project.get("optional-dependencies", {}).get("dev", [])
-        if canonicalize_name(Requirement(item).name) == AUDITOR_PACKAGE
-    ]
-
-
-def _locked_auditor_versions(lock_toml: str) -> list[str]:
-    return [
-        package["version"]
-        for package in tomllib.loads(lock_toml).get("package", [])
-        if canonicalize_name(package["name"]) == AUDITOR_PACKAGE
-    ]
-
-
 def audit_pin_findings(project_toml: str, lock_toml: str) -> list[str]:
-    pins = _auditor_pins(project_toml)
+    dev = tomllib.loads(project_toml)["project"].get("optional-dependencies", {}).get("dev", [])
+    pins = [
+        Requirement(i) for i in dev if canonicalize_name(Requirement(i).name) == AUDITOR_PACKAGE
+    ]
     if len(pins) != 1 or not re.fullmatch(r"==[^*,]+", str(pins[0].specifier)):
-        msg = (
-            f"{AUDITOR_PACKAGE} lacks an exact dev pin: add {AUDITOR_PACKAGE}==VERSION "
-            "to the dev extra and regenerate uv.lock"
-        )
+        msg = f"{AUDITOR_PACKAGE} lacks an exact dev pin: add {AUDITOR_PACKAGE}==VERSION to dev"
         return [failure("auditor", "orchestrator/pyproject.toml", msg)]
-    versions = _locked_auditor_versions(lock_toml)
-    if not versions or any(version not in pins[0].specifier for version in versions):
+    versions = [
+        p["version"]
+        for p in tomllib.loads(lock_toml).get("package", [])
+        if canonicalize_name(p["name"]) == AUDITOR_PACKAGE
+    ]
+    if not versions or any(v not in pins[0].specifier for v in versions):
         msg = f"locked {AUDITOR_PACKAGE} differs from the dev pin: regenerate uv.lock to match it"
         return [failure("auditor", LOCK, msg)]
     return []
@@ -475,46 +462,44 @@ def checked(item: Advisory) -> Advisory:
     return replace(item, aliases=tuple(sorted(set(item.aliases) - {item.advisory})))
 
 
-def _valid_string_list(value: object) -> bool:
+def _valid_strings(value: object) -> bool:
     return isinstance(value, list) and all(isinstance(item, str) and bool(item) for item in value)
 
 
-def _valid_osv_vuln(vulnerability: object) -> bool:
+def _valid_osv_vuln(vuln: object) -> bool:
     return (
-        isinstance(vulnerability, dict)
-        and isinstance(vulnerability.get("id"), str)
-        and bool(vulnerability["id"])
-        and _valid_string_list(vulnerability.get("aliases", []))
-        and isinstance(vulnerability.get("affected", []), list)
+        isinstance(vuln, dict)
+        and isinstance(vuln.get("id"), str)
+        and bool(vuln["id"])
+        and _valid_strings(vuln.get("aliases", []))
+        and isinstance(vuln.get("affected", []), list)
     )
 
 
 def _valid_osv_group(group: object) -> bool:
     return (
         isinstance(group, dict)
-        and _valid_string_list(group.get("ids"))
+        and _valid_strings(group.get("ids"))
         and bool(group["ids"])
-        and _valid_string_list(group.get("aliases", []))
-    )
-
-
-def _valid_osv_package_info(package: object, ecosystem: str) -> bool:
-    return (
-        isinstance(package, dict)
-        and all(isinstance(package.get(k), str) and package[k] for k in ("name", "version"))
-        and package.get("ecosystem") == ecosystem
+        and _valid_strings(group.get("aliases", []))
     )
 
 
 def _package_entry_problem(entry: object, ecosystem: str) -> str:
-    if not isinstance(entry, dict) or not _valid_osv_package_info(entry.get("package"), ecosystem):
+    pkg = entry.get("package") if isinstance(entry, dict) else None
+    valid_pkg = (
+        isinstance(pkg, dict)
+        and all(isinstance(pkg.get(k), str) and pkg[k] for k in ("name", "version"))
+        and pkg.get("ecosystem") == ecosystem
+    )
+    if not isinstance(entry, dict) or not valid_pkg:
         return "auditor skipped or could not resolve a dependency"
     vulns, groups = entry.get("vulnerabilities", []), entry.get("groups", [])
-    if not isinstance(vulns, list) or not all(_valid_osv_vuln(vuln) for vuln in vulns):
+    if not isinstance(vulns, list) or not all(_valid_osv_vuln(v) for v in vulns):
         return "auditor returned a malformed vulnerability"
-    if not isinstance(groups, list) or not all(_valid_osv_group(group) for group in groups):
+    if not isinstance(groups, list) or not all(_valid_osv_group(g) for g in groups):
         return "auditor returned a malformed advisory group"
-    vuln_ids = {vuln["id"] for vuln in vulns}
+    vuln_ids = {v["id"] for v in vulns}
     if (vulns and not groups) or any(vid not in vuln_ids for g in groups for vid in g["ids"]):
         return "auditor returned an inconsistent advisory group"
     return ""
@@ -533,8 +518,7 @@ def _osv_report_packages(text: str, ecosystem: str) -> list[dict[str, Any]]:
         if not isinstance(result, dict) or not isinstance(result.get("packages"), list):
             raise AuditError("auditor returned a malformed scan result")
         for entry in result["packages"]:
-            problem = _package_entry_problem(entry, ecosystem)
-            if problem:
+            if problem := _package_entry_problem(entry, ecosystem):
                 raise AuditError(problem)
             packages.append(entry)
     if not packages:
@@ -552,8 +536,7 @@ def checked_exit(result: subprocess.CompletedProcess[str], advisories: list[Advi
 
 def malicious_aliases(ident: str, aliases: Sequence[str], marked: bool) -> tuple[str, ...]:
     """Add ``MAL-<id>`` when an auditor marks an advisory malicious without a MAL- record."""
-    known = (ident, *aliases)
-    if marked and not any(item.startswith("MAL-") for item in known):
+    if marked and not any(item.startswith("MAL-") for item in (ident, *aliases)):
         return (*aliases, f"MAL-{ident}")
     return tuple(aliases)
 
@@ -565,8 +548,9 @@ def _vuln_marks_malicious(vuln: Mapping[str, Any]) -> bool:
         if isinstance(db, dict)
         else []
     )
-    summary = str(vuln.get("summary") or vuln.get("title") or "")
-    return MALICIOUS_CWE in cwes or summary.lower().startswith("malicious")
+    return MALICIOUS_CWE in cwes or str(
+        vuln.get("summary") or vuln.get("title") or ""
+    ).lower().startswith("malicious")
 
 
 def _affected_matches_package(affected: Mapping[str, Any], ecosystem: str, name: str) -> bool:
@@ -629,31 +613,20 @@ def _group_advisory(
     raw_aliases = [
         *group["ids"],
         *group.get("aliases", []),
-        *(alias for m in members for alias in m.get("aliases", [])),
+        *(a for m in members for a in m.get("aliases", [])),
     ]
-    marked = any(_vuln_marks_malicious(member) for member in members)
-    aliases = malicious_aliases(ident, raw_aliases, marked)
+    aliases = malicious_aliases(ident, raw_aliases, any(_vuln_marks_malicious(m) for m in members))
     fixes = _osv_fixed_versions(members, ecosystem, pkg["name"])
     return checked(Advisory(lock, ecosystem, pkg["name"], pkg["version"], ident, aliases, fixes))
 
 
-def osv_audit(lock: str, lockfile_spec: str, ecosystem: str, run: AuditRunner) -> LockReport:
-    cmd = [
-        "uv",
-        "run",
-        "--project",
-        "orchestrator",
-        "--extra",
-        "dev",
-        "--locked",
-        AUDITOR_PACKAGE,
-        "scan",
-        "--lockfile",
-        lockfile_spec,
-        "--format",
-        "json",
-        "--all-packages",
-    ]
+def osv_audit(
+    lock: str, spec: str, ecosystem: str, expected: dict[str, set[str]], run: AuditRunner
+) -> LockReport:
+    if not expected:
+        return LockReport({}, [])
+    base = f"uv run --project orchestrator --extra dev --locked {AUDITOR_PACKAGE} scan"
+    cmd = [*shlex.split(base), "--format", "json", "--all-packages", "--lockfile", spec]
     audited = run(cmd, timeout=300)
     if "Skipping malformed" in audited.stderr or "error:" in audited.stderr:
         raise AuditError("auditor reported malformed lockfile or scan error")
@@ -663,25 +636,50 @@ def osv_audit(lock: str, lockfile_spec: str, ecosystem: str, run: AuditRunner) -
     for entry in entries:
         pkg = entry["package"]
         inventory.setdefault(package_key(ecosystem, pkg["name"]), set()).add(pkg["version"])
-        vulns_by_id = {vuln["id"]: vuln for vuln in entry.get("vulnerabilities", [])}
+        vulns_by_id = {v["id"]: v for v in entry.get("vulnerabilities", [])}
         advisories.extend(
-            _group_advisory(lock, ecosystem, pkg, group, vulns_by_id)
-            for group in entry.get("groups", [])
+            _group_advisory(lock, ecosystem, pkg, g, vulns_by_id) for g in entry.get("groups", [])
         )
     checked_exit(audited, advisories)
+    if inventory != expected:
+        raise AuditError(f"auditor inventory for {lock} differs from lockfile")
     return LockReport(inventory, advisories)
 
 
+def uv_inventory(packages: object) -> dict[str, set[str]]:
+    if not isinstance(packages, list) or not all(isinstance(p, dict) for p in packages):
+        raise AuditError("uv.lock has a malformed package list")
+    inventory: dict[str, set[str]] = {}
+    for pkg in packages:
+        if not LOCAL_SOURCES.intersection(pkg.get("source", {})):
+            inventory.setdefault(package_key("PyPI", pkg["name"]), set()).add(str(pkg["version"]))
+    return inventory
+
+
+def requirements_inventory(lock: str, text: str) -> dict[str, set[str]]:
+    inventory: dict[str, set[str]] = {}
+    for raw_line in text.replace("\\\n", " ").splitlines():
+        line = re.sub(r"(?:^|\s)#.*$", "", raw_line).strip()
+        if not line:
+            continue
+        if line.startswith("-"):
+            raise AuditError(f"{lock} has unsupported requirement option {line.split()[0]}")
+        req = Requirement(re.sub(r"\s+--hash(?:=|\s+)\S+", "", line).strip())
+        if req.url or not re.fullmatch(r"===?[^*,;\s]+", str(req.specifier)):
+            raise AuditError(f"{lock} requirement {req.name} lacks an exact version pin")
+        ver = next(iter(req.specifier)).version
+        inventory.setdefault(package_key("PyPI", req.name), set()).add(ver)
+    return inventory
+
+
 def audit_uv(root: Path, lock: str, run: AuditRunner) -> LockReport:
-    packages = tomllib.loads((root / lock).read_text()).get("package", [])
-    if all(LOCAL_SOURCES.intersection(package.get("source", {})) for package in packages):
-        return LockReport({}, [])
-    return osv_audit(lock, lock, "PyPI", run)
+    expected = uv_inventory(tomllib.loads((root / lock).read_text()).get("package", []))
+    return osv_audit(lock, lock, "PyPI", expected, run)
 
 
 def audit_requirements(root: Path, lock: str, run: AuditRunner) -> LockReport:
-    (root / lock).read_text()
-    return osv_audit(lock, lock, "PyPI", run)
+    expected = requirements_inventory(lock, (root / lock).read_text())
+    return osv_audit(lock, lock, "PyPI", expected, run)
 
 
 def npm_inventory(lock: str, packages: object) -> dict[str, set[str]]:
@@ -697,14 +695,10 @@ def npm_inventory(lock: str, packages: object) -> dict[str, set[str]]:
 
 def audit_npm(root: Path, lock: str, run: AuditRunner) -> LockReport:
     expected = npm_inventory(lock, json.loads((root / lock).read_text()).get("packages"))
-    if not expected:
-        return LockReport({}, [])
-    name = PurePosixPath(lock).name
-    spec = f"package-lock.json:{lock}" if name == "npm-shrinkwrap.json" else lock
-    report = osv_audit(lock, spec, "npm", run)
-    if report.inventory != expected:
-        raise AuditError(f"auditor inventory for {lock} differs from lockfile")
-    return report
+    spec = (
+        f"package-lock.json:{lock}" if PurePosixPath(lock).name == "npm-shrinkwrap.json" else lock
+    )
+    return osv_audit(lock, spec, "npm", expected, run)
 
 
 AUDITORS = {
