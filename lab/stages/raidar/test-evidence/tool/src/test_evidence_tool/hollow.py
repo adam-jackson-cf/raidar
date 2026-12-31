@@ -250,15 +250,21 @@ def _runner_hook_keys(tree: ast.Module) -> list[tuple[str, int]]:
     return [item for node in ast.walk(tree) for item in _node_runner_hooks(node)]
 
 
+def _test_snapshot(
+    fn: ast.FunctionDef | ast.AsyncFunctionDef, class_decs: tuple[ast.expr, ...]
+) -> tuple[str, ...]:
+    return tuple(ast.dump(node, include_attributes=False) for node in (fn, *class_decs))
+
+
 def _base_snapshots(
     old_text: str | None,
-) -> tuple[dict[str, str], set[str]]:
+) -> tuple[dict[str, tuple[str, ...]], set[str]]:
     old_tree = _parse_module(old_text) if old_text is not None else None
     if old_tree is None:
         return {}, set()
     old_fns = {
-        name: ast.dump(node, include_attributes=False)
-        for name, node, _ in _iter_test_functions(old_tree)
+        name: _test_snapshot(node, class_decs)
+        for name, node, class_decs in _iter_test_functions(old_tree)
     }
     old_hooks = {key for key, _ in _runner_hook_keys(old_tree)}
     return old_fns, old_hooks
@@ -285,7 +291,7 @@ def _check_test_file(source: SourceFile, old_text: str | None) -> list[str]:
         if key not in old_hooks
     ]
     for name, fn, class_decs in _iter_test_functions(tree):
-        if old_fns.get(name) != ast.dump(fn, include_attributes=False):
+        if old_fns.get(name) != _test_snapshot(fn, class_decs):
             findings.extend(_check_test_function(mod, fn, class_decs))
     return findings
 

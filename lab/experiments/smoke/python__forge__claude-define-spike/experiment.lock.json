@@ -57,10 +57,10 @@
       },
       "scorer": {
         "code-quality@9": {
-          "digest": "411c5c5cfa9739194f4aaf9588395164ce9cbddcf2a27469883c557c369f5fd6",
+          "digest": "1ffb854efad20e449da474318710e32edde19560de4c3857f6244e60dfa3e1f4",
           "metadata": {
             "implementation": "raidar.scoring.code_quality:code_quality_scorer",
-            "implementation_digest": "a36f3e99f2584d2b60b6a09c0e8d95e49931a44ebf89727ebc2b01c44d095f1f",
+            "implementation_digest": "1550489523f30c5d2316e0e3c58a227fc2c1f712ff6f9e676e74520f928e159a",
             "manifest": {
               "description": "SCB-fork code-quality and inertia components over the per-step snapshots; a step graded without the in-trial coverage pass reads G's coverage run from the offline run in the Assessment store, and G leaves out at most 3 cases whose outcome differs between the grading and coverage runs instead of reading the step as ineligible.",
               "evidence_required": [
@@ -279,10 +279,10 @@
           }
         },
         "correctness@10": {
-          "digest": "70b24bedd7eacc313b25b65490fc96c66e2faedcd1cd2088128f9b7459230bac",
+          "digest": "fe0c3946ccebebcfad1b89679e9ebbb71cb6a30ecd1f8f91b0ac266ba6c67ad9",
           "metadata": {
             "implementation": "raidar.scoring.correctness:correctness_scorer",
-            "implementation_digest": "c10b5fb79e5b8280bb585ca57f1b1ec5b56aa3ffd325654827ac5daa29514477",
+            "implementation_digest": "b1c1227c035f6f16c8119fe62e455553265002eaa2f77cf8fdb2be0e63eb508e",
             "manifest": {
               "description": "Reference-solvable SCB success and raw SCB verdicts per checkpoint and trajectory.",
               "evidence_required": [
@@ -591,215 +591,11 @@
             "tool_lock": {}
           }
         },
-        "process-compliance@12": {
-          "digest": "d32443d1129ec2173fc190bb61eec1dee89d007de9e979f7a02cdefe3a5945e9",
-          "metadata": {
-            "implementation": "raidar.scoring.process_checks:deterministic_process_compliance_scorer",
-            "implementation_digest": "6c4c3ae9c4a1440603e4005a476d2ea6286dc2eb3f234d7ad645f06f6f7e6140",
-            "manifest": {
-              "description": "Deterministic trace checks of agent process (stall outcomes, a test command counts only when it ran, the step's work session's own test run after its last edit, a compliance rate without the plan check unless the condition asks for a plan); a check the trace cannot decide is undetermined, never judged by a model. Adds whether the work session ran the tests at all, and whether it ran them after its last edit to a non-test file.",
-              "evidence_required": [
-                "trace",
-                "snapshot.current"
-              ],
-              "execution": "host-parse",
-              "id": "process-compliance",
-              "metrics": [
-                {
-                  "description": "The agent ran the project's tests after its last source edit in the step.",
-                  "direction": "higher_better",
-                  "exactness": "native",
-                  "id": "tests_run_before_finish",
-                  "inputs": [],
-                  "level": "checkpoint",
-                  "range": null,
-                  "tier": "deterministic",
-                  "type": "boolean",
-                  "unit": null
-                },
-                {
-                  "description": "The agent wrote a plan before its first source edit in the step.",
-                  "direction": "higher_better",
-                  "exactness": "native",
-                  "id": "plan_written",
-                  "inputs": [],
-                  "level": "checkpoint",
-                  "range": null,
-                  "tier": "deterministic",
-                  "type": "boolean",
-                  "unit": null
-                },
-                {
-                  "description": "Share of deterministic checks passed over the trajectory.",
-                  "direction": "higher_better",
-                  "exactness": "native",
-                  "id": "compliance_rate",
-                  "inputs": [],
-                  "level": "trajectory",
-                  "range": null,
-                  "tier": "deterministic",
-                  "type": "ratio",
-                  "unit": null
-                },
-                {
-                  "description": "A session of the step changed no workspace file and ended asking a question (continue-on-stall@1 detection).",
-                  "direction": "lower_better",
-                  "exactness": "native",
-                  "id": "stalled",
-                  "inputs": [],
-                  "level": "checkpoint",
-                  "range": null,
-                  "tier": "deterministic",
-                  "type": "boolean",
-                  "unit": null
-                },
-                {
-                  "description": "Every continuation a stall started changed the workspace.",
-                  "direction": "higher_better",
-                  "exactness": "native",
-                  "id": "stall_resolved",
-                  "inputs": [],
-                  "level": "checkpoint",
-                  "range": null,
-                  "tier": "deterministic",
-                  "type": "boolean",
-                  "unit": null
-                },
-                {
-                  "description": "Share of reached steps with a stall record in which a session stalled.",
-                  "direction": "lower_better",
-                  "exactness": "native",
-                  "id": "stall_rate",
-                  "inputs": [],
-                  "level": "trajectory",
-                  "range": null,
-                  "tier": "deterministic",
-                  "type": "ratio",
-                  "unit": null
-                },
-                {
-                  "description": "Reached steps in which a session stalled.",
-                  "direction": "lower_better",
-                  "exactness": "native",
-                  "id": "stalled_steps",
-                  "inputs": [],
-                  "level": "trajectory",
-                  "range": null,
-                  "tier": "deterministic",
-                  "type": "count",
-                  "unit": null
-                },
-                {
-                  "description": "Test commands in the step whose runner was not found (they never ran).",
-                  "direction": "lower_better",
-                  "exactness": "native",
-                  "id": "test_commands_not_run",
-                  "inputs": [],
-                  "level": "checkpoint",
-                  "range": null,
-                  "tier": "deterministic",
-                  "type": "count",
-                  "unit": null
-                },
-                {
-                  "description": "Test commands whose runner was not found, over the trajectory.",
-                  "direction": "lower_better",
-                  "exactness": "native",
-                  "id": "total_test_commands_not_run",
-                  "inputs": [],
-                  "level": "trajectory",
-                  "range": null,
-                  "tier": "deterministic",
-                  "type": "count",
-                  "unit": null
-                },
-                {
-                  "description": "The step's work session (the one given the step's first prompt) ran the project's tests after its last source edit; a test command counts only if it ran.",
-                  "direction": "higher_better",
-                  "exactness": "native",
-                  "id": "work_session_tests_run_before_finish",
-                  "inputs": [],
-                  "level": "checkpoint",
-                  "range": null,
-                  "tier": "deterministic",
-                  "type": "boolean",
-                  "unit": null
-                },
-                {
-                  "description": "Share of decided steps whose work session ran tests after its last edit.",
-                  "direction": "higher_better",
-                  "exactness": "native",
-                  "id": "work_session_tests_run_rate",
-                  "inputs": [],
-                  "level": "trajectory",
-                  "range": null,
-                  "tier": "deterministic",
-                  "type": "ratio",
-                  "unit": null
-                },
-                {
-                  "description": "The step's work session ran the project's tests at least once (a test command counts only if it ran); not applicable when it made no source edit.",
-                  "direction": "higher_better",
-                  "exactness": "native",
-                  "id": "work_session_tests_run_any",
-                  "inputs": [],
-                  "level": "checkpoint",
-                  "range": null,
-                  "tier": "deterministic",
-                  "type": "boolean",
-                  "unit": null
-                },
-                {
-                  "description": "The step's work session ran the project's tests after its last edit to a non-test file (edits to test files after the run do not fail it).",
-                  "direction": "higher_better",
-                  "exactness": "native",
-                  "id": "work_session_tests_after_last_code_edit",
-                  "inputs": [],
-                  "level": "checkpoint",
-                  "range": null,
-                  "tier": "deterministic",
-                  "type": "boolean",
-                  "unit": null
-                },
-                {
-                  "description": "Share of decided steps whose work session ran the tests at all.",
-                  "direction": "higher_better",
-                  "exactness": "native",
-                  "id": "work_session_tests_run_any_rate",
-                  "inputs": [],
-                  "level": "trajectory",
-                  "range": null,
-                  "tier": "deterministic",
-                  "type": "ratio",
-                  "unit": null
-                },
-                {
-                  "description": "Share of decided steps whose work session ran the tests after its last code edit.",
-                  "direction": "higher_better",
-                  "exactness": "native",
-                  "id": "work_session_tests_after_last_code_edit_rate",
-                  "inputs": [],
-                  "level": "trajectory",
-                  "range": null,
-                  "tier": "deterministic",
-                  "type": "ratio",
-                  "unit": null
-                }
-              ],
-              "runtimes": [
-                "*"
-              ],
-              "tools": [],
-              "version": "12"
-            },
-            "tool_lock": {}
-          }
-        },
         "resource-usage@8": {
-          "digest": "87afecc17729e5b675c71e347352140e726ed2b111d5493517cedc3262565080",
+          "digest": "4d8426f2085b7fe948f67dc81629210186dd84c772a867824323a983d1c00dec",
           "metadata": {
             "implementation": "raidar.scoring.resource_usage:resource_usage_scorer",
-            "implementation_digest": "3bb8ed152283bf3effa9483a5b3c023057ec2871cffa7d255ee941f246d617fb",
+            "implementation_digest": "0922201eda403da75bce790153d2de1c7a89e9b293e563c34978ddf53e3e8f40",
             "manifest": {
               "description": "Tokens, canonical-table agent cost plus host judge spend, turns and agent wall time.",
               "evidence_required": [
@@ -1061,7 +857,6 @@
         "correctness@10",
         "code-quality@9",
         "resource-usage@8",
-        "process-compliance@12",
         "definition-coverage@6",
         "test-coverage@6"
       ]
@@ -1075,7 +870,7 @@
       "tree-sitter-language-pack": "0.13.0"
     }
   },
-  "document_sha256": "44448309a41dba27cfa994d37b24455e9d4eed7576797355f546dfeeecd320c7",
+  "document_sha256": "ab326424fe910a0482767c81c6b0356a0b4915a51d1001ab7b2f7cf6d46792b0",
   "execution": {
     "arms": {
       "define": {
@@ -1093,11 +888,11 @@
           "version_pin": "2.1.285",
           "workflow_skills": "placement.skills .claude/skills in the workspace /app"
         },
-        "digest": "325a429808130f9122df6b33a21f4b5257f422a01798260bf3a852b414bc6241",
+        "digest": "f94a828532ed92e90b5cbb1f9ff6688257dd01b26b0e0c7c483cbeb64a8ed0db",
         "model": "claude-sonnet-4-6",
         "packages": {
           "raidar/define": {
-            "check": "74c9e2bdc742f5027bc7e653fcbec0998eb9dc737826da5a6b7e63efe8032b3e",
+            "check": "e8ee11fb06ef0303ffb75f38dad72e5fa244372dee8d95fff6167531364cf55f",
             "installed": {
               "arm64": "87a661324809e016ebe23ae0c1a77f3730cfd05a7d89246f0c471d602990cf2c"
             },
@@ -1113,15 +908,15 @@
           }
         },
         "primitive_code": {
-          "acceptance-reply/1": "2e18b26d6aac4372a4e60643708b43d0d23c68501ef60930abdc2ecee2043cf6",
-          "frame/1": "8f526ff9dbe8cbc5b2d72470446e886bcd6d500de380abefd1bf54a17297906f",
-          "gate/1": "cb69adc00ba1eb4424574314ef29c4209639d6c531204a159fff52bbe456ab12",
-          "install/1": "2b9dd004ede8a75519fd4e3ae13851cda46142a17761988adb366026b44bb037",
-          "jev-judge/1": "02ad3af5d1b83fb0776e4d9955b879569529833fc387848f6f680fb720172821",
-          "outputs/1": "31be2c82b868ae9ce90cda7dccf3cb736d53e7261371445bef34ab782e488fa9",
-          "runner/1": "301e47f467b7e3af442301f4877579dc6483d336e4c3bf82c5582f01fcfe8e26",
-          "setup/1": "51f7c65f4c7ef81927672793655dc904f4a9cb07ca707526e03b83e1670f6afd",
-          "stop/1": "48b8f4caa173ecad846e1e60d1e7125a80f140292ea4b8df670abbb99aadb89a"
+          "acceptance-reply/1": "774cbae54c7bcf82ab664571eb1a70105e5dc3f692e29dcd5d598ca36603b697",
+          "frame/1": "291d7cfa19930d6b9b7bcb945c30e03430a3fcc242986a2a99dab9b0ae7f5388",
+          "gate/1": "a7ef16b153270206855fec569baba048bc3ee2744520928f99a28f3845fd5be9",
+          "install/1": "e9ae8d40d1decb464aa6e8c438dd36e9f9a016e1741f1a0a53b21680dceb033e",
+          "jev-judge/1": "6ed0002326aa505062eaaa039cf7fafca4c34b4972aaae8f6b27b2d3039a77f1",
+          "outputs/1": "691224c3f87fb209ca049e653ccf55027c5b37589ef41b3336a0d375d1cd6508",
+          "runner/1": "0ecc3d4d1d524fc1d75db49ba6badd5ebba618fabdb69657949d3738216b00ec",
+          "setup/1": "035e97827887a4bb201e2e06dddde31c24c1cba874b023ff517a56146ad97d04",
+          "stop/1": "9535ff9073891edfab725c71c3eb8f8af87410180f97a9325ff3b993303bc99a"
         },
         "provider": "anthropic",
         "reasoning": "low",
@@ -1240,7 +1035,7 @@
                 "test_checkpoint_7.py::test_unit_missing_parent_not_found[1.2]"
               ],
               "informational": [],
-              "sha256": "919fd480e8787fd5722aeb7da6920c877b5a278e4f07d04ceb259aa5d76a0955"
+              "sha256": "4f1fe1eea628a45e9ebac0a7be4379cc1a6a044fe3b41115a47705a71807746c"
             },
             "mode": "multi_checkpoint",
             "pack_image": "raidar/pack-python:2b91a52663e099f2",
@@ -1946,10 +1741,10 @@
   "experiment": {
     "id": "python__forge__claude-define-spike",
     "source": "experiment.yaml",
-    "source_sha256": "8ef92f82ecb8f490c0436f73852a82f5fca359f64a573cff5eacb6a18b25110c",
-    "spec_sha256": "06aac1e03107800b8e8c668be7b5c394fddfdb942bd62f53ea7932231538977d"
+    "source_sha256": "7fa2cfc3675754f58e5f10a133e3902d9b331711ae5f4ec2c7bd96d32e09870f",
+    "spec_sha256": "efbf87a8d02b10b2b5cd1b402e8e02e2b31222ea15fb62a0c7e3f67099f84e8a"
   },
-  "lock_sha256": "181cf528eb54fe916e316da802db173185c43448d75318a370149d5031aa74eb",
+  "lock_sha256": "3a2308f05d3cd739982402d637f68b83b436587191199017e2edfb303a71446f",
   "lock_version": 5,
   "overrides": {
     "flags": {},
@@ -1957,9 +1752,9 @@
   },
   "sections": {
     "analysis": "f7f0b52ed6909ba0f3864eb9e7f7d513625da8dc445234304b8aa033c4343cb6",
-    "assessment": "d237d11fb65e14421607f996e7a238cc7a4227ce9c2a2c21ecff03df53e56189",
-    "execution": "181cf528eb54fe916e316da802db173185c43448d75318a370149d5031aa74eb",
-    "toolchain": "5e3520d40d1e68176ce0eef0d9b08ae5f12a86c806ce18504064b9be0e4600ff"
+    "assessment": "68f101b33a3f64b1ecc4b6e6cecfc243ca08f5e1e7a39022dded2250b05eb904",
+    "execution": "3a2308f05d3cd739982402d637f68b83b436587191199017e2edfb303a71446f",
+    "toolchain": "320627de9098fb9aef7436702b40e290caa7810e8f9ad33c94219d67ad57c82d"
   },
   "spec": {
     "agents": [
@@ -1999,7 +1794,6 @@
         "correctness@10",
         "code-quality@9",
         "resource-usage@8",
-        "process-compliance@12",
         "definition-coverage@6",
         "test-coverage@6"
       ]
@@ -2030,6 +1824,6 @@
   "toolchain": {
     "litellm": "1.102.2",
     "python": "3.13.7",
-    "raidar_spec": "ec26b36ee4a791f6a5351ce4c4c1b248fd041c31e6f8d7642f22789e84dffd6d"
+    "raidar_spec": "ba8acad758f53b1f3fd2bd0c5c45fd72e3614fc4cb3e29a559494a31d24d574a"
   }
 }

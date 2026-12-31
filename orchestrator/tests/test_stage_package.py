@@ -473,6 +473,51 @@ def test_evidence_hollow_tests_detects_all_categories_and_ignores_base(
     assert scope.is_test_relpath("foo_test.py")
 
 
+@pytest.mark.parametrize(
+    ("old_marker", "new_marker", "refused"),
+    [
+        ("", "pytest.mark.skip", True),
+        ("", "pytest.mark.skip(reason='later')", True),
+        ("", "pytest.mark.xfail", True),
+        ("", "pytest.mark.xfail(reason='later')", True),
+        ("pytest.mark.skipif(False)", "pytest.mark.skipif(True)", True),
+        ("pytest.mark.xfail(False)", "pytest.mark.xfail(True)", True),
+        ("", "pytest.mark.skipif(False)", False),
+        ("", "pytest.mark.xfail(False)", False),
+        ("", "pytest.mark.integration", False),
+        ("pytest.mark.skip", "pytest.mark.skip", False),
+        ("", "", False),
+    ],
+)
+def test_evidence_class_decorator_changes_with_unchanged_methods(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    old_marker: str,
+    new_marker: str,
+    refused: bool,
+) -> None:
+    from test_evidence_tool import __main__ as cli_main, changed_lines, hollow
+
+    calc_code = "def add(a, b):\n    return a + b\n"
+    imports = "import pytest\nfrom calc import add\n\n"
+    methods = "class TestCalc:\n    def test_add(self):\n        assert add(2, 3) == 5\n"
+    base_code = imports + (f"@{old_marker}\n" if old_marker else "") + methods
+    (tmp_path / "calc.py").write_text(calc_code, encoding="utf-8")
+    (tmp_path / "test_calc.py").write_text(
+        "\n" + imports + (f"@{new_marker}\n" if new_marker else "") + methods + "\nx = 1\n",
+        encoding="utf-8",
+    )
+    context = tmp_path / "context.json"
+    context.write_text(json.dumps({"base": "base-sha"}), encoding="utf-8")
+    monkeypatch.setenv("RAIDAR_STAGE_CONTEXT", str(context))
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(hollow, "base_text", lambda root, base, rel: base_code)
+    monkeypatch.setattr(changed_lines, "base_text", lambda root, base, rel: calc_code)
+
+    assert cli_main.main(["changed-lines"]) == 0
+    assert cli_main.main(["hollow-tests"]) == int(refused)
+
+
 def test_evidence_changed_lines_evasion_and_short_circuit(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
