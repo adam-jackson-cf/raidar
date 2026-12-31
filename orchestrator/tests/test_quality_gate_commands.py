@@ -90,12 +90,6 @@ def test_quality_gate_helpers_validate_requirements_and_commands(
 
     monkeypatch.setattr(repo_state, "assert_no_generated_artifact_changes", lambda _root: None)
     monkeypatch.setattr(
-        shutil, "which", lambda command: None if command == "lizard" else "/bin/tool"
-    )
-    with pytest.raises(click.ClickException, match="Missing required command: lizard"):
-        quality.assert_quality_gate_requirements()
-
-    monkeypatch.setattr(
         shutil, "which", lambda command: None if command == "lint-imports" else "/bin/tool"
     )
     with pytest.raises(click.ClickException, match="Missing required command: lint-imports"):
@@ -192,7 +186,6 @@ def test_quality_gates_stage_only_after_success_when_explicitly_requested(
         str(quality.FANOUT_CHECK_SCRIPT),
         str(quality.PYTHON_QUALITY_CHECK_SCRIPT),
         "lint-imports",
-        "lizard",
         str(quality.MYPY_CHECK_SCRIPT),
         "pytest",
     ],

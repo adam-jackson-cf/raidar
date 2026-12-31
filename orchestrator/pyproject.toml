@@ -30,9 +30,8 @@ dev = [
     "pytest-cov>=5.0",
     "ruff>=0.1",
     "pre-commit>=3.0",
-    "lizard>=1.17.10",
     "mypy>=1.14",
-    "pip-audit==2.9.0",
+    "py-osv-scanner==0.4.0",
     "import-linter>=2.0",
     # code-quality@1 tool-env modules are imported in-process by the tests. These
     # pins equal the Python pack tool lock's scb-python-quality entry (a test
@@ -40,7 +39,6 @@ dev = [
     "tree-sitter==0.25.2",
     "tree-sitter-language-pack==0.13.0",
     "networkx==3.6.1",
-    "radon==6.0.1",
     "types-PyYAML==6.0.12.20261030",
     "types-jsonschema==4.26.0.20261006",
     "types-networkx==3.6.1.20261031",
@@ -57,6 +55,7 @@ scorer = "raidar.scoring.catalog.builtin:scorer_resolver"
 [tool.uv]
 required-version = ">=0.13.7"
 exclude-newer = "7 days"
+exclude-newer-package = { py-osv-scanner = "2026-12-29T00:00:00Z" }
 
 [build-system]
 requires = ["hatchling"]
@@ -222,13 +221,4 @@ follow_untyped_imports = true
 [[tool.mypy.overrides]]
 # The SCB fork the golden generator imports from its own checkout; it is not installed here.
 module = ["slop_code", "slop_code.*"]
-ignore_missing_imports = true
-
-[[tool.mypy.overrides]]
-# Mypy reports these installed Radon modules have neither stubs nor py.typed markers.
-module = [
-    "radon",
-    "radon.metrics",
-    "radon.raw",
-]
 ignore_missing_imports = true

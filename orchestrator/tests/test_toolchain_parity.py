@@ -19,7 +19,7 @@ name = "raidar"
 version = "1.0.1"
 dependencies = ["widget>=1.0,<2", "raidar-contract==2.0.0"]
 [project.optional-dependencies]
-dev = ["pip-audit==2.9.0", "pytest>=9"]
+dev = ["py-osv-scanner==0.4.0", "pytest>=9"]
 analysis = ["networkx==3.6.1"]
 """
 LOCK = """\
@@ -37,8 +37,8 @@ source = { editable = "../contract" }
 name = "widget"
 version = "1.5.0"
 [[package]]
-name = "pip-audit"
-version = "2.9.0"
+name = "py-osv-scanner"
+version = "0.4.0"
 [[package]]
 name = "pytest"
 version = "9.0.3"
@@ -194,7 +194,7 @@ def _projects() -> dict[str, str]:
 def test_lock_versions_accept_ranges_extras_and_normalized_names(checker: ParityChecker) -> None:
     assert (
         checker.lock_version_findings(
-            _projects(), LOCK.replace('name = "pip-audit"', 'name = "pip_audit"')
+            _projects(), LOCK.replace('name = "py-osv-scanner"', 'name = "py_osv_scanner"')
         )
         == []
     )
@@ -327,17 +327,17 @@ def test_dependency_audit_accepts_exact_dev_pin_and_matching_lock(checker: Parit
     assert checker.audit_pin_findings(PROJECT, LOCK) == []
 
 
-@pytest.mark.parametrize("declaration", ["pip-audit>=2.9.0", "other-tool==2.9.0"])
+@pytest.mark.parametrize("declaration", ["py-osv-scanner>=0.4.0", "other-tool==0.4.0"])
 def test_dependency_audit_requires_exact_dev_pin(checker: ParityChecker, declaration: str) -> None:
     _assert_auditor_failure(
-        checker.audit_pin_findings(PROJECT.replace("pip-audit==2.9.0", declaration), LOCK),
+        checker.audit_pin_findings(PROJECT.replace("py-osv-scanner==0.4.0", declaration), LOCK),
         "orchestrator/pyproject.toml",
     )
 
 
 def test_dependency_audit_refuses_pin_lock_drift(checker: ParityChecker) -> None:
     _assert_auditor_failure(
-        checker.audit_pin_findings(PROJECT, LOCK.replace('version = "2.9.0"', 'version = "2.8.0"')),
+        checker.audit_pin_findings(PROJECT, LOCK.replace('version = "0.4.0"', 'version = "0.3.0"')),
         LOCK_PATH,
     )
 

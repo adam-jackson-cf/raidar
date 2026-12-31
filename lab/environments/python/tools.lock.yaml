@@ -4,7 +4,7 @@
 # in the eval container and are never provisioned on the host.
 # Versions overlap the SCB fork where it pins them (slop-code-bench
 # metrics/scoring/contract.py, metrics/checkpoint/driver.py, uv.lock).
-# scb-python-quality carries the analysers (ruff, radon, tree-sitter, networkx)
+# scb-python-quality carries the analysers (ruff, tree-sitter, networkx)
 # only. It cannot import SCB's own evaluator package (slop_code.metrics), whose
 # import graph also needs pyyaml, structlog, pydantic, rich, gitpython and more;
 # a measurement adapter must port the evaluator or add those pins here.
@@ -19,12 +19,11 @@ tools:
     installer: uv-env
     packages:
       - ruff==0.8.6
-      - radon==6.0.1
       - tree-sitter==0.25.2
       - tree-sitter-language-pack==0.13.0
       - networkx==3.6.1
-    executables: [ruff, radon]
-    modules: [ruff, radon, tree_sitter, tree_sitter_language_pack, networkx]
+    executables: [ruff]
+    modules: [ruff, tree_sitter, tree_sitter_language_pack, networkx]
   scb-check:
     execution: host-parse
     installer: uv-tool

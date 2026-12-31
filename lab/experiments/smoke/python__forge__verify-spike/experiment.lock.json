@@ -57,10 +57,10 @@
       },
       "scorer": {
         "code-quality@9": {
-          "digest": "b747588788728fdb32fb5d99a9bcdd8f6bb5cd753596dc617a50ebe33c90fe66",
+          "digest": "1935b285515ba346a1549dfc3b87f6b03cd2bc87bb5b07ed3e4f42e2e9eae5ce",
           "metadata": {
             "implementation": "raidar.scoring.code_quality:code_quality_scorer",
-            "implementation_digest": "54d8f0bde476b2a5d33ff95b0ad68ae6726c5546afc73c974822e89f8bc75750",
+            "implementation_digest": "bc60c51f12f87053c8c9fedd86e48ca8064c23ad30be2ee2e707344648cd92fa",
             "manifest": {
               "description": "SCB-fork code-quality and inertia components over the per-step snapshots; a step graded without the in-trial coverage pass reads G's coverage run from the offline run in the Assessment store, and G leaves out at most 3 cases whose outcome differs between the grading and coverage runs instead of reading the step as ineligible.",
               "evidence_required": [
@@ -254,21 +254,18 @@
                 },
                 "scb-python-quality": {
                   "executables": [
-                    "ruff",
-                    "radon"
+                    "ruff"
                   ],
                   "execution": "host-parse",
                   "installer": "uv-env",
                   "modules": [
                     "ruff",
-                    "radon",
                     "tree_sitter",
                     "tree_sitter_language_pack",
                     "networkx"
                   ],
                   "packages": [
                     "ruff==0.8.6",
-                    "radon==6.0.1",
                     "tree-sitter==0.25.2",
                     "tree-sitter-language-pack==0.13.0",
                     "networkx==3.6.1"
@@ -629,14 +626,13 @@
     },
     "tools": {
       "networkx": "3.6.1",
-      "radon": "6.0.1",
       "ruff": "0.8.6",
       "scb-check": "0.1.3",
       "tree-sitter": "0.25.2",
       "tree-sitter-language-pack": "0.13.0"
     }
   },
-  "document_sha256": "eec2be3ff386e9fda67b376da7f8af74ce1d1a3ee065cabc9857510fcf12eba8",
+  "document_sha256": "8df5f0c0acfe7fd349c9949aed1f2ac549da6b5a0359a432132d8c1e1b433d9f",
   "execution": {
     "arms": {
       "verify": {
@@ -1504,7 +1500,7 @@
   },
   "sections": {
     "analysis": "81cdc2d12aacc031bb70595c13973ff647ab49a68bebda4be7a9b65ba3127a78",
-    "assessment": "758beb5cdbc24484ebca28aee041b1c10c487f0e03ea1bb4f24c171f2369321f",
+    "assessment": "fbb052149d723721c777705ff6bd743c145acc9c8996c4128e4e4a2fa58ae07e",
     "execution": "ad8d790f2a1bebd028976318402552000cd5bcb402dbe602c61e26caa133e771",
     "toolchain": "320627de9098fb9aef7436702b40e290caa7810e8f9ad33c94219d67ad57c82d"
   },

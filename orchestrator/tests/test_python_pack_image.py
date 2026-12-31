@@ -275,7 +275,7 @@ def test_build_reuses_only_a_labelled_clean_tag_and_force_rebuilds() -> None:
         h: harbor_version_command(pin) for h, pin in spec.image.harnesses.items()
     }, "the audit runs Harbor's own install version check"
     assert set(request["executables"]) >= {"ruff", "scb-check", "pytest"}
-    assert set(request["distributions"]) >= {"ruff", "radon", "scb-check", "pytest"}
+    assert set(request["distributions"]) >= {"ruff", "networkx", "scb-check", "pytest"}
 
 
 def _dirty(spec: PackSpec, **overrides: object) -> dict[str, object]:
@@ -288,7 +288,7 @@ def _dirty_audits(spec: PackSpec) -> dict[str, dict[str, object]]:
         "scorer executable": _dirty(spec, executables=["ruff"]),
         "browser": _dirty(spec, browsers=["chromium"]),
         "module in default python": _dirty(
-            spec, interpreters={DEFAULT_PYTHON: _interpreter("3.12.14", modules=["radon"])}
+            spec, interpreters={DEFAULT_PYTHON: _interpreter("3.12.14", modules=["networkx"])}
         ),
         "distribution in a second python": _dirty(
             spec,

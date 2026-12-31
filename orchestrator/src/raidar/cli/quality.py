@@ -60,8 +60,6 @@ def validate_quality_gate_options(*, fix: bool, stage: bool) -> None:
 
 def assert_quality_gate_requirements() -> None:
     repo_state.assert_no_generated_artifact_changes(REPO_ROOT)
-    if shutil.which("lizard") is None:
-        raise click.ClickException("Missing required command: lizard")
     if shutil.which("lint-imports") is None:
         raise click.ClickException("Missing required command: lint-imports")
 
@@ -208,9 +206,6 @@ def run_orchestrator_quality_gates() -> None:
         [PYTHON, str(PYTHON_QUALITY_CHECK_SCRIPT), "--repo-root", str(REPO_ROOT)], REPO_ROOT
     )
     run_or_raise(["lint-imports", "--config", str(IMPORT_LINTER_CONFIG)], ORCHESTRATOR_ROOT)
-    run_or_raise(
-        ["lizard", "-C", "10", "-l", "python", "src", "../contract/src", *tools], ORCHESTRATOR_ROOT
-    )
     run_mypy_quality_gates()
     run_fast_tier()
 

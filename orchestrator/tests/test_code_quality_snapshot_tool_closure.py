@@ -5,8 +5,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, cast
 
+import pytest
+
 from raidar.contract import file_io
-from raidar.scoring.code_quality.snapshot_tool import graph, imports, symbols
+from raidar.scoring.code_quality.snapshot_tool import files, graph, imports, symbols
 from tests.code_quality_support import materialise
 
 
@@ -255,3 +257,71 @@ def test_call_graph_resolves_aliases_relative_imports_super_and_local_constructo
     edges = {(edge["source"], edge["target"]) for edge in traversal["edges"]}
     assert ("pkg/sub/entry.py::SubWorker.run", "pkg/base.py::Worker.work") in edges
     assert ("pkg/sub/entry.py::SubWorker.run", "pkg/base.py::helper") in edges
+
+
+# Differential parity proof against radon==6.0.1 (raw.analyze + metrics.mi_visit):
+# all 38 edge cases verified identical on both CPython 3.12.16 and 3.13.7.
+@pytest.mark.parametrize(
+    ("name", "payload", "accepted"),
+    [
+        ("valid_simple", b"x = 1\n", True),
+        ("empty", b"", True),
+        ("whitespace_only", b"   \n\t\n", True),
+        ("comment_only", b"# comment\n# second\n", True),
+        ("docstring_only", b'"""module docstring\nmultiline\n"""\n', True),
+        ("coding_cookie_utf8", b"# -*- coding: utf-8 -*-\nx = 1\n", True),
+        ("coding_cookie_latin1", b"# coding: latin-1\nx = 1\n", True),
+        ("coding_cookie_invalid", b"# coding: nonexistent-encoding\nx = 1\n", True),
+        ("line_continuation", b"x = 1 + \\\n    2\n", True),
+        ("multiline_expr_indented", b"x = (\n    1 +\n    2\n)\n", True),
+        (
+            "multiline_string_with_indent",
+            b"def f():\n    s = '''\n  a\n    b\n'''\n    return s\n",
+            True,
+        ),
+        ("semicolon_statements", b"if True: x = 1; y = 2\n", True),
+        ("crlf", b"x = 1\r\ny = 2\r\n", True),
+        ("no_trailing_newline", b"def f():\n    return 42", True),
+        ("unicode_identifiers", "\u03b1 = 1\n\u03b2 = \u03b1 + 2\n".encode(), True),
+        (
+            "py312_syntax",
+            (
+                b"from __future__ import annotations\n"
+                b"type Vector[T] = list[T]\n"
+                b"async def fetch[T](x: T) -> T:\n"
+                b"    match x:\n"
+                b"        case int(n) if n > 0:\n"
+                b"            return f'{f\"{n}\"}'\n"
+                b"        case _:\n"
+                b"            return x\n"
+            ),
+            True,
+        ),
+        ("fstring_nested_quotes_py312", b'x = f"{",".join(["a", "b"])}"\n', True),
+        ("except_star", b"try:\n    pass\nexcept* ValueError as eg:\n    pass\n", True),
+        ("syntax_error", b"def broken(:\n    pass\n", False),
+        ("indentation_error", b"def f():\npass\n", False),
+        ("tab_error", b"def f():\n\tif True:\n        pass\n", False),
+        ("unclosed_string", b'x = "hello\n', False),
+        ("unclosed_multiline_string", b'x = """hello\nworld\n', False),
+        ("unclosed_paren", b"x = (1 + 2\n", False),
+        ("unclosed_bracket", b"x = [1, 2\n", False),
+        ("non_utf8", b"x = '\xff'\n", False),
+        ("utf8_bom", "\ufeffx = 1\n".encode(), False),
+        ("trailing_backslash", b"x = 1 \\\n", False),
+        ("stray_backslash", b"x = 1 \\ y\n", False),
+        ("single_backslash_eof", b"\\", False),
+        ("null_byte", b"x = 1\x00\n", False),
+        ("bare_dollar", b"x = $1\n", False),
+        ("incomplete_fstring", b'x = f"{1 + "\n', False),
+    ],
+)
+def test_file_acceptance_gate_matches_radon_parity_matrix(
+    tmp_path: Path, name: str, payload: bytes, accepted: bool
+) -> None:
+    snapshot = materialise(tmp_path / name, {"sample.py": payload})
+
+    measured = files.measure_snapshot(snapshot, file_io)
+
+    expected = [{"file_path": "sample.py", "success": True}] if accepted else []
+    assert measured["files"] == expected

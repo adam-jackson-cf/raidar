@@ -74,8 +74,7 @@ class FakeUv:
             (bin_dir / "python").touch()
         elif args[1:3] == ["pip", "install"]:
             bin_dir = Path(args[args.index("--python") + 1]).parent
-            for exe in ("ruff", "radon"):
-                (bin_dir / exe).touch()
+            (bin_dir / "ruff").touch()
         elif args[1:3] == ["tool", "install"]:
             bin_dir = Path(env["UV_TOOL_BIN_DIR"])
             bin_dir.mkdir(parents=True, exist_ok=True)

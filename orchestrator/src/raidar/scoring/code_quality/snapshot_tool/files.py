@@ -7,8 +7,9 @@ Port of the file walk in ``slop-code-bench``
 - every ``.py`` file under the snapshot, except paths with a part matching the
   fork's exclude patterns (``__pycache__``, virtualenvs, ``.git``, ...);
 - a file row exists (``success: true``) only when the fork would have
-  measured the file: it decodes as UTF-8 and radon's raw and maintainability
-  analysers accept it. A file the fork skips (``UnicodeDecodeError`` or
+  measured the file: it decodes as UTF-8 and Python's stdlib tokenizer and AST
+  parser accept it (parity-verified against radon's raw and maintainability
+  analysers). A file the fork skips (``UnicodeDecodeError`` or
   ``SyntaxError``) has no row, which makes V/E ineligible
   (``score_evidence_invalid``) when that file is production code;
 - symbol rows come from the tree-sitter extractor for each measured file.
@@ -23,13 +24,12 @@ no score and are not computed.
 
 from __future__ import annotations
 
+import ast
 import fnmatch
+import io
 import tokenize
 from pathlib import Path
 from typing import Any
-
-import radon.metrics
-import radon.raw
 
 from .reader import SourceReader
 from .symbols import get_symbols
@@ -65,8 +65,8 @@ def _measured(path: Path, reader: SourceReader) -> list[dict[str, Any]] | None:
     """Symbol rows when the fork would measure the file, else None."""
     try:
         code = reader.load_text(path, encoding="utf-8")
-        radon.raw.analyze(code)
-        radon.metrics.mi_visit(code, multi=False)
+        list(tokenize.generate_tokens(io.StringIO(code).readline))
+        ast.parse(code)
         return get_symbols(path, reader)
     except _SKIPPED:
         return None

@@ -86,32 +86,94 @@ LAYOUT_FINDINGS = [
 ]
 
 
-def pip_report(*vulns: Mapping[str, object]) -> str:
+def osv_vuln(
+    ident: str,
+    *,
+    ecosystem: str,
+    package: str,
+    aliases: Sequence[str] = (),
+    fixed: Sequence[str] = (),
+) -> dict[str, object]:
+    events: list[dict[str, str]] = [{"introduced": "0"}]
+    events.extend({"fixed": version} for version in fixed)
+    return {
+        "id": ident,
+        "aliases": list(aliases),
+        "affected": [
+            {
+                "package": {"ecosystem": ecosystem, "name": package},
+                "ranges": [
+                    {
+                        "type": "ECOSYSTEM" if ecosystem == "PyPI" else "SEMVER",
+                        "events": events,
+                    }
+                ],
+            }
+        ],
+    }
+
+
+def osv_report(
+    ecosystem: str,
+    package: str,
+    version: str,
+    *vulns: Mapping[str, object],
+    groups: Sequence[Mapping[str, object]] | None = None,
+) -> str:
+    pkg_entry: dict[str, object] = {
+        "package": {"name": package, "version": version, "ecosystem": ecosystem}
+    }
+    if vulns:
+        pkg_entry["vulnerabilities"] = list(vulns)
+        if groups is None:
+            pkg_entry["groups"] = [
+                {
+                    "ids": [str(vuln["id"])],
+                    "aliases": sorted(
+                        {
+                            str(vuln["id"]),
+                            *(str(a) for a in cast("Sequence[object]", vuln.get("aliases", ()))),
+                        }
+                    ),
+                    "max_severity": "",
+                }
+                for vuln in vulns
+            ]
+        else:
+            pkg_entry["groups"] = list(groups)
     return json.dumps(
-        {"dependencies": [{"name": "widget", "version": "1.5.0", "vulns": list(vulns)}]}
+        {
+            "results": [
+                {
+                    "source": {"path": "lock", "type": "lockfile"},
+                    "packages": [pkg_entry],
+                }
+            ]
+        }
     )
 
 
-def npm_report(*vias: object) -> str:
-    vulnerabilities = {
-        "left-pad": {"name": "left-pad", "via": list(vias), "nodes": ["node_modules/left-pad"]}
-    }
-    if not vias:
-        vulnerabilities = {}
-    return json.dumps({"auditReportVersion": 2, "vulnerabilities": vulnerabilities, "metadata": {}})
+def pypi_report(*vulns: Mapping[str, object]) -> str:
+    return osv_report("PyPI", "widget", "1.5.0", *vulns)
 
 
-PIP_VULN = {
-    "id": "PYSEC-2026-1",
-    "fix_versions": ["1.5.1", "2.0.0"],
-    "aliases": ["GHSA-aaaa-bbbb-cccc", "CVE-2026-0001"],
-}
-NPM_VIA = {
-    "source": 1,
-    "name": "left-pad",
-    "url": "https://github.com/advisories/GHSA-2222-3333-4444",
-    "range": "<=1.0.2",
-}
+def npm_report(*vulns: Mapping[str, object]) -> str:
+    return osv_report("npm", "left-pad", "1.0.0", *vulns)
+
+
+PYPI_VULN = osv_vuln(
+    "PYSEC-2026-1",
+    ecosystem="PyPI",
+    package="widget",
+    aliases=("GHSA-aaaa-bbbb-cccc", "CVE-2026-0001"),
+    fixed=("1.5.1", "2.0.0"),
+)
+NPM_VULN = osv_vuln(
+    "GHSA-2222-3333-4444",
+    ecosystem="npm",
+    package="left-pad",
+    fixed=("1.0.3",),
+)
 
 
 class AuditRunner(Protocol):
@@ -130,10 +192,6 @@ class AuditChecker(Protocol):
 
     def malicious_aliases(
         self, ident: str, aliases: Sequence[str], marked: bool
-    ) -> tuple[str, ...]: ...
-
-    def npm_fixes(
-        self, installed: str, vulnerable: str, published: Sequence[str]
     ) -> tuple[str, ...]: ...
 
 
@@ -160,11 +218,12 @@ def repo(tmp_path: Path) -> Path:
 
 @dataclass
 class ScriptedAuditors:
-    pip: str = pip_report()
-    pip_returncode: int = 0
-    npm: str = npm_report()
+    pypi: str = field(default_factory=pypi_report)
+    pypi_returncode: int = 0
+    pypi_stderr: str = ""
+    npm: str = field(default_factory=npm_report)
     npm_returncode: int = 0
-    published: str = json.dumps(["1.0.0", "1.0.2", "1.0.3-beta.1", "1.0.3", "2.0.0"])
+    npm_stderr: str = ""
     failure: str = ""
     calls: list[tuple[list[str], str | None]] = field(default_factory=list)
 
@@ -178,18 +237,15 @@ class ScriptedAuditors:
             raise subprocess.TimeoutExpired(command, timeout)
         if self.failure == "launch":
             raise OSError("audit tool unavailable")
-        if command[:2] == ["uv", "export"]:
-            empty = self.failure == "export-empty"
-            output = "" if empty else "widget==1.5.0 --hash=sha256:fixture\n"
+        if "py-osv-scanner" in command:
+            lockfile = command[command.index("--lockfile") + 1]
+            if "package-lock.json" in lockfile or "npm-shrinkwrap.json" in lockfile:
+                return subprocess.CompletedProcess(
+                    command, self.npm_returncode, self.npm, self.npm_stderr
+                )
             return subprocess.CompletedProcess(
-                command, int(self.failure == "export-nonzero"), output, ""
+                command, self.pypi_returncode, self.pypi, self.pypi_stderr
             )
-        if "pip-audit" in command:
-            return subprocess.CompletedProcess(command, self.pip_returncode, self.pip, "")
-        if command[:2] == ["npm", "audit"]:
-            return subprocess.CompletedProcess(command, self.npm_returncode, self.npm, "")
-        if command[:2] == ["npm", "view"]:
-            return subprocess.CompletedProcess(command, 0, self.published, "")
         raise AssertionError(f"unexpected command: {command}")
 
 
@@ -201,6 +257,25 @@ def audit(checker: AuditChecker, repo: Path, runner: ScriptedAuditors) -> list[s
     return [line for line in found if line not in LAYOUT_FINDINGS]
 
 
+def _scan_cmd(lockfile_spec: str) -> list[str]:
+    return [
+        "uv",
+        "run",
+        "--project",
+        "orchestrator",
+        "--extra",
+        "dev",
+        "--locked",
+        "py-osv-scanner",
+        "scan",
+        "--lockfile",
+        lockfile_spec,
+        "--format",
+        "json",
+        "--all-packages",
+    ]
+
+
 def test_audit_discovers_every_lock_and_manifest_outside_fixture_programs(
     checker: AuditChecker, repo: Path
 ) -> None:
@@ -209,94 +284,48 @@ def test_audit_discovers_every_lock_and_manifest_outside_fixture_programs(
     assert checker.audit_findings(repo, paths, run=runner, today=TODAY) == LAYOUT_FINDINGS
     commands = [command for command, _ in runner.calls]
     assert commands == [
-        [
-            "uv",
-            "export",
-            "--project",
-            "app",
-            "--locked",
-            "--all-extras",
-            "--all-groups",
-            "--all-packages",
-            "--format",
-            "requirements-txt",
-            "--no-emit-local",
-        ],
-        [
-            "uv",
-            "run",
-            "--project",
-            "orchestrator",
-            "--extra",
-            "dev",
-            "--locked",
-            "pip-audit",
-            "--strict",
-            "--disable-pip",
-            "--no-deps",
-            "--format",
-            "json",
-            "--requirement",
-            "/dev/stdin",
-        ],
-        [
-            "npm",
-            "audit",
-            "--json",
-            "--package-lock-only",
-            "--include=dev",
-            "--include=optional",
-            "--include=peer",
-            "--prefix",
-            "web",
-        ],
+        _scan_cmd("app/uv.lock"),
+        _scan_cmd("web/package-lock.json"),
     ]
-    assert runner.calls[1][1] == "widget==1.5.0 --hash=sha256:fixture\n"
+    assert all(stdin is None for _, stdin in runner.calls)
     assert not any("fixtures" in " ".join(command) for command in commands)
 
 
-def test_requirements_files_are_audited_directly(checker: AuditChecker, repo: Path) -> None:
+def test_requirements_and_shrinkwrap_files_are_audited_with_explicit_specs(
+    checker: AuditChecker, repo: Path
+) -> None:
     (repo / "loose/requirements-dev.txt").write_text("widget==1.5.0\n")
+    (repo / "shrink").mkdir()
+    (repo / "shrink/package.json").write_text(json.dumps({"dependencies": {"left-pad": "^1.0.0"}}))
+    (repo / "shrink/npm-shrinkwrap.json").write_text(NPM_LOCK)
     runner = ScriptedAuditors()
     found = checker.audit_findings(
         repo,
-        ["loose/pyproject.toml", "loose/requirements-dev.txt", EXCEPTIONS],
+        [
+            "loose/pyproject.toml",
+            "loose/requirements-dev.txt",
+            "shrink/package.json",
+            "shrink/npm-shrinkwrap.json",
+            EXCEPTIONS,
+        ],
         run=runner,
         today=TODAY,
     )
     assert found == []
-    assert runner.calls == [
-        (
-            [
-                "uv",
-                "run",
-                "--project",
-                "orchestrator",
-                "--extra",
-                "dev",
-                "--locked",
-                "pip-audit",
-                "--strict",
-                "--disable-pip",
-                "--no-deps",
-                "--format",
-                "json",
-                "--requirement",
-                "/dev/stdin",
-            ],
-            "widget==1.5.0\n",
-        )
+    assert [command for command, _ in runner.calls] == [
+        _scan_cmd("loose/requirements-dev.txt"),
+        _scan_cmd("package-lock.json:shrink/npm-shrinkwrap.json"),
     ]
 
 
 def test_every_advisory_blocks_with_a_machine_readable_line(
     checker: AuditChecker, repo: Path
 ) -> None:
-    unfixed = {"id": "PYSEC-2026-2", "fix_versions": []}
+    unfixed = osv_vuln("PYSEC-2026-2", ecosystem="PyPI", package="widget")
     runner = ScriptedAuditors(
-        pip=pip_report(PIP_VULN, unfixed),
-        pip_returncode=1,
-        npm=npm_report(NPM_VIA),
+        pypi=pypi_report(PYPI_VULN, unfixed),
+        pypi_returncode=1,
+        npm=npm_report(NPM_VULN),
         npm_returncode=1,
     )
     found = audit(checker, repo, runner)
@@ -329,15 +358,21 @@ def test_every_advisory_blocks_with_a_machine_readable_line(
 @pytest.mark.parametrize(
     ("mark", "aliases"),
     [
-        ({"cwe": ["CWE-506"], "title": "Embedded code"}, "MAL-GHSA-2222-3333-4444"),
-        ({"cwe": [], "title": "Malicious code in left-pad"}, "MAL-GHSA-2222-3333-4444"),
-        ({"cwe": ["CWE-79"], "title": "Cross-site scripting"}, ""),
+        (
+            {"database_specific": {"cwe_ids": ["CWE-506"]}, "summary": "Embedded code"},
+            "MAL-GHSA-2222-3333-4444",
+        ),
+        (
+            {"database_specific": {}, "summary": "Malicious code in left-pad"},
+            "MAL-GHSA-2222-3333-4444",
+        ),
+        ({"database_specific": {"cwe_ids": ["CWE-79"]}, "summary": "Cross-site scripting"}, ""),
     ],
 )
 def test_auditor_malicious_mark_adds_a_mal_alias(
     checker: AuditChecker, repo: Path, mark: Mapping[str, object], aliases: str
 ) -> None:
-    runner = ScriptedAuditors(npm=npm_report({**NPM_VIA, **mark}), npm_returncode=1)
+    runner = ScriptedAuditors(npm=npm_report({**NPM_VULN, **mark}), npm_returncode=1)
     assert audit(checker, repo, runner) == [
         f"{RULE} lock=web/package-lock.json ecosystem=npm package=left-pad version=1.0.0 "
         f"advisory=GHSA-2222-3333-4444 aliases={aliases} fix=1.0.3"
@@ -345,8 +380,13 @@ def test_auditor_malicious_mark_adds_a_mal_alias(
 
 
 def test_existing_mal_record_is_not_duplicated(checker: AuditChecker, repo: Path) -> None:
-    vuln = {"id": "MAL-2026-7", "fix_versions": [], "aliases": ["GHSA-aaaa-bbbb-cccc"]}
-    runner = ScriptedAuditors(pip=pip_report(vuln), pip_returncode=1)
+    vuln = osv_vuln(
+        "MAL-2026-7",
+        ecosystem="PyPI",
+        package="widget",
+        aliases=("GHSA-aaaa-bbbb-cccc",),
+    )
+    runner = ScriptedAuditors(pypi=pypi_report(vuln), pypi_returncode=1)
     assert audit(checker, repo, runner) == [
         f"{RULE} lock=app/uv.lock ecosystem=PyPI package=widget version=1.5.0 "
         "advisory=MAL-2026-7 aliases=GHSA-aaaa-bbbb-cccc fix="
@@ -356,50 +396,45 @@ def test_existing_mal_record_is_not_duplicated(checker: AuditChecker, repo: Path
     assert checker.malicious_aliases("GHSA-x", [], False) == ()
 
 
-@pytest.mark.parametrize(
-    ("installed", "vulnerable", "published", "expected"),
-    [
-        ("4.28.2", "<=4.28.6", ["4.28.6", "4.28.7-beta.1", "4.28.7", "5.0.0"], ("4.28.7",)),
-        ("6.1.0", ">=6.0.0 <7.18.0", ["6.2.0", "7.17.9", "7.18.0"], ("7.18.0",)),
-        ("1.2.0", ">=1.0.0 <1.2.3 || >=2.0.0 <2.0.5", ["1.2.3", "2.0.0"], ("1.2.3",)),
-        ("1.0.0", ">= 1.0.0", ["1.0.1", "2.0.0"], ()),
-        ("1.0.0", "*", ["1.0.1"], ()),
-    ],
-)
-def test_npm_fix_is_the_lowest_release_above_the_lock_outside_the_range(
-    checker: AuditChecker,
-    installed: str,
-    vulnerable: str,
-    published: list[str],
-    expected: tuple[str, ...],
-) -> None:
-    assert checker.npm_fixes(installed, vulnerable, published) == expected
-
-
-PIP_FAILURES = [
-    ScriptedAuditors(pip=pip_report(PIP_VULN), pip_returncode=2),
-    ScriptedAuditors(pip_returncode=1),
-    ScriptedAuditors(pip=json.dumps({"dependencies": [{"name": "widget", "skip_reason": "x"}]})),
-    ScriptedAuditors(pip=pip_report({"id": "PYSEC-1", "fix_versions": [], "aliases": "bad"})),
-    ScriptedAuditors(pip="not-json"),
-    ScriptedAuditors(pip="{}"),
-    ScriptedAuditors(pip=""),
-    ScriptedAuditors(failure="export-nonzero"),
-    ScriptedAuditors(failure="export-empty"),
+PYPI_FAILURES = [
+    ScriptedAuditors(pypi=pypi_report(PYPI_VULN), pypi_returncode=2),
+    ScriptedAuditors(pypi_returncode=1),
+    ScriptedAuditors(
+        pypi=json.dumps(
+            {"results": [{"packages": [{"package": {"name": "widget", "ecosystem": "PyPI"}}]}]}
+        )
+    ),
+    ScriptedAuditors(
+        pypi=osv_report(
+            "PyPI",
+            "widget",
+            "1.5.0",
+            {"id": "PYSEC-1", "aliases": "bad", "affected": []},
+        )
+    ),
+    ScriptedAuditors(
+        pypi=osv_report("PyPI", "widget", "1.5.0", PYPI_VULN, groups=[]),
+        pypi_returncode=1,
+    ),
+    ScriptedAuditors(pypi="not-json"),
+    ScriptedAuditors(pypi="{}"),
+    ScriptedAuditors(pypi=""),
+    ScriptedAuditors(pypi_stderr="warning: Skipping malformed manifest/lockfile 'app/uv.lock'"),
 ]
 NPM_FAILURES = [
     ScriptedAuditors(npm_returncode=1),
-    ScriptedAuditors(npm=json.dumps({"error": {"code": "ENOLOCK"}})),
-    ScriptedAuditors(npm=npm_report({**NPM_VIA, "url": "https://example.test/advisory"})),
-    ScriptedAuditors(npm=npm_report(NPM_VIA), published="not-json"),
+    ScriptedAuditors(npm=json.dumps({"results": []})),
+    ScriptedAuditors(npm=osv_report("npm", "other-pkg", "1.0.0")),
+    ScriptedAuditors(npm=osv_report("PyPI", "left-pad", "1.0.0")),
     ScriptedAuditors(npm="not-json"),
+    ScriptedAuditors(npm_stderr="error: OSV request failed"),
 ]
 
 
 @pytest.mark.parametrize(
     ("lock", "runner"),
     [
-        *(("app/uv.lock", runner) for runner in PIP_FAILURES),
+        *(("app/uv.lock", runner) for runner in PYPI_FAILURES),
         *(("web/package-lock.json", runner) for runner in NPM_FAILURES),
     ],
 )
@@ -436,14 +471,19 @@ VALID_EXCEPTION = {
     "exposure": "only parses repository-owned files",
     "expires": "2026-06-01",
 }
-UNFIXED = {"id": "PYSEC-2026-2", "fix_versions": [], "aliases": ["CVE-2026-0002"]}
+UNFIXED = osv_vuln(
+    "PYSEC-2026-2",
+    ecosystem="PyPI",
+    package="widget",
+    aliases=("CVE-2026-0002",),
+)
 
 
 def audit_with_exceptions(
     checker: AuditChecker, repo: Path, exceptions: object, vuln: Mapping[str, object] = UNFIXED
 ) -> list[str]:
     (repo / EXCEPTIONS).write_text(json.dumps(exceptions))
-    runner = ScriptedAuditors(pip=pip_report(vuln), pip_returncode=1)
+    runner = ScriptedAuditors(pypi=pypi_report(vuln), pypi_returncode=1)
     return audit(checker, repo, runner)
 
 
@@ -456,7 +496,7 @@ def test_valid_exception_suppresses_only_its_unfixed_advisory(
     assert (
         audit_with_exceptions(checker, repo, {"schemaVersion": 1, "exceptions": [by_alias]}) == []
     )
-    other = {"id": "PYSEC-2026-3", "fix_versions": []}
+    other = osv_vuln("PYSEC-2026-3", ecosystem="PyPI", package="widget")
     found = audit_with_exceptions(checker, repo, document, other)
     assert [line.split("advisory=")[1].split(" ")[0] for line in found[:1]] == ["PYSEC-2026-3"]
     assert found[1:] == [
@@ -475,7 +515,17 @@ def test_valid_exception_suppresses_only_its_unfixed_advisory(
         ({"expires": "2026-05-31"}, UNFIXED, "expired on 2026-05-31"),
         ({"version": "1.4.0"}, UNFIXED, "version widget==1.4.0 no longer matches app/uv.lock"),
         ({"lock": "other/uv.lock"}, UNFIXED, "names other/uv.lock, which has no completed audit"),
-        ({}, {**UNFIXED, "fix_versions": ["1.6.0"]}, "PYSEC-2026-2 now has a fix (1.6.0)"),
+        (
+            {},
+            osv_vuln(
+                "PYSEC-2026-2",
+                ecosystem="PyPI",
+                package="widget",
+                aliases=("CVE-2026-0002",),
+                fixed=("1.6.0",),
+            ),
+            "PYSEC-2026-2 now has a fix (1.6.0)",
+        ),
         ({"advisory": "PYSEC-2026-9"}, UNFIXED, "PYSEC-2026-9 matches no current finding"),
     ],
 )

@@ -5,9 +5,8 @@
 manifests and lock files from the git inventory, excluding only fixture programs, and
 fails closed:
 
-- ``uv.lock`` is exported (``uv export --project <its directory> --locked``) and audited
-  by the pinned pip-audit; ``requirements*.txt`` goes to pip-audit directly;
-  ``package-lock.json``/``npm-shrinkwrap.json`` go to ``npm audit --package-lock-only``.
+- ``uv.lock``, ``requirements*.txt``, ``package-lock.json``, and
+  ``npm-shrinkwrap.json`` are audited by the pinned ``py-osv-scanner`` against OSV.
 - Any other recognised lock format is an ``unknown-lock-format`` failure.
 - A manifest that declares dependencies with no lock of its ecosystem beside it, and
   that no lock pins as a uv path source or npm workspace, is a
@@ -34,21 +33,18 @@ this order and separated by single spaces (``ADVISORY_LINE`` and ``FAILURE_LINE`
   exceptions-file rule violation) or ``auditor`` (an auditor that failed, timed out or
   gave malformed output, or a broken auditor pin).
 
-pip-audit supplies the advisory ID, aliases and fixed versions. npm audit supplies the
-GHSA ID and its vulnerable range; ``fix`` is then the lowest published release above the
-locked version outside that range. A malicious package carries an advisory ID or alias
-starting with ``MAL-``: when an auditor marks an advisory malicious (npm: CWE-506 or a
-"Malicious ..." title) and no ``MAL-`` record exists for it, the checker adds the alias
-``MAL-<advisory-id>``.
+``py-osv-scanner`` supplies the OSV vulnerability records, alias groups, and fixed
+versions directly for both PyPI and npm lockfiles. A malicious package carries an
+advisory ID or alias starting with ``MAL-``: when an OSV record marks an advisory
+malicious (CWE-506 or a "Malicious ..." summary) and no ``MAL-`` record exists for it,
+the checker adds the alias ``MAL-<advisory-id>``.
 """
 
 from __future__ import annotations
 
 import argparse
 import hashlib
-import itertools
 import json
-import operator
 import posixpath
 import re
 import shlex
@@ -274,62 +270,74 @@ def prettier_paths(tracked_paths: Sequence[str]) -> list[str]:
     )
 
 
-def _pip_audit_pins(project_toml: str) -> list[Requirement]:
+AUDITOR_PACKAGE = "py-osv-scanner"
+
+
+def _auditor_pins(project_toml: str) -> list[Requirement]:
     project = tomllib.loads(project_toml)["project"]
     return [
         Requirement(item)
         for item in project.get("optional-dependencies", {}).get("dev", [])
-        if canonicalize_name(Requirement(item).name) == "pip-audit"
+        if canonicalize_name(Requirement(item).name) == AUDITOR_PACKAGE
     ]
 
 
-def _locked_pip_audit_versions(lock_toml: str) -> list[str]:
+def _locked_auditor_versions(lock_toml: str) -> list[str]:
     return [
         package["version"]
         for package in tomllib.loads(lock_toml).get("package", [])
-        if canonicalize_name(package["name"]) == "pip-audit"
+        if canonicalize_name(package["name"]) == AUDITOR_PACKAGE
     ]
 
 
 def audit_pin_findings(project_toml: str, lock_toml: str) -> list[str]:
-    pins = _pip_audit_pins(project_toml)
+    pins = _auditor_pins(project_toml)
     if len(pins) != 1 or not re.fullmatch(r"==[^*,]+", str(pins[0].specifier)):
         msg = (
-            "pip-audit lacks an exact dev pin: add pip-audit==VERSION to the dev extra "
-            "and regenerate uv.lock"
+            f"{AUDITOR_PACKAGE} lacks an exact dev pin: add {AUDITOR_PACKAGE}==VERSION "
+            "to the dev extra and regenerate uv.lock"
         )
         return [failure("auditor", "orchestrator/pyproject.toml", msg)]
-    versions = _locked_pip_audit_versions(lock_toml)
+    versions = _locked_auditor_versions(lock_toml)
     if not versions or any(version not in pins[0].specifier for version in versions):
-        msg = "locked pip-audit differs from the dev pin: regenerate uv.lock to match it"
+        msg = f"locked {AUDITOR_PACKAGE} differs from the dev pin: regenerate uv.lock to match it"
         return [failure("auditor", LOCK, msg)]
     return []
 
 
 LOCAL_SOURCES = frozenset({"editable", "directory", "virtual"})
 LOCK_ECOSYSTEMS = {
-    "uv.lock": "PyPI", "poetry.lock": "PyPI", "Pipfile.lock": "PyPI",
-    "package-lock.json": "npm", "npm-shrinkwrap.json": "npm", "pnpm-lock.yaml": "npm",
-    "yarn.lock": "npm", "bun.lock": "npm", "bun.lockb": "npm",
-    "Cargo.lock": "crates.io", "go.sum": "Go", "Gemfile.lock": "RubyGems",
+    "uv.lock": "PyPI",
+    "poetry.lock": "PyPI",
+    "Pipfile.lock": "PyPI",
+    "package-lock.json": "npm",
+    "npm-shrinkwrap.json": "npm",
+    "pnpm-lock.yaml": "npm",
+    "yarn.lock": "npm",
+    "bun.lock": "npm",
+    "bun.lockb": "npm",
+    "Cargo.lock": "crates.io",
+    "go.sum": "Go",
+    "Gemfile.lock": "RubyGems",
     "composer.lock": "Packagist",
 }
 MANIFESTS = {
-    "pyproject.toml": "PyPI", "package.json": "npm", "Cargo.toml": "crates.io",
-    "go.mod": "Go", "Gemfile": "RubyGems", "composer.json": "Packagist",
+    "pyproject.toml": "PyPI",
+    "package.json": "npm",
+    "Cargo.toml": "crates.io",
+    "go.mod": "Go",
+    "Gemfile": "RubyGems",
+    "composer.json": "Packagist",
 }
 NPM_LOCKS = frozenset({"package-lock.json", "npm-shrinkwrap.json"})
 NPM_DEPENDENCY_KEYS = (
-    "dependencies", "devDependencies", "optionalDependencies", "peerDependencies",
+    "dependencies",
+    "devDependencies",
+    "optionalDependencies",
+    "peerDependencies",
 )
 TOKEN = re.compile(r"[^\s;,]+")
-SEMVER = re.compile(r"v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?")
-COMPARATOR = re.compile(r"(<=|>=|<|>|=)?(.+)")
-COMPARISONS = {
-    "<": operator.lt, "<=": operator.le, ">": operator.gt, ">=": operator.ge, "=": operator.eq,
-}
-GHSA = re.compile(r"GHSA(?:-[23456789cfghjmpqrvwx]{4}){3}")
-SemVer = tuple[int, int, int, bool, str]
+MALICIOUS_CWE = "CWE-506"
 
 
 class AuditError(Exception):
@@ -467,45 +475,71 @@ def checked(item: Advisory) -> Advisory:
     return replace(item, aliases=tuple(sorted(set(item.aliases) - {item.advisory})))
 
 
-def _valid_vuln_record(vulnerability: object) -> bool:
+def _valid_string_list(value: object) -> bool:
+    return isinstance(value, list) and all(isinstance(item, str) and bool(item) for item in value)
+
+
+def _valid_osv_vuln(vulnerability: object) -> bool:
     return (
         isinstance(vulnerability, dict)
-        and bool(vulnerability.get("id"))
-        and isinstance(vulnerability.get("fix_versions"), list)
-        and isinstance(vulnerability.get("aliases", []), list)
+        and isinstance(vulnerability.get("id"), str)
+        and bool(vulnerability["id"])
+        and _valid_string_list(vulnerability.get("aliases", []))
+        and isinstance(vulnerability.get("affected", []), list)
     )
 
 
-def _dependency_record_problem(dependency: object) -> str:
-    if (
-        not isinstance(dependency, dict)
-        or not dependency.get("name")
-        or not dependency.get("version")
-        or not isinstance(dependency.get("vulns"), list)
-        or dependency.get("skip_reason")
-    ):
+def _valid_osv_group(group: object) -> bool:
+    return (
+        isinstance(group, dict)
+        and _valid_string_list(group.get("ids"))
+        and bool(group["ids"])
+        and _valid_string_list(group.get("aliases", []))
+    )
+
+
+def _valid_osv_package_info(package: object, ecosystem: str) -> bool:
+    return (
+        isinstance(package, dict)
+        and all(isinstance(package.get(k), str) and package[k] for k in ("name", "version"))
+        and package.get("ecosystem") == ecosystem
+    )
+
+
+def _package_entry_problem(entry: object, ecosystem: str) -> str:
+    if not isinstance(entry, dict) or not _valid_osv_package_info(entry.get("package"), ecosystem):
         return "auditor skipped or could not resolve a dependency"
-    if not all(_valid_vuln_record(vuln) for vuln in dependency["vulns"]):
+    vulns, groups = entry.get("vulnerabilities", []), entry.get("groups", [])
+    if not isinstance(vulns, list) or not all(_valid_osv_vuln(vuln) for vuln in vulns):
         return "auditor returned a malformed vulnerability"
+    if not isinstance(groups, list) or not all(_valid_osv_group(group) for group in groups):
+        return "auditor returned a malformed advisory group"
+    vuln_ids = {vuln["id"] for vuln in vulns}
+    if (vulns and not groups) or any(vid not in vuln_ids for g in groups for vid in g["ids"]):
+        return "auditor returned an inconsistent advisory group"
     return ""
 
 
-def audit_report_problem(text: str) -> str:
+def _osv_report_packages(text: str, ecosystem: str) -> list[dict[str, Any]]:
     try:
         report = json.loads(text)
     except ValueError:
-        return "auditor returned invalid JSON"
-    if (
-        not isinstance(report, dict)
-        or not isinstance(report.get("dependencies"), list)
-        or not report["dependencies"]
-    ):
-        return "auditor returned no usable dependency inventory"
-    for dependency in report["dependencies"]:
-        problem = _dependency_record_problem(dependency)
-        if problem:
-            return problem
-    return ""
+        raise AuditError("auditor returned invalid JSON") from None
+    results = report.get("results") if isinstance(report, dict) else None
+    if not isinstance(results, list):
+        raise AuditError("auditor returned no usable dependency inventory")
+    packages: list[dict[str, Any]] = []
+    for result in results:
+        if not isinstance(result, dict) or not isinstance(result.get("packages"), list):
+            raise AuditError("auditor returned a malformed scan result")
+        for entry in result["packages"]:
+            problem = _package_entry_problem(entry, ecosystem)
+            if problem:
+                raise AuditError(problem)
+            packages.append(entry)
+    if not packages:
+        raise AuditError("auditor returned no usable dependency inventory")
+    return packages
 
 
 def checked_exit(result: subprocess.CompletedProcess[str], advisories: list[Advisory]) -> None:
@@ -516,105 +550,6 @@ def checked_exit(result: subprocess.CompletedProcess[str], advisories: list[Advi
         )
 
 
-def pip_audit(lock: str, requirements: str, run: AuditRunner) -> LockReport:
-    cmd = [
-        "uv", "run", "--project", "orchestrator", "--extra", "dev", "--locked",
-        "pip-audit", "--strict", "--disable-pip", "--no-deps", "--format", "json",
-        "--requirement", "/dev/stdin",
-    ]
-    audited = run(cmd, stdin=requirements, timeout=300)
-    problem = audit_report_problem(audited.stdout)
-    if problem:
-        raise AuditError(problem)
-    dependencies = json.loads(audited.stdout)["dependencies"]
-    advisories = [
-        checked(
-            Advisory(
-                lock, "PyPI", dep["name"], dep["version"], vuln["id"],
-                tuple(vuln.get("aliases", [])), tuple(vuln["fix_versions"]),
-            )
-        )
-        for dep in dependencies
-        for vuln in dep["vulns"]
-    ]
-    checked_exit(audited, advisories)
-    inventory: dict[str, set[str]] = {}
-    for dep in dependencies:
-        inventory.setdefault(package_key("PyPI", dep["name"]), set()).add(dep["version"])
-    return LockReport(inventory, advisories)
-
-
-def audit_uv(root: Path, lock: str, run: AuditRunner) -> LockReport:
-    packages = tomllib.loads((root / lock).read_text()).get("package", [])
-    if all(LOCAL_SOURCES.intersection(package.get("source", {})) for package in packages):
-        return LockReport({}, [])
-    cmd = [
-        "uv", "export", "--project", parent(lock), "--locked", "--all-extras",
-        "--all-groups", "--all-packages", "--format", "requirements-txt", "--no-emit-local",
-    ]
-    exported = run(cmd, timeout=120)
-    if exported.returncode or not exported.stdout.strip():
-        raise AuditError("locked requirements export failed or was empty")
-    return pip_audit(lock, exported.stdout, run)
-
-
-def audit_requirements(root: Path, lock: str, run: AuditRunner) -> LockReport:
-    return pip_audit(lock, (root / lock).read_text(), run)
-
-
-def semver(version: str) -> SemVer:
-    match = SEMVER.fullmatch(version.strip())
-    if match is None:
-        raise AuditError(f"auditor returned an unparseable version {version}")
-    major, minor, patch, pre = match.groups()
-    return int(major), int(minor), int(patch), pre is None, pre or ""
-
-
-def satisfies(version: SemVer, comparator: str) -> bool:
-    match = COMPARATOR.fullmatch(comparator)
-    if comparator == "*" or match is None:
-        return comparator == "*"
-    return bool(COMPARISONS[match.group(1) or "="](version, semver(match.group(2))))
-
-
-def in_range(version: SemVer, spec: str) -> bool:
-    """Evaluate an advisory's npm range: ``||`` of space-joined comparators."""
-    return any(
-        all(
-            satisfies(version, comparator)
-            for comparator in re.sub(r"(<=|>=|<|>|=)\s+", r"\1", alternative).split()
-        )
-        for alternative in spec.split("||")
-    )
-
-
-def npm_fixes(installed: str, vulnerable: str, published: Sequence[str]) -> tuple[str, ...]:
-    """The lowest published release above ``installed`` outside the advisory's range."""
-    current = semver(installed)
-    releases = sorted((semver(item), item) for item in published if SEMVER.fullmatch(item))
-    for key, version in releases:
-        if key[3] and key > current and not in_range(key, vulnerable):
-            return (version,)
-    return ()
-
-
-def npm_published(name: str, directory: str, run: AuditRunner) -> list[str]:
-    viewed = run(["npm", "view", name, "versions", "--json", "--prefix", directory], timeout=120)
-    try:
-        versions = json.loads(viewed.stdout)
-    except ValueError:
-        versions = None
-    versions = [versions] if isinstance(versions, str) else versions
-    if viewed.returncode or not isinstance(versions, list):
-        raise AuditError(f"npm view could not list published versions of {name}")
-    return [str(version) for version in versions]
-
-
-NpmAdvisory = tuple[str, str, tuple[str, ...]]
-NpmSource = tuple[str, list[str], list[NpmAdvisory]]
-MALICIOUS_CWE = "CWE-506"
-
-
 def malicious_aliases(ident: str, aliases: Sequence[str], marked: bool) -> tuple[str, ...]:
     """Add ``MAL-<id>`` when an auditor marks an advisory malicious without a MAL- record."""
     known = (ident, *aliases)
@@ -623,98 +558,153 @@ def malicious_aliases(ident: str, aliases: Sequence[str], marked: bool) -> tuple
     return tuple(aliases)
 
 
-def npm_marks_malicious(via: Mapping[str, object]) -> bool:
-    """Npm marks malware advisories with CWE-506 (embedded malicious code) or their title."""
-    cwe = via.get("cwe", [])
-    title = str(via.get("title", ""))
-    return (isinstance(cwe, list) and MALICIOUS_CWE in cwe) or title.lower().startswith("malicious")
+def _vuln_marks_malicious(vuln: Mapping[str, Any]) -> bool:
+    db = vuln.get("database_specific")
+    cwes = (
+        [c for k in ("cwe_ids", "cwe") if isinstance(db.get(k), list) for c in db[k]]
+        if isinstance(db, dict)
+        else []
+    )
+    summary = str(vuln.get("summary") or vuln.get("title") or "")
+    return MALICIOUS_CWE in cwes or summary.lower().startswith("malicious")
 
 
-def _parse_npm_advisories(entry: Mapping[str, Any]) -> list[tuple[str, str, tuple[str, ...]]]:
-    advisories: list[tuple[str, str, tuple[str, ...]]] = []
-    for via in entry["via"]:
-        if isinstance(via, str):
-            continue  # Vulnerable through a dependency, which carries its own advisory.
-        ghsa = GHSA.search(str(via.get("url", "")))
-        if ghsa is None or not isinstance(via.get("range"), str):
-            raise AuditError("auditor returned a malformed vulnerability")
-        aliases = malicious_aliases(ghsa.group(), (), npm_marks_malicious(via))
-        advisories.append((ghsa.group(), via["range"], aliases))
-    return advisories
-
-
-def _parse_npm_report(text: str) -> Mapping[str, Any]:
-    try:
-        report = json.loads(text)
-    except ValueError:
-        raise AuditError("auditor returned invalid JSON") from None
-    vulnerabilities = report.get("vulnerabilities") if isinstance(report, dict) else None
+def _affected_matches_package(affected: Mapping[str, Any], ecosystem: str, name: str) -> bool:
+    pkg = affected.get("package")
+    if not isinstance(pkg, dict):
+        return True
+    aff_eco, aff_name = pkg.get("ecosystem"), pkg.get("name")
     if (
-        not isinstance(report, dict)
-        or "error" in report
-        or report.get("auditReportVersion") != 2
-        or not isinstance(vulnerabilities, dict)
+        isinstance(aff_eco, str)
+        and aff_eco.strip()
+        and aff_eco.strip().lower() != ecosystem.lower()
     ):
-        raise AuditError("auditor returned no usable audit report")
-    return vulnerabilities
+        return False
+    return not (isinstance(aff_name, str) and aff_name.strip()) or (
+        package_key(ecosystem, aff_name) == package_key(ecosystem, name)
+    )
 
 
-def npm_sources(text: str) -> list[NpmSource]:
-    """Validated (package, lock nodes, [(GHSA ID, vulnerable range, aliases)]) per source."""
-    vulnerabilities = _parse_npm_report(text)
-    sources: list[NpmSource] = []
-    for name, entry in vulnerabilities.items():
-        advisories = _parse_npm_advisories(entry)
-        if not advisories:
-            continue
-        if not isinstance(entry["nodes"], list) or not entry["nodes"]:
-            raise AuditError(f"auditor named no lock node for {name}")
-        sources.append((str(name), [str(node) for node in entry["nodes"]], advisories))
-    return sources
+def _range_fixed_versions(version_range: object) -> list[str]:
+    if not isinstance(version_range, dict) or str(version_range.get("type", "")).upper() == "GIT":
+        return []
+    events = version_range.get("events", [])
+    return (
+        [
+            e["fixed"]
+            for e in events
+            if isinstance(e, dict) and isinstance(e.get("fixed"), str) and e["fixed"]
+        ]
+        if isinstance(events, list)
+        else []
+    )
 
 
-def npm_inventory(lock: str, packages: object) -> tuple[dict[str, str], dict[str, set[str]]]:
+def _affected_fixed_versions(affected: object, ecosystem: str, name: str) -> list[str]:
+    if not isinstance(affected, dict) or not _affected_matches_package(affected, ecosystem, name):
+        return []
+    return [v for r in affected.get("ranges", []) for v in _range_fixed_versions(r)]
+
+
+def _osv_fixed_versions(
+    members: Sequence[Mapping[str, Any]], ecosystem: str, name: str
+) -> tuple[str, ...]:
+    fixed: set[str] = set()
+    for member in members:
+        for affected in member.get("affected", []):
+            fixed.update(_affected_fixed_versions(affected, ecosystem, name))
+    return tuple(sorted(fixed))
+
+
+def _group_advisory(
+    lock: str,
+    ecosystem: str,
+    pkg: Mapping[str, str],
+    group: Mapping[str, Any],
+    vulns_by_id: Mapping[str, Mapping[str, Any]],
+) -> Advisory:
+    members = [vulns_by_id[vid] for vid in group["ids"]]
+    ordered = sorted(group["ids"])
+    ident = next((item for item in ordered if item.startswith("MAL-")), ordered[0])
+    raw_aliases = [
+        *group["ids"],
+        *group.get("aliases", []),
+        *(alias for m in members for alias in m.get("aliases", [])),
+    ]
+    marked = any(_vuln_marks_malicious(member) for member in members)
+    aliases = malicious_aliases(ident, raw_aliases, marked)
+    fixes = _osv_fixed_versions(members, ecosystem, pkg["name"])
+    return checked(Advisory(lock, ecosystem, pkg["name"], pkg["version"], ident, aliases, fixes))
+
+
+def osv_audit(lock: str, lockfile_spec: str, ecosystem: str, run: AuditRunner) -> LockReport:
+    cmd = [
+        "uv",
+        "run",
+        "--project",
+        "orchestrator",
+        "--extra",
+        "dev",
+        "--locked",
+        AUDITOR_PACKAGE,
+        "scan",
+        "--lockfile",
+        lockfile_spec,
+        "--format",
+        "json",
+        "--all-packages",
+    ]
+    audited = run(cmd, timeout=300)
+    if "Skipping malformed" in audited.stderr or "error:" in audited.stderr:
+        raise AuditError("auditor reported malformed lockfile or scan error")
+    entries = _osv_report_packages(audited.stdout, ecosystem)
+    advisories: list[Advisory] = []
+    inventory: dict[str, set[str]] = {}
+    for entry in entries:
+        pkg = entry["package"]
+        inventory.setdefault(package_key(ecosystem, pkg["name"]), set()).add(pkg["version"])
+        vulns_by_id = {vuln["id"]: vuln for vuln in entry.get("vulnerabilities", [])}
+        advisories.extend(
+            _group_advisory(lock, ecosystem, pkg, group, vulns_by_id)
+            for group in entry.get("groups", [])
+        )
+    checked_exit(audited, advisories)
+    return LockReport(inventory, advisories)
+
+
+def audit_uv(root: Path, lock: str, run: AuditRunner) -> LockReport:
+    packages = tomllib.loads((root / lock).read_text()).get("package", [])
+    if all(LOCAL_SOURCES.intersection(package.get("source", {})) for package in packages):
+        return LockReport({}, [])
+    return osv_audit(lock, lock, "PyPI", run)
+
+
+def audit_requirements(root: Path, lock: str, run: AuditRunner) -> LockReport:
+    (root / lock).read_text()
+    return osv_audit(lock, lock, "PyPI", run)
+
+
+def npm_inventory(lock: str, packages: object) -> dict[str, set[str]]:
     if not isinstance(packages, dict):
         raise AuditError(f"{lock} has no packages map (lockfileVersion 2 or later)")
-    nodes = {
-        str(key): str(entry["version"])
-        for key, entry in packages.items()
-        if "node_modules/" in key and "version" in entry
-    }
     inventory: dict[str, set[str]] = {}
-    for key, version in nodes.items():
-        name = packages[key].get("name") or key.rsplit("node_modules/", 1)[1]
-        inventory.setdefault(str(name), set()).add(version)
-    return nodes, inventory
+    for key, entry in packages.items():
+        if "node_modules/" in key and isinstance(entry, dict) and "version" in entry:
+            name = entry.get("name") or key.rsplit("node_modules/", 1)[1]
+            inventory.setdefault(str(name), set()).add(str(entry["version"]))
+    return inventory
 
 
 def audit_npm(root: Path, lock: str, run: AuditRunner) -> LockReport:
-    directory = parent(lock)
-    nodes, inventory = npm_inventory(lock, json.loads((root / lock).read_text()).get("packages"))
-    if not inventory:
+    expected = npm_inventory(lock, json.loads((root / lock).read_text()).get("packages"))
+    if not expected:
         return LockReport({}, [])
-    cmd = [
-        "npm", "audit", "--json", "--package-lock-only",
-        "--include=dev", "--include=optional", "--include=peer", "--prefix", directory,
-    ]
-    audited = run(cmd, timeout=300)
-    advisories = []
-    for name, entry_nodes, sources in npm_sources(audited.stdout):
-        if not set(entry_nodes) <= set(nodes):
-            raise AuditError(f"auditor named {name} outside the lock inventory")
-        published = npm_published(name, directory, run)
-        versions = sorted({nodes[node] for node in entry_nodes})
-        advisories += [
-            checked(
-                Advisory(
-                    lock, "npm", name, version, ghsa, aliases,
-                    npm_fixes(version, vulnerable, published),
-                )
-            )
-            for version, (ghsa, vulnerable, aliases) in itertools.product(versions, sources)
-        ]
-    checked_exit(audited, advisories)
-    return LockReport(inventory, advisories)
+    name = PurePosixPath(lock).name
+    spec = f"package-lock.json:{lock}" if name == "npm-shrinkwrap.json" else lock
+    report = osv_audit(lock, spec, "npm", run)
+    if report.inventory != expected:
+        raise AuditError(f"auditor inventory for {lock} differs from lockfile")
+    return report
 
 
 AUDITORS = {

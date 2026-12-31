@@ -6,7 +6,7 @@
   ``arithmetic`` (problem-level means, composed with ``scb-canonical@1``).
 - Python measurement adapters (G3): ``snapshot_tool`` runs inside
   the pinned ``scb-python-quality`` tool env (tree-sitter symbols and hashes,
-  call graph, import tracing, radon file rows, evaluator token/AST/clone
+  call graph, import tracing, stdlib-verified file rows, evaluator token/AST/clone
   semantics); ``measurement`` runs it and Ruff; ``diffs`` compares adjacent
   snapshots.
 - ``scorer`` assembles checkpoint, transition and problem observations with
