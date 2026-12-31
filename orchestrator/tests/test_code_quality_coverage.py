@@ -19,13 +19,19 @@ from __future__ import annotations
 import copy
 import dataclasses
 from pathlib import Path
-from types import SimpleNamespace
-from typing import Any, cast
+from typing import Any
 
 import pytest
 
-from raidar.grading.models import ParityVerdict
-from raidar.scoring.code_quality import coverage_reader, parity
+from raidar.grading.models import CaseGroup, CaseResult, CaseStatus, ParityVerdict, VerifierGrade
+from raidar.grading.records import (
+    BundleRef,
+    CoverageRef,
+    GraderRef,
+    SnapshotRef,
+    StepRecord,
+    stored_snapshot_path,
+)
 from raidar.scoring.code_quality.checkpoint import Gap
 from raidar.scoring.code_quality.coverage_reader import OFFLINE_NOT_PRODUCED, CoverageReader
 from raidar.scoring.code_quality.lineage_models import RegressionRunEvidence
@@ -37,6 +43,7 @@ from raidar.scoring.code_quality.parity import (
 from raidar.scoring.framework.context import StepInputs
 from raidar.scoring.framework.result import AssessStatus
 from tests.code_quality_support import FLAKY, FLIPPED, flip_run, golden_case, memory_step
+from tests.scorer_support import write_offline_coverage_entry
 
 
 def _runs(case: dict[str, Any], step: str) -> tuple[RegressionRunEvidence, RegressionRunEvidence]:
@@ -127,40 +134,46 @@ def test_reconcile_refuses_more_flips_than_the_cap() -> None:
 
 
 _STEP = "checkpoint_2"
-
-
-def _stored(parity: ParityVerdict, fork: dict[str, Any] | None) -> SimpleNamespace:
-    return SimpleNamespace(parity=parity, fork=fork)
+_BUNDLE_DIGEST = "b" * 64
+_SNAPSHOT_DIGEST = "a" * 64
 
 
 def _deferred_step(*, enabled: bool = False, parity: ParityVerdict | None = None) -> StepInputs:
-    record = SimpleNamespace(
+    grade = VerifierGrade(
         step=_STEP,
-        coverage=SimpleNamespace(enabled=enabled, parity=parity),
-        bundle=SimpleNamespace(digest="bundle"),
-        snapshot=SimpleNamespace(digest="snapshot"),
+        checkpoint=_STEP,
+        cases=(
+            CaseResult(
+                id="tests/test_shop.py::test_ok",
+                group=CaseGroup.CORE,
+                checkpoint_origin=_STEP,
+                status=CaseStatus.PASSED,
+            ),
+        ),
     )
-    return dataclasses.replace(memory_step(_STEP, None), record=cast(Any, record))
+    record = StepRecord(
+        step=_STEP,
+        checkpoint=_STEP,
+        bundle=BundleRef(root="bundle", digest=_BUNDLE_DIGEST, problem="synthetic_shop"),
+        snapshot=SnapshotRef(
+            requested="artifact",
+            used="artifact",
+            digest=_SNAPSHOT_DIGEST,
+            stored_path=stored_snapshot_path(_STEP),
+        ),
+        grader=GraderRef(
+            image="grader:x", environment_id="sha256:e", image_built=False, timeout_s=60
+        ),
+        grade=grade,
+        summary=grade.summary(),
+        coverage=CoverageRef(enabled=enabled, parity=parity),
+        rewards=grade.rewards(),
+    )
+    return dataclasses.replace(memory_step(_STEP, None), record=record)
 
 
-@pytest.fixture(name="offline_store")
-def _offline_store(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
-    """The Assessment store's offline coverage runs, by step (the read boundary is injected)."""
-    runs: dict[str, Any] = {}
-
-    def read(root: Path, bundle: str, step: str, snapshot: str, *, identity: str) -> Any:
-        return runs.get(step)
-
-    for module in (coverage_reader, parity):
-        monkeypatch.setattr(module, "read_offline_coverage", read)
-        monkeypatch.setattr(module, "coverage_identity", lambda record, directory: "identity")
-    return runs
-
-
-def test_an_unproduced_offline_run_is_unavailable_and_awaited(
-    offline_store: dict[str, Any],
-) -> None:
-    for root in (Path("store"), None):
+def test_an_unproduced_offline_run_is_unavailable_and_awaited(tmp_path: Path) -> None:
+    for root in (tmp_path / "store", None):
         reader = CoverageReader(root)
 
         gap = reader.run_evidence(_deferred_step())
@@ -172,12 +185,13 @@ def test_an_unproduced_offline_run_is_unavailable_and_awaited(
         assert reader.excluded == {}
 
 
-def test_an_eligible_offline_run_is_read_whole(offline_store: dict[str, Any]) -> None:
+def test_an_eligible_offline_run_is_read_whole(tmp_path: Path) -> None:
     case = golden_case("synthetic_shop")
-    offline_store[_STEP] = _stored(ParityVerdict(eligible=True), case["runs"][_STEP])
-    reader = CoverageReader(Path("store"))
+    step = _deferred_step()
+    write_offline_coverage_entry(tmp_path, step, ParityVerdict(eligible=True), case["runs"][_STEP])
+    reader = CoverageReader(tmp_path)
 
-    found = reader.run_evidence(_deferred_step())
+    found = reader.run_evidence(step)
 
     assert found == _runs(case, _STEP)
     assert reader.excluded == {_STEP: ()}
@@ -192,11 +206,12 @@ def test_an_eligible_offline_run_is_read_whole(offline_store: dict[str, Any]) ->
     ],
 )
 def test_an_eligible_offline_run_without_readable_g_input_is_ineligible(
-    offline_store: dict[str, Any], fork: dict[str, Any] | None, reason: str
+    tmp_path: Path, fork: dict[str, Any] | None, reason: str
 ) -> None:
-    offline_store[_STEP] = _stored(ParityVerdict(eligible=True), fork)
+    step = _deferred_step()
+    write_offline_coverage_entry(tmp_path, step, ParityVerdict(eligible=True), fork)
 
-    gap = CoverageReader(Path("store")).run_evidence(_deferred_step())
+    gap = CoverageReader(tmp_path).run_evidence(step)
 
     assert isinstance(gap, Gap)
     assert gap.status is AssessStatus.INELIGIBLE
@@ -204,15 +219,16 @@ def test_an_eligible_offline_run_without_readable_g_input_is_ineligible(
 
 
 def test_a_failed_offline_parity_check_is_ineligible_unless_only_a_few_outcomes_flipped(
-    offline_store: dict[str, Any],
+    tmp_path: Path,
 ) -> None:
     case = golden_case("synthetic_shop")
+    step = _deferred_step()
     flipped = {**case["runs"][_STEP], "produced": flip_run(case["runs"][_STEP]["produced"], FLAKY)}
     other = ParityVerdict(eligible=False, reasons=("environment_mismatch",))
-    offline_store[_STEP] = _stored(other, flipped)
-    reader = CoverageReader(Path("store"))
+    write_offline_coverage_entry(tmp_path, step, other, flipped)
+    reader = CoverageReader(tmp_path)
 
-    gap = reader.run_evidence(_deferred_step())
+    gap = reader.run_evidence(step)
 
     assert isinstance(gap, Gap)
     assert (gap.status, gap.reason.split(":")[0]) == (
@@ -221,30 +237,28 @@ def test_a_failed_offline_parity_check_is_ineligible_unless_only_a_few_outcomes_
     )
     assert reader.excluded == {}
 
-    offline_store[_STEP] = _stored(FLIPPED, flipped)
-    settled = reader.run_evidence(_deferred_step())
+    write_offline_coverage_entry(tmp_path, step, FLIPPED, flipped)
+    settled = reader.run_evidence(step)
 
     assert not isinstance(settled, Gap)
     assert reader.excluded == {_STEP: (FLAKY,)}
     assert FLAKY not in {item.node_id for run in settled for item in run.outcomes}
 
-    offline_store[_STEP] = _stored(FLIPPED, {"baseline": "not a run"})
-    assert isinstance(CoverageReader(Path("store")).run_evidence(_deferred_step()), Gap)
+    write_offline_coverage_entry(tmp_path, step, FLIPPED, {"baseline": "not a run"})
+    assert isinstance(CoverageReader(tmp_path).run_evidence(step), Gap)
 
 
-def test_a_step_the_oracle_did_not_grade_has_no_run_evidence(offline_store: dict[str, Any]) -> None:
+def test_a_step_the_oracle_did_not_grade_has_no_run_evidence(tmp_path: Path) -> None:
     ungraded = dataclasses.replace(memory_step(_STEP, None), record=None)
 
-    gap = CoverageReader(Path("store")).run_evidence(ungraded)
+    gap = CoverageReader(tmp_path).run_evidence(ungraded)
 
     assert isinstance(gap, Gap)
     assert gap.status is AssessStatus.UNAVAILABLE
     assert "did not grade" in gap.reason
 
 
-def test_an_in_trial_pass_without_a_parity_verdict_or_g_input_is_ineligible(
-    offline_store: dict[str, Any],
-) -> None:
+def test_an_in_trial_pass_without_a_parity_verdict_or_g_input_is_ineligible() -> None:
     unjudged = CoverageReader(None).run_evidence(_deferred_step(enabled=True))
     unreadable = CoverageReader(None).run_evidence(
         _deferred_step(enabled=True, parity=ParityVerdict(eligible=True))

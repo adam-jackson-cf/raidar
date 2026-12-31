@@ -30,20 +30,15 @@ from raidar.scoring.code_quality.quality import (
 )
 from raidar.scoring.framework.context import AssessContext, StepInputs
 from raidar.scoring.framework.inventory import FileRole, Inventory
+from raidar.scoring.framework.observations import (
+    INVALID_EVIDENCE as INVALID_EVIDENCE,
+    Gap as Gap,
+    step_snapshot_gap,
+)
 from raidar.scoring.framework.result import AssessStatus
 
-INVALID_EVIDENCE = "score_evidence_invalid"
-UNSUPPORTED_LANGUAGE = "production_language_unsupported"
 ENTRY_FILE_MISSING = "scorer config entry_file is required to build the call graph for H"
 ENTRY_FILE_ABSENT = "entry_file_absent"
-
-
-@dataclass(frozen=True)
-class Gap:
-    """Why a value is missing: its status and a reason starting with a code."""
-
-    status: AssessStatus
-    reason: str
 
 
 def eligibility_code(error: Exception) -> str:
@@ -92,32 +87,6 @@ class CheckpointMeasure:
         if isinstance(self.outcome.graph, Gap):
             return self.outcome.graph
         return self.outcome.graph, self.outcome.snapshot
-
-
-def _unsupported(inventory: Inventory) -> list[str]:
-    """Production files in a language this Python scorer cannot measure (fork inventory)."""
-    return [
-        item.path
-        for item in inventory.files
-        if item.role is FileRole.PRODUCTION and item.extension != ".py"
-    ]
-
-
-def _step_gap(step: StepInputs, inventory: Inventory | None) -> Gap | None:
-    if not step.reached:
-        return Gap(AssessStatus.NOT_APPLICABLE, "checkpoint not reached")
-    if step.snapshot is None or inventory is None:
-        return Gap(AssessStatus.UNAVAILABLE, "no stored snapshot for this step")
-    if not inventory.eligible:
-        details = "; ".join(f"{issue.path}: {issue.detail}" for issue in inventory.invalid)
-        return Gap(AssessStatus.INELIGIBLE, f"{INVALID_EVIDENCE}: {details}")
-    unsupported = _unsupported(inventory)
-    if unsupported:
-        return Gap(
-            AssessStatus.INELIGIBLE,
-            f"{UNSUPPORTED_LANGUAGE}: non-Python production files {', '.join(unsupported)}",
-        )
-    return None
 
 
 def _entry_gap(snapshot: Path, entry_file: str | None) -> Gap | None:
@@ -193,7 +162,7 @@ def measure_checkpoint(
 ) -> CheckpointMeasure:
     """Measure one step's snapshot; failures become typed gaps, never values."""
     inventory = ctx.inventory(step.step) if step.reached else None
-    gap = _step_gap(step, inventory)
+    gap = step_snapshot_gap(step, inventory, require_all_python=True)
     if gap is not None or step.snapshot is None or inventory is None:
         return CheckpointMeasure(
             step, gap or Gap(AssessStatus.UNAVAILABLE, "no snapshot"), inventory

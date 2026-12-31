@@ -20,15 +20,12 @@ G input differs or is missing never reuses another trial's Assessment key.
 
 from __future__ import annotations
 
-import json
 from collections.abc import Callable
 from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 from pydantic import ValidationError
 
-from raidar.contract.file_io import load_text
-from raidar.grading.records import FORK_EVIDENCE_FILE, step_record_dir
 from raidar.scoring.code_quality.checkpoint import CheckpointMeasure, Gap, Measured
 from raidar.scoring.code_quality.diffs import changed_lines, regression_scope, rework_symbols
 from raidar.scoring.code_quality.lineage import Ledger, calculate_transition_rework, next_ledger
@@ -41,9 +38,14 @@ from raidar.scoring.code_quality.lineage_models import (
 )
 from raidar.scoring.code_quality.regression import PARITY_UNAVAILABLE, calculate_regression_breadth
 from raidar.scoring.framework.context import StepInputs
+from raidar.scoring.framework.coverage import (
+    FORK_EVIDENCE_FILE,
+    PARITY_FAILED as PARITY_FAILED,
+    load_in_trial_fork,
+    verifier_record_dir as verifier_record_dir,
+)
 from raidar.scoring.framework.result import AssessStatus
 
-PARITY_FAILED = "coverage_parity_failed"
 PROVENANCE_UNAVAILABLE = "canonical_provenance_unavailable"
 RunEvidences = tuple[RegressionRunEvidence, RegressionRunEvidence]
 
@@ -106,14 +108,6 @@ def _rework(
     return calculate_transition_rework(*symbols, removed, added, ledger)
 
 
-def verifier_record_dir(step: StepInputs) -> Path | None:
-    """The step's host-side oracle record directory, found from its stored snapshot."""
-    if step.snapshot is None or step.record is None:
-        return None
-    depth = len(PurePosixPath(step.record.snapshot.stored_path).parts)
-    return step_record_dir(step.snapshot.parents[depth - 1], step.step)
-
-
 def in_trial_run_evidence(step: StepInputs) -> RunEvidences | Gap:
     """G's run evidence from the trial's own coverage pass (record parity verdict, fork input)."""
     record = step.record
@@ -123,17 +117,15 @@ def in_trial_run_evidence(step: StepInputs) -> RunEvidences | Gap:
     if parity is None or not parity.eligible:
         detail = ", ".join(parity.reasons) if parity is not None else "no parity verdict"
         return Gap(AssessStatus.INELIGIBLE, f"{PARITY_FAILED}: {detail}")
-    directory = verifier_record_dir(step)
-    path = directory / FORK_EVIDENCE_FILE if directory is not None else None
-    if path is None or not path.is_file():
+    payload = load_in_trial_fork(step)
+    if payload is None:
         return Gap(AssessStatus.INELIGIBLE, f"{PARITY_UNAVAILABLE}: {FORK_EVIDENCE_FILE} missing")
     try:
-        payload = json.loads(load_text(path))
         return (
             RegressionRunEvidence.model_validate(payload["baseline"]),
             RegressionRunEvidence.model_validate(payload["produced"]),
         )
-    except (OSError, KeyError, TypeError, ValueError, ValidationError) as error:
+    except (KeyError, TypeError, ValueError, ValidationError) as error:
         return Gap(AssessStatus.INELIGIBLE, f"{PARITY_UNAVAILABLE}: {error}")
 
 

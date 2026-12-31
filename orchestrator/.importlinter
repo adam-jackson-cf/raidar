@@ -36,7 +36,7 @@ name = Scoring: the catalog imports independent scorers over shared evidence and
 type = layers
 layers =
     raidar.scoring.catalog
-    raidar.scoring.code_quality | raidar.scoring.correctness | raidar.scoring.resource_usage | raidar.scoring.verification_effort
+    raidar.scoring.code_quality | raidar.scoring.correctness | raidar.scoring.resource_usage | raidar.scoring.sustainability | raidar.scoring.verification_effort
     raidar.scoring.judge
     raidar.scoring.framework
 

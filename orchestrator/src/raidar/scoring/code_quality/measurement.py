@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from raidar.contract import file_io
+from raidar.scoring.framework import clones
 from raidar.subject.environment.python.pack_definition import ProvisioningTiming, load_tool_lock
 
 
@@ -41,14 +42,23 @@ _PROVISIONER = "raidar.subject.environment.python.provisioner"
 DEFAULT_DEADLINE_S = 300.0
 _TOOL_ROOT = Path(__file__).resolve().parent / "snapshot_tool"
 # The program reads files only through the reader its entry is given: the bootstrap loads
-# ``raidar.contract.file_io`` (standard library only) from its file and passes it in.
+# ``raidar.contract.file_io`` and ``raidar.scoring.framework.clones`` (standard library only)
+# from their files and registers ``clones`` in ``sys.modules``.
 _FILE_IO = Path(file_io.__file__).resolve()
+_CLONES = Path(clones.__file__).resolve()
 _BOOTSTRAP = (
-    "import importlib.util as u, sys; "
+    "import importlib.util as u, sys, types as t; "
     "s = u.spec_from_file_location('snapshot_tool', sys.argv.pop(1) + '/__init__.py'); "
     "m = u.module_from_spec(s); sys.modules['snapshot_tool'] = m; s.loader.exec_module(m); "
     "r = u.spec_from_file_location('file_io', sys.argv.pop(1)); "
     "f = u.module_from_spec(r); r.loader.exec_module(f); "
+    "c = u.spec_from_file_location('raidar.scoring.framework.clones', sys.argv.pop(1)); "
+    "cm = u.module_from_spec(c); "
+    "[sys.modules.setdefault(p, t.ModuleType(p)) for p in "
+    "('raidar', 'raidar.scoring', 'raidar.scoring.framework')]; "
+    "sys.modules['raidar.scoring.framework.clones'] = cm; "
+    "setattr(sys.modules['raidar.scoring.framework'], 'clones', cm); "
+    "c.loader.exec_module(cm); "
     "from snapshot_tool.cli import main; raise SystemExit(main(sys.argv[1:], f))"
 )
 
@@ -118,7 +128,8 @@ class ToolEnvironment:
 
     def tool(self, *args: str, stdin: str | None = None) -> ProcessResult:
         return self.run(
-            ["-I", "-B", "-c", _BOOTSTRAP, str(_TOOL_ROOT), str(_FILE_IO), *args], stdin=stdin
+            ["-I", "-B", "-c", _BOOTSTRAP, str(_TOOL_ROOT), str(_FILE_IO), str(_CLONES), *args],
+            stdin=stdin,
         )
 
     def evaluate(self, sources: Mapping[str, bytes]) -> ProcessResult:

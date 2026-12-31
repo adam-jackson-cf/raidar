@@ -99,6 +99,7 @@ RAIDAR_PACKAGES: dict[str, frozenset[str]] = {
             "code_quality",
             "verification_effort",
             "resource_usage",
+            "sustainability",
             "judge",
         }
     ),

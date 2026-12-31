@@ -59,6 +59,7 @@ from raidar.evaluation.analysis.sources import read_lock
 from raidar.evaluation.review.quality.labels import JevAudit
 from raidar.evaluation.review.quality.sources import ExperimentInfo, TrialSource
 from raidar.scoring.framework.builtin_manifests import CODE_QUALITY, CORRECTNESS
+from raidar.scoring.framework.observations import ObservationBuffer
 from raidar.scoring.framework.result import (
     AssessResult,
     AssessStatus,
@@ -112,13 +113,11 @@ def _digest(*parts: object) -> str:
     return hashlib.sha256("synthetic|".join(map(str, parts)).encode()).hexdigest()
 
 
-@dataclass
-class _Trial:
+@dataclass(kw_only=True)
+class _Trial(ObservationBuffer):
     arm: str
     attempt: int
     rng: random.Random
-    observations: list[Observation] = field(default_factory=list)
-    evidence: list[Evidence] = field(default_factory=list)
     correctness: list[Observation] = field(default_factory=list)
 
     @property
@@ -127,11 +126,6 @@ class _Trial:
 
     def snapshot(self, checkpoint: str) -> str:
         return _digest(EXPERIMENT, self.trial_id, checkpoint)
-
-    def ok(self, metric: str, subject: str, value: float) -> None:
-        self.observations.append(
-            Observation(metric=metric, subject=subject, status=AssessStatus.OK, value=value)
-        )
 
     def item(self, metric: str, subject: str, kind: str, span: Span, message: str) -> None:
         path = self.rng.choice(_FILES)

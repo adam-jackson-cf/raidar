@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from decimal import Decimal
 
 from raidar.scoring.code_quality.checkpoint import CheckpointMeasure, Gap
 from raidar.scoring.code_quality.evidence import (
@@ -24,9 +23,9 @@ from raidar.scoring.code_quality.evidence import (
 from raidar.scoring.code_quality.parity import CASE_EXCLUDED
 from raidar.scoring.code_quality.transition import TransitionMeasure
 from raidar.scoring.framework.inventory import FileRole
+from raidar.scoring.framework.observations import ObservationBuffer
 from raidar.scoring.framework.result import (
     AssessStatus,
-    Evidence,
     Exclusion,
     Observation,
     transition_subject,
@@ -38,26 +37,8 @@ NO_RUN_EVIDENCE = "no_g_run_evidence"
 
 
 @dataclass
-class ObservationSet:
-    observations: list[Observation] = field(default_factory=list)
-    evidence: list[Evidence] = field(default_factory=list)
-    exclusions: list[Exclusion] = field(default_factory=list)
-    exact: dict[tuple[str, str], Decimal] = field(default_factory=dict)
+class ObservationSet(ObservationBuffer):
     files: FileDigests = field(default_factory=FileDigests)
-
-    def ok(self, metric: str, subject: str, value: Decimal | int) -> None:
-        self.observations.append(
-            Observation(metric=metric, subject=subject, status=AssessStatus.OK, value=float(value))
-        )
-        self.exact[(metric, subject)] = Decimal(value)
-
-    def gap(self, metric: str, subject: str, gap: Gap) -> None:
-        self.observations.append(
-            Observation(metric=metric, subject=subject, status=gap.status, reason=gap.reason)
-        )
-
-    def by_metric(self, metric: str) -> list[Observation]:
-        return [item for item in self.observations if item.metric == metric]
 
 
 def _exclusions(observations: ObservationSet, measure: CheckpointMeasure) -> None:

@@ -17,13 +17,15 @@ from raidar.grading.bundle import (
     VerifierStepSpec,
     write_bundle,
 )
-from raidar.grading.models import CaseGroup, CaseResult, CaseStatus, VerifierGrade
+from raidar.grading.coverage.store import COVERAGE_KIND, SCHEMA_VERSION, coverage_path
+from raidar.grading.models import CaseGroup, CaseResult, CaseStatus, ParityVerdict, VerifierGrade
 from raidar.grading.records import (
     BundleRef,
     CoverageRef,
     GraderRef,
     SnapshotRef,
     StepRecord,
+    coverage_identity,
     step_record_dir,
     stored_snapshot_path,
     write_step_record,
@@ -33,12 +35,11 @@ from raidar.scoring.framework.inventory import FileRole
 from raidar.scoring.framework.manifest import (
     Direction,
     EvidenceInput,
-    Exactness,
     MetricLevel,
     MetricSpec,
     MetricType,
+    NativeMetricBuilder,
     ScorerManifest,
-    Tier,
 )
 from raidar.scoring.framework.registry import ScorerRegistration, ScorerRegistry
 from raidar.scoring.framework.rescore import AssessmentRecord, AssessOptions, assess
@@ -430,15 +431,8 @@ def _metric(
     metric_type: MetricType,
     inputs: tuple[EvidenceInput, ...] = (),
 ) -> MetricSpec:
-    return MetricSpec(
-        inputs=inputs,
-        id=metric_id,
-        description=f"fake {metric_id}",
-        level=level,
-        type=metric_type,
-        direction=Direction.HIGHER_BETTER,
-        tier=Tier.DETERMINISTIC,
-        exactness=Exactness.NATIVE,
+    return NativeMetricBuilder(level, Direction.HIGHER_BETTER, inputs).metric(
+        metric_id, f"fake {metric_id}", metric_type
     )
 
 
@@ -608,3 +602,35 @@ def fake_registry() -> ScorerRegistry:
             ),
         ]
     )
+
+
+def write_offline_coverage_entry(
+    store_root: Path,
+    step: StepInputs,
+    parity: ParityVerdict,
+    fork: dict[str, Any] | None,
+    *,
+    record_dir: Path | None = None,
+) -> None:
+    """Write a schema-valid offline coverage record into ``store_root`` for ``step``."""
+    assert step.record is not None
+    identity = coverage_identity(step.record, record_dir)
+    path = coverage_path(
+        store_root,
+        step.record.bundle.digest,
+        step.record.step,
+        step.record.snapshot.digest,
+        identity=identity,
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "kind": COVERAGE_KIND,
+        "schema_version": SCHEMA_VERSION,
+        "identity": identity,
+        "step": step.record.step,
+        "snapshot_digest": step.record.snapshot.digest,
+        "parity": parity.model_dump(mode="json"),
+        "differences": [],
+        "fork": fork,
+    }
+    path.write_text(json.dumps(payload, sort_keys=True), encoding="utf-8")

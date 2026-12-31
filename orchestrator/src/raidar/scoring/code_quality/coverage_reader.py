@@ -23,8 +23,6 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from raidar.grading.coverage.store import read_offline_coverage
-from raidar.grading.records import StepRecord, coverage_identity
 from raidar.scoring.code_quality.checkpoint import Gap
 from raidar.scoring.code_quality.lineage_models import RegressionRunEvidence
 from raidar.scoring.code_quality.parity import fork_runs, parity_source, reconcile
@@ -33,12 +31,10 @@ from raidar.scoring.code_quality.transition import (
     PARITY_FAILED,
     RunEvidences,
     in_trial_run_evidence,
-    verifier_record_dir,
 )
 from raidar.scoring.framework.context import StepInputs
+from raidar.scoring.framework.coverage import OFFLINE_NOT_PRODUCED, read_step_offline_coverage
 from raidar.scoring.framework.result import AssessStatus
-
-OFFLINE_NOT_PRODUCED = "offline_coverage_not_produced"
 
 
 @dataclass
@@ -49,18 +45,8 @@ class CoverageReader:
     missing: list[str] = field(default_factory=list)
     excluded: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
-    def _stored_evidence(self, step: StepInputs, record: StepRecord) -> RunEvidences | Gap:
-        stored = (
-            read_offline_coverage(
-                self.store_root,
-                record.bundle.digest,
-                record.step,
-                record.snapshot.digest,
-                identity=coverage_identity(record, verifier_record_dir(step)),
-            )
-            if self.store_root is not None
-            else None
-        )
+    def _stored_evidence(self, step: StepInputs) -> RunEvidences | Gap:
+        stored = read_step_offline_coverage(step, self.store_root)
         if stored is None:
             self.missing.append(step.step)
             return Gap(
@@ -89,7 +75,7 @@ class CoverageReader:
         record = step.record
         if record is None or record.coverage.enabled:
             return in_trial_run_evidence(step)
-        return self._stored_evidence(step, record)
+        return self._stored_evidence(step)
 
     def run_evidence(self, step: StepInputs) -> RunEvidences | Gap:
         found = self._evidence(step)

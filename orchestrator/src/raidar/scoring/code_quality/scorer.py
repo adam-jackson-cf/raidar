@@ -34,12 +34,10 @@ call graph (H) starts from, as the fork's environment formats it (for example
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from decimal import Decimal
 from pathlib import Path
 
-from raidar.scoring.code_quality.arithmetic import mean
 from raidar.scoring.code_quality.checkpoint import CheckpointMeasure, Gap, measure_checkpoint
 from raidar.scoring.code_quality.coverage_reader import CoverageReader
 from raidar.scoring.code_quality.measurement import ToolEnvironment, provisioned_environment
@@ -53,11 +51,14 @@ from raidar.scoring.code_quality.transition import measure_transitions
 from raidar.scoring.framework.builtin_manifests import CODE_QUALITY
 from raidar.scoring.framework.context import AssessContext, statused_result
 from raidar.scoring.framework.manifest import ScorerManifest, SdkModel
+from raidar.scoring.framework.observations import (
+    StoreAwaitingScorer,
+    first_status,
+    problem_mean as problem_mean,
+)
 from raidar.scoring.framework.result import (
-    TRAJECTORY_SUBJECT,
     AssessResult,
     AssessStatus,
-    Observation,
     Provenance,
 )
 
@@ -68,55 +69,12 @@ _PROBLEM_METRICS = {
     "problem_rework": "rework",
     "problem_regression": "regression",
 }
-_STATUS_PRECEDENCE = (
-    AssessStatus.ERROR,
-    AssessStatus.INELIGIBLE,
-    AssessStatus.UNAVAILABLE,
-    AssessStatus.INSUFFICIENT_EVIDENCE,
-    AssessStatus.UNSUPPORTED,
-    AssessStatus.NOT_APPLICABLE,
-)
 
 
 class CodeQualityConfig(SdkModel):
     """Scorer config: the call graph's entrypoint (fork ``format_entry_file`` output)."""
 
     entry_file: str | None = None
-
-
-def _first_status(statuses: Iterable[AssessStatus]) -> AssessStatus:
-    present = set(statuses)
-    return next(status for status in _STATUS_PRECEDENCE if status in present)
-
-
-def problem_mean(
-    metric: str, component: Sequence[Observation], exact: Mapping[tuple[str, str], Decimal]
-) -> Observation:
-    """The fork's problem-level component: the mean over every subject, or why not."""
-    missing = [item for item in component if item.status is not AssessStatus.OK]
-    if not component:
-        return Observation(
-            metric=metric,
-            subject=TRAJECTORY_SUBJECT,
-            status=AssessStatus.NOT_APPLICABLE,
-            reason="a single-checkpoint problem has no transitions",
-        )
-    if missing:
-        # A subject that is only not_applicable (an unreached checkpoint) still leaves
-        # the problem-level mean unmeasured: that is unavailable, never the
-        # not_applicable a one-checkpoint problem's R and G report.
-        status = _first_status(item.status for item in missing)
-        return Observation(
-            metric=metric,
-            subject=TRAJECTORY_SUBJECT,
-            status=AssessStatus.UNAVAILABLE if status is AssessStatus.NOT_APPLICABLE else status,
-            reason="no value for "
-            + "; ".join(f"{item.subject} ({item.status.value})" for item in missing),
-        )
-    value = mean([exact[(item.metric, item.subject)] for item in component])
-    return Observation(
-        metric=metric, subject=TRAJECTORY_SUBJECT, status=AssessStatus.OK, value=float(value)
-    )
 
 
 def _provenance(measures: Sequence[CheckpointMeasure]) -> Provenance:
@@ -140,7 +98,7 @@ def _result(observations: ObservationSet, measures: Sequence[CheckpointMeasure])
             exclusions=tuple(observations.exclusions),
             provenance=_provenance(measures),
         )
-    status = _first_status(item.status for item in items)
+    status = first_status(item.status for item in items)
     reason = next(item.reason for item in items if item.status is status)
     return AssessResult(
         status=status,
@@ -151,21 +109,15 @@ def _result(observations: ObservationSet, measures: Sequence[CheckpointMeasure])
 
 
 @dataclass
-class CodeQualityScorer:
+class CodeQualityScorer(StoreAwaitingScorer):
     """Observation-only scorer; the tool environment is provisioned on first use."""
 
     tools_factory: Callable[[], ToolEnvironment] = provisioned_environment
-    store_root: Path | None = None
     _tools: ToolEnvironment | None = field(default=None, init=False, repr=False)
-    _missing: list[str] = field(default_factory=list, init=False, repr=False)
 
     @property
     def manifest(self) -> ScorerManifest:
         return CODE_QUALITY
-
-    def awaiting_answers(self) -> bool:
-        """True when a deferred step's offline coverage run was not produced yet."""
-        return bool(self._missing)
 
     def _environment(self) -> ToolEnvironment:
         if self._tools is None:

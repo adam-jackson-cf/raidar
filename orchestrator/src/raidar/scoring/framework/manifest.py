@@ -9,6 +9,7 @@ Metrics (``raidar.scoring.framework.metrics``).
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import Self
 
@@ -188,3 +189,32 @@ class ScorerManifest(SdkModel):
 
     def digest(self) -> str:
         return digest_json(self.definition())
+
+
+@dataclass(frozen=True)
+class NativeMetricBuilder:
+    """Declares deterministic, native metrics of one level."""
+
+    level: MetricLevel
+    direction: Direction = Direction.LOWER_BETTER
+    inputs: tuple[EvidenceInput, ...] = ()
+
+    def metric(
+        self,
+        metric_id: str,
+        description: str,
+        metric_type: MetricType,
+        direction: Direction | None = None,
+        unit: str | None = None,
+    ) -> MetricSpec:
+        return MetricSpec(
+            id=metric_id,
+            description=description,
+            level=self.level,
+            type=metric_type,
+            direction=self.direction if direction is None else direction,
+            tier=Tier.DETERMINISTIC,
+            exactness=Exactness.NATIVE,
+            unit=unit,
+            inputs=self.inputs,
+        )

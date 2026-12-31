@@ -20,12 +20,14 @@ from raidar.scoring.framework.registry import (
     tool_lock_for,
     tool_versions,
 )
+from raidar.scoring.sustainability.manifest import SUSTAINABILITY
 from raidar.scoring.verification_effort.manifest import VERIFICATION_EFFORT
 from raidar_contract.canonical import digest_json
 
 REGISTERED_MANIFESTS = (
     *BUILTIN_MANIFESTS,
     VERIFICATION_EFFORT,
+    SUSTAINABILITY,
 )
 
 BUILTIN_IMPLEMENTATIONS: dict[str, str] = {
@@ -33,6 +35,7 @@ BUILTIN_IMPLEMENTATIONS: dict[str, str] = {
     "code-quality@9": "raidar.scoring.code_quality:code_quality_scorer",
     "resource-usage@8": "raidar.scoring.resource_usage:resource_usage_scorer",
     "verification-effort@1": "raidar.scoring.verification_effort:verification_effort_scorer",
+    "sustainability@1": "raidar.scoring.sustainability:sustainability_scorer",
 }
 # Scorers bound to the assessment store at rescore time.
 BUILTIN_STORE_IMPLEMENTATIONS: dict[str, str] = {
@@ -45,6 +48,8 @@ BUILTIN_STORE_IMPLEMENTATIONS: dict[str, str] = {
     # coverage pass, which ``raidar assess --rescore`` makes into the store
     # (raidar.grading.coverage.offline).
     "code-quality@9": "raidar.scoring.code_quality:code_quality_scorer_for_store",
+    # sustainability reads the same offline coverage runs for deferred steps' CRAP metrics.
+    "sustainability@1": "raidar.scoring.sustainability:sustainability_scorer_for_store",
 }
 # Config keys a scorer takes from the problem unless the experiment sets them.
 BUILTIN_PROBLEM_CONFIG: dict[str, tuple[str, ...]] = {

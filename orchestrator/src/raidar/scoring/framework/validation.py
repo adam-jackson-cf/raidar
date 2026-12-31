@@ -90,7 +90,7 @@ def _subject_steps(ctx: AssessContext, subject: str) -> list[StepInputs]:
     return [ctx.step(name) for name in reversed(names)]
 
 
-def _line_count(data: bytes) -> int:
+def line_count(data: bytes) -> int:
     return data.count(b"\n") + (1 if data and not data.endswith(b"\n") else 0)
 
 
@@ -105,7 +105,7 @@ def _evidence_problem(base: Path, item: Evidence) -> str | None:
     data = load_bytes(path)
     if hashlib.sha256(data).hexdigest() != item.sha256:
         return "sha256 does not match the file"
-    lines = _line_count(data)
+    lines = line_count(data)
     last = max(max(span.line, span.end_line or span.line) for span in item.spans)
     if last > lines:
         return f"span line {last} is past the end of the file ({lines} lines)"

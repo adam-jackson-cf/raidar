@@ -66,10 +66,10 @@
       },
       "scorer": {
         "correctness@10": {
-          "digest": "fe0c3946ccebebcfad1b89679e9ebbb71cb6a30ecd1f8f91b0ac266ba6c67ad9",
+          "digest": "a68a576e27cdb3cc537faca29c44b38335500fc1226e7071f7903cc467eba39d",
           "metadata": {
             "implementation": "raidar.scoring.correctness:correctness_scorer",
-            "implementation_digest": "b1c1227c035f6f16c8119fe62e455553265002eaa2f77cf8fdb2be0e63eb508e",
+            "implementation_digest": "72021fbc194fff7f3023028247a0d55e784ddeaab19ca41f4ab1e21cdde0dcdf",
             "manifest": {
               "description": "Reference-solvable SCB success and raw SCB verdicts per checkpoint and trajectory.",
               "evidence_required": [
@@ -283,7 +283,7 @@
     },
     "tools": {}
   },
-  "document_sha256": "b1a765dfc1c0d94f7e69b9be1e092d71a5a4c589e66a1bde445310680e53e772",
+  "document_sha256": "333c523a7859d40ae384327512ca64c2a917204be064c162e1c20b1ccdeebfa0",
   "execution": {
     "arms": {
       "baseline": {
@@ -1917,7 +1917,7 @@
   },
   "sections": {
     "analysis": "59bfabf9aa8be2bb5ceb15f67d7b3cee206ddd8a9f4450fb0b815f0045ec5eb6",
-    "assessment": "8230275a49130ab8425eba9d74f1f65d8145f7fcd44f417660fdf0835ea82168",
+    "assessment": "22d87ac66e10813fe855247c9eeee64e8c481b96243bc37a2135a7af9ec3bf92",
     "execution": "a5c2454908ff179c9f5a59916e105279a168bf149fef4be40de26074fe50d986",
     "toolchain": "320627de9098fb9aef7436702b40e290caa7810e8f9ad33c94219d67ad57c82d"
   },

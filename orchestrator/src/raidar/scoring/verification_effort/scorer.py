@@ -10,6 +10,7 @@ steps and totals over the gated steps. A trajectory without a ``gate/1`` record 
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 
 from raidar.grading.models import VerifierGrade
@@ -17,29 +18,23 @@ from raidar.grading.pre_fix.store import read_pre_fix_grade
 from raidar.grading.records import grading_identity
 from raidar.scoring.framework.context import AssessContext
 from raidar.scoring.framework.manifest import ScorerManifest
+from raidar.scoring.framework.observations import StoreAwaitingScorer
 from raidar.scoring.framework.result import AssessResult
 from raidar.scoring.verification_effort.assess import assess_trajectory
 from raidar.scoring.verification_effort.grades import GradeReader
 from raidar.scoring.verification_effort.manifest import VERIFICATION_EFFORT
 
 
-class VerificationEffortScorer:
+@dataclass
+class VerificationEffortScorer(StoreAwaitingScorer):
     """Deterministic scorer over each step's ``gate/1`` record."""
-
-    def __init__(self, store_root: Path | None = None) -> None:
-        self._store_root = store_root
-        self._missing: list[str] = []
 
     @property
     def manifest(self) -> ScorerManifest:
         return VERIFICATION_EFFORT
 
-    def awaiting_answers(self) -> bool:
-        """True when a pre-fix snapshot was not graded yet (a later rescore completes it)."""
-        return bool(self._missing)
-
     def _reader(self, ctx: AssessContext) -> GradeReader | None:
-        root = self._store_root
+        root = self.store_root
         if root is None:
             return None
         records = {step.step: step.record for step in ctx.steps}
