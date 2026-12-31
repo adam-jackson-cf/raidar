@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +29,27 @@ from raidar_contract.agent_records import SessionAudit, Tokens, source_record
 HARNESS = "opencode"
 STREAM_FILE = "opencode.txt"
 STORE_DIR = "opencode"
+DEFAULT_PROVIDER_NAME = "local_openai"
+DEFAULT_LOCAL_API_KEY = "local-dummy-key"
+OPENCODE_BASE_URL_ENV = "OPENCODE_BASE_URL"
+OPENCODE_API_KEY_ENV = "OPENCODE_API_KEY"
+OPENCODE_UPSTREAM_MODEL_ENV = "OPENCODE_UPSTREAM_MODEL"
+OPENAI_API_KEY_ENV = "OPENAI_API_KEY"
+OPENAI_BASE_URL_ENV = "OPENAI_BASE_URL"
+
+
+def resolve_opencode_base_url(
+    get_env: Callable[[str], str | None],
+    *,
+    explicit: str | None = None,
+) -> str | None:
+    """Resolve an OpenAI-compatible base URL from explicit config or environment."""
+    value = (
+        explicit or get_env(OPENCODE_BASE_URL_ENV) or get_env(OPENAI_BASE_URL_ENV) or ""
+    ).strip()
+    return value or None
+
+
 STREAM_TYPES = frozenset(
     {"step_start", "step_finish", "text", "reasoning", "tool_use", "user", "error"}
 )

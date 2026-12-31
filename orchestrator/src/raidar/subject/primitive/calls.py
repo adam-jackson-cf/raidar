@@ -33,11 +33,10 @@ from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import Any, Protocol
 
-from harbor.environments.base import ExecResult
 from pydantic import JsonValue
 
 # The environment interfaces every primitive and workflow types its container with.
-from raidar.contract.sandbox import Sandbox as Sandbox, Shell as Shell
+from raidar.contract.sandbox import ExecOutput, Sandbox as Sandbox, Shell as Shell
 from raidar.subject.primitive.payload.supervise import (
     BASE_PATH,
     MAX_TIMEOUT_S,
@@ -120,7 +119,7 @@ async def trusted_exec(
     *,
     user: str | int | None = None,
     timeout_sec: float | None = None,
-) -> ExecResult:
+) -> ExecOutput:
     """One command through the environment; a transport failure raises ``TransportError``."""
     try:
         return await environment.exec(
@@ -797,7 +796,7 @@ class CallRunner:
 
     async def _execute(
         self, call_dir: str, context_text: str, spec: Mapping[str, Any], timeout_s: float
-    ) -> ExecResult:
+    ) -> ExecOutput:
         environment = self.environment
         try:
             await _root(environment, f"mkdir -m 0755 {_q(call_dir)}")
@@ -819,7 +818,7 @@ class CallRunner:
             )
             raise
 
-    def _record(self, launch: _Launch, output: ExecResult) -> CallResult:
+    def _record(self, launch: _Launch, output: ExecOutput) -> CallResult:
         sequence, package, primitive = launch.sequence, launch.package, launch.primitive
         environ, spec = launch.environ, launch.spec
         result = _parse_result(output.stdout or "")

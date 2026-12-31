@@ -11,10 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from harbor.models.task.config import EnvironmentConfig as TaskEnvironmentConfig
-from harbor.models.trial.config import TrialConfig
-from harbor.trial.trial import Trial
-
+from raidar.contract.harbor_backend import require_harbor
 from raidar.contract.source_digest import (
     SOURCE_DIGEST_SCHEME,
     contract_sources,
@@ -67,11 +64,20 @@ def setup_limit(override: float | None) -> float:
     This is the arm's override, else Harbor's own default, so H5 always has a limit to measure
     against.
     """
-    return float(Trial._AGENT_SETUP_TIMEOUT_SEC if override is None else override)
+    if override is not None:
+        return float(override)
+    require_harbor("Harbor job setup limits")
+    from harbor.trial.trial import Trial
+
+    return float(Trial._AGENT_SETUP_TIMEOUT_SEC)
 
 
 def effective_limits(plan: ExperimentPlan) -> dict[str, Any]:
     """The per-phase timeouts (seconds) trials run with: as configured, before multipliers."""
+    require_harbor("Harbor effective limits")
+    from harbor.models.task.config import EnvironmentConfig as TaskEnvironmentConfig
+    from harbor.models.trial.config import TrialConfig
+
     defaults = TrialConfig.model_fields
     multipliers = {
         name: defaults[name].default

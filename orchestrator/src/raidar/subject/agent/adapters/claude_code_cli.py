@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import override
+from typing import TYPE_CHECKING, override
 
-from harbor.agents.base import BaseAgent
-
+from raidar.contract.harbor_backend import require_harbor
 from raidar.subject.agent.adapters.claude_auth import (
     CLAUDE_AUTH_MODE_ENV,
     VALID_CLAUDE_AUTH_MODES,
@@ -14,11 +13,13 @@ from raidar.subject.agent.adapters.claude_auth import (
     is_keychain_auth_enabled,
     resolve_claude_auth,
 )
-from raidar.subject.agent.adapters.isolated_claude import IsolatedClaudeCode
 from raidar.subject.agent.config import AgentSpec
 from raidar.subject.agent.protocol import normalize_auth_mode
 
 from .harbor_cli import HarborCliAdapter, SupportedModelProfile
+
+if TYPE_CHECKING:
+    from harbor.agents.base import BaseAgent
 
 
 class ClaudeCodeCliAdapter(HarborCliAdapter):
@@ -49,6 +50,9 @@ class ClaudeCodeCliAdapter(HarborCliAdapter):
     @classmethod
     @override
     def native_agent_class(cls) -> type[BaseAgent]:
+        require_harbor("Claude Code native Harbor agent")
+        from raidar.subject.agent.adapters.isolated_claude import IsolatedClaudeCode
+
         return IsolatedClaudeCode
 
     def __init__(self, config: AgentSpec) -> None:

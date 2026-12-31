@@ -21,7 +21,7 @@ from __future__ import annotations
 import base64
 import json
 import shlex
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal, override
@@ -37,6 +37,12 @@ from raidar.subject.agent.adapters.instructions import (
     place_instructions_command,
 )
 from raidar.subject.agent.adapters.opencode_audit import (
+    DEFAULT_LOCAL_API_KEY,
+    OPENAI_API_KEY_ENV,
+    OPENAI_BASE_URL_ENV,
+    OPENCODE_API_KEY_ENV,
+    OPENCODE_BASE_URL_ENV,
+    OPENCODE_UPSTREAM_MODEL_ENV,
     STORE_DIR,
     STREAM_FILE,
     is_sole_bun_shutdown_epipe,
@@ -44,6 +50,7 @@ from raidar.subject.agent.adapters.opencode_audit import (
     opencode_session_audit,
     opencode_turn_usage,
     parse_terminal_stdout_event,
+    resolve_opencode_base_url,
     scan_opencode_provider_events,
     strip_bun_shutdown_epipe,
 )
@@ -57,16 +64,9 @@ from raidar.subject.agent.protocol import (
 )
 from raidar.subject.agent.records import Credentials, StatePath
 
-DEFAULT_PROVIDER_NAME = "local_openai"
-DEFAULT_LOCAL_API_KEY = "local-dummy-key"
 DEFAULT_CONTEXT_LIMIT = 131072
 DEFAULT_OUTPUT_LIMIT = 16384
 DEFAULT_PROVIDER_NPM = "@ai-sdk/openai-compatible"
-OPENCODE_BASE_URL_ENV = "OPENCODE_BASE_URL"
-OPENCODE_API_KEY_ENV = "OPENCODE_API_KEY"
-OPENCODE_UPSTREAM_MODEL_ENV = "OPENCODE_UPSTREAM_MODEL"
-OPENAI_API_KEY_ENV = "OPENAI_API_KEY"
-OPENAI_BASE_URL_ENV = "OPENAI_BASE_URL"
 MANAGED_CONFIGS = ("/etc/opencode/opencode.json", "/etc/opencode/config.json")
 USER_SKILLS = '"$HOME/.config/opencode/skills"'
 SYSTEM_SKILLS = "/etc/opencode/skills"
@@ -79,18 +79,6 @@ FIXED_ENVIRONMENT = {
 
 class OpenCodeIsolationError(IsolationError):
     """The container or agent config would let host settings reach OpenCode."""
-
-
-def resolve_opencode_base_url(
-    get_env: Callable[[str], str | None],
-    *,
-    explicit: str | None = None,
-) -> str | None:
-    """Resolve an OpenAI-compatible base URL from explicit config or environment."""
-    value = (
-        explicit or get_env(OPENCODE_BASE_URL_ENV) or get_env(OPENAI_BASE_URL_ENV) or ""
-    ).strip()
-    return value or None
 
 
 class IsolatedOpenCodeOptions(OpenCodeOptions):

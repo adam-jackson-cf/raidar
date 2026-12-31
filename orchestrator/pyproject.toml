@@ -5,7 +5,6 @@ description = "Agentic evaluation system orchestrator for testing model/harness 
 requires-python = ">=3.12"
 dependencies = [
     "pydantic>=2.0",
-    "pydantic-settings>=2.0",
     "pyyaml>=6.0",
     # PEP 508/440 parsing of the requirements a graded submission declares (FCR-007).
     "packaging>=24.0",
@@ -13,24 +12,18 @@ dependencies = [
     "uv==0.13.7",
     "click>=8.0",
     "python-dotenv>=1.2.2",
-    "aiohttp>=3.13.5",
-    "requests>=2.33.0",
-    "urllib3>=2.7.0",
+    "jsonschema>=4.0",
+]
+
+[project.optional-dependencies]
+harbor = [
     # Harbor is exact-pinned (reboot plan task 0.2); upgrade only via a spike that
     # reruns the Phase 0 checks.
     "harbor==0.23.0",
     # LiteLLM is a transitive Harbor dependency; AGENTS.md requires an exact,
     # known-safe pin (never 1.82.7 or 1.82.8).
     "litellm==1.102.2",
-    "jsonschema>=4.0",
-    # The portable contract (one implementation: a path dependency, never published from here).
-    "raidar-contract==2.0.0",
-    # Code-quality snapshot analysis parses submitted source files (scoring/code_quality/snapshot_tool/parser.py).
-    "tree-sitter==0.25.2",
-    "tree-sitter-language-pack==0.13.0",
 ]
-
-[project.optional-dependencies]
 dev = [
     "pytest>=9.0.3",
     "pytest-asyncio>=0.23",
@@ -42,9 +35,10 @@ dev = [
     "pip-audit==2.9.0",
     "import-linter>=2.0",
     # code-quality@1 tool-env modules are imported in-process by the tests. These
-    # pins and the tree-sitter pins above equal the Python pack tool lock's
-    # scb-python-quality entry (a test enforces it); production measurement uses
-    # the lazily provisioned tool env.
+    # pins equal the Python pack tool lock's scb-python-quality entry (a test
+    # enforces it); production measurement uses the lazily provisioned tool env.
+    "tree-sitter==0.25.2",
+    "tree-sitter-language-pack==0.13.0",
     "networkx==3.6.1",
     "radon==6.0.1",
     "types-PyYAML==6.0.12.20261030",
@@ -64,16 +58,19 @@ scorer = "raidar.scoring.catalog.builtin:scorer_resolver"
 required-version = ">=0.13.7"
 exclude-newer = "7 days"
 
-[tool.uv.sources]
-raidar-contract = { path = "../contract", editable = true }
-
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/raidar"]
-dev-mode-dirs = ["src"]
+dev-mode-dirs = ["src", "../contract/src"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/raidar", "pyproject.toml", "hatch_build.py"]
+
+[tool.hatch.build.hooks.custom]
+path = "hatch_build.py"
 
 [tool.ruff]
 line-length = 100
@@ -188,8 +185,8 @@ precision = 2
 # Integrated fast-only measurement after the test-suite refactor, floored to hundredths.
 # Ratchet each floor up after every accepted change; never lower it.
 [tool.raidar.coverage]
-line_floor = 99.55
-branch_floor = 98.81
+line_floor = 99.57
+branch_floor = 98.86
 
 [tool.mypy]
 python_version = "3.12"

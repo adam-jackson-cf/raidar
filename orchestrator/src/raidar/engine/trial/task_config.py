@@ -5,8 +5,7 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-from harbor.models.task.config import ArtifactConfig, TaskConfig
-
+from raidar.contract.harbor_backend import require_harbor
 from raidar.contract.snapshot import app_artifact_config
 from raidar.contract.trial import ProgressionRule
 from raidar.engine.trial.network import restrict_trial_network
@@ -20,6 +19,9 @@ def configure_trial_task(
     Every step gets the lab's current ``/app`` artifact (its exclude list grows without
     re-importing a problem, e.g. when a workflow's own state was added to it).
     """
+    require_harbor("Harbor task configuration")
+    from harbor.models.task.config import ArtifactConfig, TaskConfig
+
     path = task_dir / "task.toml"
     config = TaskConfig.model_validate_toml(path.read_text())
     by_name = {step.name: step for step in config.steps or []}

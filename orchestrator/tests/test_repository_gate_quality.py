@@ -217,6 +217,7 @@ def _add_inventory_policy_canaries(repository: Path, paths: list[str]) -> dict[s
         "orchestrator/pyproject.toml",
         "orchestrator/uv.lock",
         "contract/pyproject.toml",
+        "contract/uv.lock",
         "package.json",
         "package-lock.json",
     ):

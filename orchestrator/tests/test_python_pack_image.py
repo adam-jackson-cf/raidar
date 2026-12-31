@@ -515,6 +515,39 @@ def test_pack_commands_report_the_audit_and_fail_cleanly(
     assert "docker build" in failed.output
 
 
+def test_pack_build_and_audit_report_missing_harbor_extra(
+    monkeypatch: pytest.MonkeyPatch, docker_target_offline: None
+) -> None:
+    from raidar.contract.harbor_backend import HarborUnavailableError
+
+    spec = load_pack_spec()
+    label = image_lock_hash(spec)
+    runner = CliRunner()
+    monkeypatch.setattr("raidar.cli.pack.load_runtime_pack", lambda runtime: spec)
+    monkeypatch.setattr(
+        image_module,
+        "harbor_version_command",
+        lambda _pin: (_ for _ in ()).throw(HarborUnavailableError("pack audit")),
+    )
+    monkeypatch.setattr(
+        image_module,
+        "run_docker",
+        FakeDocker(present=False, audit=_clean_audit(spec), label=label),
+    )
+    no_harbor_build = runner.invoke(main, ["pack", "build", "python"])
+    assert no_harbor_build.exit_code == 1
+    assert "raidar[harbor]" in no_harbor_build.output
+
+    monkeypatch.setattr(
+        image_module,
+        "run_docker",
+        FakeDocker(present=True, audit=_clean_audit(spec), label=label),
+    )
+    no_harbor_audit = runner.invoke(main, ["pack", "audit", "python"])
+    assert no_harbor_audit.exit_code == 1
+    assert "raidar[harbor]" in no_harbor_audit.output
+
+
 @pytest.mark.parametrize("name", ["main", " main "])
 def test_an_entry_file_name_becomes_a_snapshot_relative_path(name: str) -> None:
     spec = load_pack_spec()

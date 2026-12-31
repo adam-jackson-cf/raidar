@@ -20,8 +20,7 @@ from raidar.engine.target.config import (
 from raidar.engine.target.guard import TargetGuard, TargetLostError
 from raidar.engine.target.health import docker_facts, ensure_target
 from raidar.engine.target.job import JobTarget
-from raidar.engine.trial.cleanup import reap_project
-from raidar.engine.trial.environment import trial_project_name
+from raidar.engine.trial.cleanup import reap_project, trial_project_name
 from raidar.grading.sandbox import sweep_grader_orphans
 
 

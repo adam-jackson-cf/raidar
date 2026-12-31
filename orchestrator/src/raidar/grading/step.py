@@ -25,11 +25,12 @@ import time
 from collections.abc import Mapping
 from dataclasses import dataclass, fields
 from pathlib import Path
-from typing import Any, Literal, Protocol
-
-from harbor.models.trial.paths import TrialPaths
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from raidar.contract.sandbox import Shell
+
+if TYPE_CHECKING:
+    from harbor.models.trial.paths import TrialPaths
 from raidar.contract.snapshot import (
     APP_ARTIFACT_DESTINATION,
     APP_SOURCE,

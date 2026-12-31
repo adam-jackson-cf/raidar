@@ -918,18 +918,13 @@ def static_findings(paths: list[str]) -> list[str]:
     )
     installers = maintained_installers(sources)
     installers["Makefile"] = setup_command
-    projects = {
-        path: (ROOT / path).read_text()
-        for path in ("orchestrator/pyproject.toml", "contract/pyproject.toml")
-    }
+    readme = {"README.md": (ROOT / "README.md").read_text()}
+    contract = {"contract/pyproject.toml": (ROOT / "contract/pyproject.toml").read_text()}
     return [
         *dependency_inventory_findings(project_text, installers),
-        *install_guidance_findings(
-            {"README.md": (ROOT / "README.md").read_text()},
-            installers,
-            {"env-setup": setup_command},
-        ),
-        *lock_version_findings(projects, lock_text),
+        *install_guidance_findings(readme, installers, {"env-setup": setup_command}),
+        *lock_version_findings({"orchestrator/pyproject.toml": project_text}, lock_text),
+        *lock_version_findings(contract, (ROOT / "contract/uv.lock").read_text()),
         *prettier_version_findings(sources),
         *audit_pin_findings(project_text, lock_text),
     ]

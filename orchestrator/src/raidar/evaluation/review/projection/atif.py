@@ -16,9 +16,9 @@ import ast
 import re
 from pathlib import Path
 
-from harbor.models.trajectories import Step, ToolCall, Trajectory
 from pydantic import ValidationError
 
+from raidar.contract.atif import Step, ToolCall, Trajectory
 from raidar.contract.review import ReviewStatus
 from raidar.evaluation.review.projection.spans import SpanBuilder, SpanSpec, TextReader, to_ms
 

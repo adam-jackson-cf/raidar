@@ -16,11 +16,26 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parents[4]
-ORCHESTRATOR_ROOT = REPO_ROOT / "orchestrator"
 VAR_ENV = "RAIDAR_VAR"
 LAB_DIR = "lab"
 VAR_DIR = "var"
+
+
+def _detect_repo_root(source_file: Path | None = None, *, cwd: Path | None = None) -> Path:
+    """Locate the Raidar lab root: source checkout first, else nearest ancestor with ``lab/``."""
+    anchor = Path(__file__) if source_file is None else source_file
+    candidate = anchor.resolve().parents[4]
+    if (candidate / LAB_DIR).is_dir():
+        return candidate
+    start = (Path.cwd() if cwd is None else cwd).resolve()
+    for ancestor in (start, *start.parents):
+        if (ancestor / LAB_DIR).is_dir():
+            return ancestor
+    return start
+
+
+REPO_ROOT = _detect_repo_root(Path(__file__))
+ORCHESTRATOR_ROOT = REPO_ROOT / "orchestrator"
 
 
 def var_root(repo_root: Path = REPO_ROOT) -> Path:

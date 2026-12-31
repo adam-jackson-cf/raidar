@@ -14,20 +14,21 @@ compared with real arms.
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
-from harbor.models.trial.config import AgentConfig, TrialConfig
-
+from raidar.contract.harbor_backend import require_harbor
 from raidar.design.experiment.arm import ResolvedArm
 from raidar.subject.agent.config import HARBOR_AGENT_NAMES
 from raidar.subject.agent.definition import harbor_adapter
 from raidar.subject.environment.python.harness import harbor_agent_kwargs
 from raidar.subject.environment.python.image import image_lock_hash
 from raidar.subject.environment.python.pack_definition import PackSpec
-from raidar.subject.workflow.inner import INNER_KWARG, InnerAgentSpec
-from raidar.subject.workflow.runner import WorkflowRunner
 from raidar_contract.canonical import digest_json
 
+if TYPE_CHECKING:
+    from harbor.models.trial.config import AgentConfig
+
+INNER_KWARG = "inner_agent"
 AgentOverride = Literal["oracle", "nop"]
 AGENT_OVERRIDES: tuple[AgentOverride, ...] = ("oracle", "nop")
 
@@ -39,6 +40,9 @@ def effective_agent_timeout_s(agent_timeout_sec: int) -> float:
     ``agent_timeout_multiplier`` (their defaults here: Raidar sets neither), the same product the
     ``H4`` health check holds the phase to.
     """
+    require_harbor("Harbor agent timeout scaling")
+    from harbor.models.trial.config import TrialConfig
+
     fields = TrialConfig.model_fields
     scale = float(fields["timeout_multiplier"].default or 1.0)
     return (
@@ -90,6 +94,11 @@ def arm_agent_config(
     override: AgentOverride | None = None,
 ) -> AgentConfig:
     """Harbor agent config for an arm; raises ``HarnessPinError`` off the pack pin."""
+    require_harbor("Harbor arm agent configuration")
+    from harbor.models.trial.config import AgentConfig
+
+    from raidar.subject.workflow.runner import InnerAgentSpec, WorkflowRunner
+
     if override is not None:
         return AgentConfig(name=override, override_timeout_sec=float(agent_timeout_sec))
     agent = arm.agent

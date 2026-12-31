@@ -28,9 +28,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import yaml
-from harbor.models.task.config import ArtifactConfig, TaskConfig, VerifierEnvironmentMode
-from harbor.models.task.task import Task
 
+from raidar.contract.harbor_backend import load_harbor_task_models
 from raidar.contract.snapshot import app_artifact_config
 from raidar.design.problem.models import ProblemId
 from raidar.grading.bundle import (
@@ -73,7 +72,8 @@ class RewriteError(ValueError):
 
 
 def converted_steps(converted: Path) -> list[str]:
-    config = TaskConfig.model_validate_toml((converted / "task.toml").read_text())
+    _, task_config_cls, _, _ = load_harbor_task_models("Harbor task step inspection")
+    config = task_config_cls.model_validate_toml((converted / "task.toml").read_text())
     return [step.name for step in config.steps or []]
 
 
@@ -166,12 +166,15 @@ class ConversionTarget:
 def render_task(
     converted: Path, out: Path, target: ConversionTarget, specs: dict[str, str]
 ) -> None:
+    artifact_config_cls, task_config_cls, verifier_env_mode, task_cls = load_harbor_task_models(
+        "Harbor task rewriting"
+    )
     problem, steps = target.problem, target.steps
-    config = TaskConfig.model_validate_toml((converted / "task.toml").read_text())
+    config = task_config_cls.model_validate_toml((converted / "task.toml").read_text())
     by_name = {step.name: step for step in config.steps or []}
     out.mkdir(parents=True)
     env_fields = bind_task_environment(out / "environment", target.pack)
-    artifact = ArtifactConfig.model_validate(app_artifact_config())
+    artifact = artifact_config_cls.model_validate(app_artifact_config())
     if config.task is not None:
         config.task.name = problem.name
     config.metadata = {
@@ -181,7 +184,7 @@ def render_task(
     }
     config.environment.docker_image = env_fields["docker_image"]
     config.agent.user = AGENT_USER
-    config.verifier.environment_mode = VerifierEnvironmentMode.SHARED
+    config.verifier.environment_mode = verifier_env_mode.SHARED
     config.artifacts = []
     config.steps = [
         by_name[name].model_copy(update={"artifacts": [artifact], "min_reward": None})
@@ -196,7 +199,7 @@ def render_task(
         step_dir = out / "steps" / name
         step_dir.mkdir(parents=True)
         (step_dir / "instruction.md").write_bytes(specs[name].encode("utf-8"))
-    Task(out)  # Harbor must load what it will run.
+    task_cls(out)  # Harbor must load what it will run.
 
 
 def build_bundle(

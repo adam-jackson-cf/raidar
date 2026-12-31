@@ -35,14 +35,16 @@ import os
 import re
 from collections.abc import Callable, Mapping, Sequence, Set as AbstractSet
 from pathlib import Path
-from typing import Any, Protocol, cast
+from typing import TYPE_CHECKING, Any, Protocol, cast
 
-from harbor.environments.base import BaseEnvironment
-from harbor.models.agent.context import AgentContext
 from pydantic import JsonValue
 
 from raidar.subject.agent.records import Credentials, StatePath
 from raidar_contract.agent_records import Tokens
+
+if TYPE_CHECKING:
+    from harbor.environments.base import BaseEnvironment
+    from harbor.models.agent.context import AgentContext
 
 type JsonRecord = dict[str, JsonValue]
 """One JSON-lines row an audit parsed: a JSON object."""

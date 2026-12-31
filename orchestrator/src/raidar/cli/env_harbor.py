@@ -11,6 +11,7 @@ import click
 
 from raidar.cli.process import run_or_raise
 from raidar.cli.target_options import docker_selection, target_option
+from raidar.contract.harbor_backend import HARBOR_EXTRA_INSTALL, available_execution_backends
 from raidar.contract.paths import ORCHESTRATOR_ROOT
 from raidar.engine.trial.cleanup import cleanup_trial_projects
 from raidar.subject.agent.executables import harbor_executable
@@ -111,18 +112,21 @@ def env_setup(install_tools: bool, sync_arg: tuple[str, ...]) -> None:
 
     if install_tools:
         run_or_raise(["uv", "python", "install", "3.12"], ORCHESTRATOR_ROOT)
-        # Harbor is an exact-pinned project dependency; `uv sync` installs it into
-        # the orchestrator venv, so no global `uv tool install harbor` is used.
-        run_or_raise(["uv", "sync", "--frozen", *sync_arg], ORCHESTRATOR_ROOT)
+        # Harbor is an exact-pinned optional project extra (`harbor`); `uv sync --extra harbor`
+        # installs it into the orchestrator venv, so no global `uv tool install harbor` is used.
+        run_or_raise(["uv", "sync", "--extra", "harbor", "--frozen", *sync_arg], ORCHESTRATOR_ROOT)
 
     try:
         harbor = harbor_executable()
     except FileNotFoundError as error:
-        raise click.ClickException(f"{error}; run `make env-setup` to sync it.") from error
+        raise click.ClickException(
+            f"{error}; run `make env-setup` to sync it. ({HARBOR_EXTRA_INSTALL}.)"
+        ) from error
     result = subprocess.run([harbor, "--version"], capture_output=True, text=True, check=False)
     if result.returncode != 0:
         raise click.ClickException(
             "Project-pinned Harbor CLI is unavailable; run `make env-setup` to sync it."
         )
     click.echo(f"harbor {result.stdout.strip()}")
+    click.echo(f"backends: {', '.join(available_execution_backends()) or '(none)'}")
     click.echo("Environment setup completed.")

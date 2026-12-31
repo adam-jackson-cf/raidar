@@ -20,22 +20,22 @@ import stat
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from harbor.models.environment_type import EnvironmentType
-from harbor.models.trial.config import (
-    AgentConfig,
-    EnvironmentConfig,
-    TaskConfig,
-    TrialConfig,
-    VerifierConfig,
+from raidar.contract.harbor_backend import (
+    HARBOR_BACKEND_NAME,
+    get_execution_backend,
+    harbor_version as harbor_version,
+    require_harbor,
 )
-from harbor.trial.trial import Trial
-
 from raidar.design.problem.rewrite import VERIFIER_IMPORT_PATH
 from raidar.design.problem.store import ImportedProblem
 from raidar.design.problem.validation import Grade, StepGrades
 from raidar.grading.guard import install_leak_guard
 from raidar.grading.records import load_step_record, step_record_dir
+
+if TYPE_CHECKING:
+    from harbor.models.trial.config import TrialConfig
 
 SOLVE_SH = """#!/bin/bash
 # Raidar validation: install this step's payload as the whole /app state.
@@ -77,10 +77,27 @@ class HarborRuns:
     grader: Mapping[str, str]
 
 
+def require_harbor_engine() -> None:
+    """Require the optional Harbor execution backend for ``--engine harbor`` validation."""
+    get_execution_backend(HARBOR_BACKEND_NAME).require_available(
+        "problem validation with --engine harbor"
+    )
+
+
 def trial_config(
     task: Path, trials_dir: Path, name: str, bundle_root: Path, runs: HarborRuns
 ) -> TrialConfig:
     """The validation trial, verified by the grader identity ``runs`` pins."""
+    require_harbor("problem validation with --engine harbor")
+    from harbor.models.environment_type import EnvironmentType
+    from harbor.models.trial.config import (
+        AgentConfig,
+        EnvironmentConfig,
+        TaskConfig,
+        TrialConfig,
+        VerifierConfig,
+    )
+
     return TrialConfig(
         task=TaskConfig(path=task),
         trial_name=name,
@@ -122,6 +139,9 @@ def read_grades(
 
 
 async def _run_trial(config: TrialConfig, bundle_root: Path) -> tuple[Path, str | None]:
+    require_harbor("problem validation with --engine harbor")
+    from harbor.trial.trial import Trial
+
     trial = await Trial.create(config)
     install_leak_guard(trial, bundle_root)
     result = await trial.run()

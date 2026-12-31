@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import json
+import urllib.error
+import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
-import requests
 
 from raidar.judge.client import (
     FailureReason,
@@ -351,17 +352,18 @@ def test_redaction_and_clipping_rules() -> None:
 @pytest.mark.parametrize(
     ("raised", "reason"),
     [
-        (requests.Timeout, FailureReason.TIMEOUT),
-        (requests.ConnectionError, FailureReason.NETWORK),
+        (TimeoutError(), FailureReason.TIMEOUT),
+        (urllib.error.URLError(TimeoutError()), FailureReason.TIMEOUT),
+        (urllib.error.URLError("connection refused"), FailureReason.NETWORK),
     ],
 )
 def test_requests_transport_maps_library_errors(
-    monkeypatch: pytest.MonkeyPatch, raised: type[Exception], reason: FailureReason
+    monkeypatch: pytest.MonkeyPatch, raised: Exception, reason: FailureReason
 ) -> None:
-    def post(*_args: object, **_kwargs: object) -> None:
+    def open_url(*_args: object, **_kwargs: object) -> None:
         raise raised
 
-    monkeypatch.setattr(requests, "post", post)
+    monkeypatch.setattr(urllib.request, "urlopen", open_url)
     result = JevClient(TEST_KEY).decide(STATE, QUESTIONS)
     assert isinstance(result, JevFailure)
     assert result.reason is reason

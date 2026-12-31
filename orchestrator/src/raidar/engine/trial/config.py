@@ -15,17 +15,18 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from harbor.models.environment_type import EnvironmentType
-from harbor.models.trial.config import EnvironmentConfig, TaskConfig, TrialConfig, VerifierConfig
-
+from raidar.contract.harbor_backend import require_harbor
 from raidar.contract.trial import PlannedTrial
 from raidar.design.experiment.schema import ProtocolSpec
 from raidar.design.problem.rewrite import VERIFIER_IMPORT_PATH
-from raidar.engine.trial.environment import RUN_SCOPED_DOCKER_IMPORT_PATH, SCOPE_KWARG, run_scope
+from raidar.engine.trial.cleanup import RUN_SCOPED_DOCKER_IMPORT_PATH, SCOPE_KWARG, run_scope
 from raidar.engine.trial.host_auth import with_host_auth
 from raidar.engine.trial.plan import ExperimentPlan
+
+if TYPE_CHECKING:
+    from harbor.models.trial.config import TrialConfig
 
 # Harbor's verifier phase covers the grading run and the coverage run (each
 # bounded by grader_timeout_s) plus a grader-image presence check or build.
@@ -67,6 +68,15 @@ class TrialSite:
 def harbor_trial_config(
     plan: ExperimentPlan, trial: PlannedTrial, task: Path, *, site: TrialSite
 ) -> TrialConfig:
+    require_harbor("Harbor trial configuration")
+    from harbor.models.environment_type import EnvironmentType
+    from harbor.models.trial.config import (
+        EnvironmentConfig,
+        TaskConfig,
+        TrialConfig,
+        VerifierConfig,
+    )
+
     trials_dir = site.trials_dir
     spec = plan.loaded.spec
     harness = plan.arms[trial.arm].arm.agent.harness

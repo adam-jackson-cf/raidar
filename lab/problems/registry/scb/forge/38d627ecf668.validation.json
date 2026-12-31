@@ -59,7 +59,7 @@
     "engine": "direct",
     "grader_environment_id": "sha256:630ba2368b293f127db033c3422292de90d6e274ea0755c1032b476bb782e42f",
     "grader_image": "raidar-oracle-grader:963c14e63ff5e15d",
-    "grader_implementation_sha256": "71690c0d7a2998b0dd4564a0d5b97d6941d5734ffc33b05df4337bd31c2b591e",
+    "grader_implementation_sha256": "b009357ee915a7a07682a60c4df6b37f29db861aeb45b5fbbe369d08bd267cf7",
     "harbor": "0.23.0",
     "pack_image": "raidar/pack-python:2b91a52663e099f2"
   },

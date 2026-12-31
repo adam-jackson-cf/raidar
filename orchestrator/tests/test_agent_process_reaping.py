@@ -117,3 +117,27 @@ def test_reaper_hook_writes_the_step_report_after_every_agent_phase(
     assert reason == "agent_reap_residual:1"
     probes = ProbeSummary(passed=True, failures=())
     assert _infra_reasons(None, "AgentTimeoutError", probes, reason)[0] == reason
+
+
+def test_reap_without_agent_user_reports_error_and_unknown_step_fallback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = FakeEnv(KILLED_OUTPUT)
+    report = asyncio.run(reap_agent_processes(env, None))
+    assert report.error == "the task sets no agent user; nothing can be reaped"
+    assert env.calls == []
+
+    def _boom(_name: str) -> str:
+        raise ValueError("unmapped step")
+
+    monkeypatch.setattr(
+        "raidar.engine.health.reaper.load_bundle",
+        lambda _root: SimpleNamespace(resolve_step=_boom),
+    )
+    trial = hooked_trial(tmp_path / "trial-unknown", FakeEnv(KILLED_OUTPUT))
+    install_agent_reaper(trial, tmp_path / "bundle")
+    event = SimpleNamespace(
+        result=SimpleNamespace(step_results=[SimpleNamespace(step_name="mystery")])
+    )
+    asyncio.run(trial.hooks[TrialEvent.AGENT_END][0](event))
+    assert (step_record_dir(tmp_path / "trial-unknown", "unknown") / REAP_REPORT).is_file()

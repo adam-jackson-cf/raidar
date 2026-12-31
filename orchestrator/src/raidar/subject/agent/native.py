@@ -9,17 +9,29 @@ can derive from it.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import cast
+from typing import TYPE_CHECKING, Any, cast
 
-from harbor.agents.base import BaseAgent
-
+from raidar.contract.harbor_backend import require_harbor
 from raidar.subject.agent.adapters.base import HarnessAdapter
 from raidar.subject.agent.adapters.harbor_cli import HarborCliAdapter
-from raidar.subject.agent.adapters.isolated_codex import IsolatedCodex as IsolatedCodex
 from raidar.subject.agent.adapters.registry import registry
 from raidar.subject.agent.config import AgentSpec, Harness
 from raidar.subject.agent.protocol import NativeAgent
 from raidar.subject.agent.records import Credentials, StatePath
+
+if TYPE_CHECKING:
+    from harbor.agents.base import BaseAgent
+
+    from raidar.subject.agent.adapters.isolated_codex import IsolatedCodex as IsolatedCodex
+
+
+def __getattr__(name: str) -> Any:
+    if name == "IsolatedCodex":
+        require_harbor("IsolatedCodex native agent")
+        from raidar.subject.agent.adapters.isolated_codex import IsolatedCodex
+
+        return IsolatedCodex
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def resolve_adapter(spec: AgentSpec) -> HarnessAdapter:

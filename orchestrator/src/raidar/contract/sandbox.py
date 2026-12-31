@@ -6,10 +6,31 @@ depend on these interfaces, never on Harbor's class.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-from harbor.environments.base import ExecResult
+
+class ExecOutput(Protocol):
+    """Structural result of executing one container command (matches Harbor's ``ExecResult``)."""
+
+    @property
+    def stdout(self) -> str | None: ...
+
+    @property
+    def stderr(self) -> str | None: ...
+
+    @property
+    def return_code(self) -> int: ...
+
+
+@dataclass(frozen=True)
+class ExecResult:
+    """Standalone container command result compatible with Harbor's ``ExecResult``."""
+
+    return_code: int
+    stdout: str | None = None
+    stderr: str | None = None
 
 
 class Shell(Protocol):
@@ -24,7 +45,7 @@ class Shell(Protocol):
         env: dict[str, str] | None = None,
         timeout_sec: int | None = None,
         user: str | int | None = None,
-    ) -> ExecResult: ...
+    ) -> ExecOutput: ...
 
 
 class Sandbox(Shell, Protocol):

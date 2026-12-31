@@ -19,7 +19,8 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from harbor.models.trajectories import (
+
+from raidar.contract.atif import (
     Agent,
     Observation,
     ObservationResult,
@@ -27,7 +28,6 @@ from harbor.models.trajectories import (
     ToolCall,
     Trajectory,
 )
-
 from raidar.contract.review import ReviewProjectionArtifact, ReviewRunDetail
 from raidar.contract.trial import CheckpointState, ExecutionValidity, TrialRecord, ValidityCheck
 from raidar.design.experiment.lock import default_lock_path

@@ -16,14 +16,15 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
-
-from harbor.trial.hooks import TrialEvent, TrialHookEvent
+from typing import TYPE_CHECKING, Any
 
 from raidar.contract.file_io import load_text, store_text
 from raidar.contract.sandbox import Shell
 from raidar.grading.bundle import VerifierBundle, load_bundle
 from raidar.grading.guard import GuardedTrial, current_step
+
+if TYPE_CHECKING:
+    from harbor.trial.hooks import TrialHookEvent
 
 TOOL_HASHES = "raidar-tool-hashes.json"
 TOOLS_ROOT = "/opt/raidar-tools"
@@ -134,6 +135,8 @@ def install_tool_tree_watch(
     trial: GuardedTrial, oracle_bundle: str | Path | VerifierBundle
 ) -> None:
     """Install after the provisioning hooks (the tree exists) and the reaper (agent is dead)."""
+    from harbor.trial.hooks import TrialEvent
+
     bundle = (
         oracle_bundle
         if isinstance(oracle_bundle, VerifierBundle)

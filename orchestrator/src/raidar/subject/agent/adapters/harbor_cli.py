@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Any
-
-from harbor.agents.base import BaseAgent
+from typing import TYPE_CHECKING, Any
 
 from .base import HarnessAdapter
+
+if TYPE_CHECKING:
+    from harbor.agents.base import BaseAgent
 
 
 @dataclass(frozen=True, slots=True)

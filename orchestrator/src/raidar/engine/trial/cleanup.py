@@ -18,18 +18,44 @@ Unrelated Compose projects (for example an observability stack) never match.
 
 from __future__ import annotations
 
+import hashlib
 import re
+import socket
 import subprocess
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from raidar.engine.trial.environment import run_scope
-
+RUN_SCOPED_DOCKER_IMPORT_PATH = "raidar.engine.trial.environment:RunScopedDockerEnvironment"
+SCOPE_KWARG = "run_scope"
 TRIAL_PROJECT_PATTERN = re.compile(r"__env-(?P<scope>[0-9a-f]{10})$")
 TERMINAL_STATES = frozenset({"exited", "dead"})
 DOCKER_TIMEOUT_S = 60
 PROJECT_LABEL = "com.docker.compose.project"
+
+
+def _sanitize_compose_project_name(name: str) -> str:
+    """Sanitize a Docker Compose project name (matches Harbor's project naming)."""
+    lowered = name.lower()
+    if not re.match(r"^[a-z0-9]", lowered):
+        lowered = "0" + lowered
+    return re.sub(r"[^a-z0-9_-]", "-", lowered)
+
+
+def run_scope(trials_dir: Path) -> str:
+    """A short, stable token for one job directory on this host.
+
+    The hostname is part of the hash: two orchestrator hosts sharing one Docker
+    daemon can run jobs with the same trials path without sharing a project.
+    """
+    identity = f"{socket.gethostname()}:{trials_dir.resolve()}"
+    return hashlib.sha256(identity.encode()).hexdigest()[:10]
+
+
+def trial_project_name(trial_id: str, trials_dir: Path) -> str:
+    """The Compose project Harbor names for a trial run under ``trials_dir``."""
+    return _sanitize_compose_project_name(f"{trial_id}__env-{run_scope(trials_dir)}")
+
 
 Runner = Callable[[Sequence[str]], subprocess.CompletedProcess[str]]
 

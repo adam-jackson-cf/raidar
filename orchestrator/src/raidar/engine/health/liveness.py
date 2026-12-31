@@ -34,15 +34,16 @@ from collections import deque
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Protocol
-
-from harbor.trial.hooks import LogCallback, LogEntry, TrialEvent, TrialHookEvent
+from typing import TYPE_CHECKING, Any, Protocol
 
 from raidar.contract.activity import HostActivity, observe_host_activity
 from raidar.contract.file_io import load_text, store_text
 from raidar.contract.sandbox import Shell
 from raidar.engine.health.reaper import ReapReport, reap_agent_processes
 from raidar.grading.guard import AgentTrial
+
+if TYPE_CHECKING:
+    from harbor.trial.hooks import LogCallback, LogEntry, TrialHookEvent
 
 LIVENESS_REPORT = "raidar-liveness.json"
 MODE_ENV = "RAIDAR_LIVENESS"
@@ -466,6 +467,8 @@ def install_liveness_monitor(trial: MonitoredTrial, config: LivenessConfig) -> N
     """Arm the monitor on a trial; a no-op only when the config's mode is ``off``."""
     if config.mode == "off":
         return
+    from harbor.trial.hooks import TrialEvent
+
     state = TrialLiveness(trial, config)
     trial.add_log_callback(state.on_output)
     trial.add_hook(TrialEvent.AGENT_START, state.on_start)

@@ -48,12 +48,10 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import hashlib
 import importlib
 import json
 import math
 import shutil
-import socket
 import sys
 import tarfile
 import tempfile
@@ -71,10 +69,14 @@ from harbor.environments.docker.docker import (
 )
 from harbor.models.trial.paths import EnvironmentPaths
 
+from raidar.engine.trial import cleanup as _cleanup
 from raidar.judge.secrets import absence_evidence, exec_env, require_key_absent
 
-RUN_SCOPED_DOCKER_IMPORT_PATH = "raidar.engine.trial.environment:RunScopedDockerEnvironment"
-SCOPE_KWARG = "run_scope"
+RUN_SCOPED_DOCKER_IMPORT_PATH = _cleanup.RUN_SCOPED_DOCKER_IMPORT_PATH
+SCOPE_KWARG = _cleanup.SCOPE_KWARG
+run_scope = _cleanup.run_scope
+trial_project_name = _cleanup.trial_project_name
+
 # Harbor's own bound for packing a transfer archive (base._TRANSFER_PACK_TIMEOUT_SEC).
 TRANSFER_TIMEOUT_S = 600
 CONTAINER_LOOKUP_TIMEOUT_S = 10
@@ -85,21 +87,6 @@ _ENV_NAMES_TEMPLATE = '{{range .Config.Env}}{{println (index (split . "=") 0)}}{
 # step, i.e. inside the first step's post-agent gap (about 1.6-2 s, once per
 # process). Imported while the environment starts instead.
 LAZY_AGENT_IMPORTS: tuple[str, ...] = ("litellm",)
-
-
-def run_scope(trials_dir: Path) -> str:
-    """A short, stable token for one job directory on this host.
-
-    The hostname is part of the hash: two orchestrator hosts sharing one Docker
-    daemon can run jobs with the same trials path without sharing a project.
-    """
-    identity = f"{socket.gethostname()}:{trials_dir.resolve()}"
-    return hashlib.sha256(identity.encode()).hexdigest()[:10]
-
-
-def trial_project_name(trial_id: str, trials_dir: Path) -> str:
-    """The Compose project Harbor names for a trial run under ``trials_dir``."""
-    return _sanitize_docker_compose_project_name(f"{trial_id}__env-{run_scope(trials_dir)}")
 
 
 def _engine_cp(rest: Sequence[str], container: str) -> list[str] | None:

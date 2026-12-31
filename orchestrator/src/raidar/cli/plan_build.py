@@ -9,6 +9,7 @@ from typing import Any
 import click
 
 from raidar.cli.experiment_spec import load_cli_experiment
+from raidar.contract.harbor_backend import HarborUnavailableError
 from raidar.design.experiment.lock import (
     LockError,
     StaleLockError,
@@ -80,6 +81,12 @@ def build_cli_plan(options: dict[str, Any]) -> tuple[ExperimentPlan, ProblemStor
                 concurrency=options["concurrency"],
             ),
         )
-    except (LockedPackError, PlanError, ProblemStoreError, ValueError) as exc:
+    except (
+        HarborUnavailableError,
+        LockedPackError,
+        PlanError,
+        ProblemStoreError,
+        ValueError,
+    ) as exc:
         raise click.ClickException(str(exc)) from exc
     return plan, store

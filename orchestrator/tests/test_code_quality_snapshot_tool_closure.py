@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any, cast
 
 from raidar.contract import file_io
 from raidar.scoring.code_quality.snapshot_tool import graph, imports, symbols
@@ -167,3 +168,90 @@ def test_an_import_without_a_module_resolves_to_nothing(tmp_path: Path) -> None:
     snapshot = materialise(tmp_path, {"app.py": "from import *\n", "x.py": ""})
 
     assert imports.trace_source_files(Path("app.py"), snapshot, file_io) == {Path("app.py")}
+
+
+def test_aliased_and_wildcard_imports_and_missing_node_text(tmp_path: Path) -> None:
+    import pytest
+
+    snapshot = materialise(
+        tmp_path,
+        {
+            "app.py": ("import helper as h\nfrom pkg import item as it\nfrom pkg.sub import *\n"),
+            "helper.py": "def run(): return 1\n",
+            "pkg/__init__.py": "",
+            "pkg/item.py": "x = 1\n",
+            "pkg/sub.py": "y = 2\n",
+        },
+    )
+    traced = imports.trace_source_files(Path("app.py"), snapshot, file_io)
+    assert Path("helper.py") in traced
+    assert Path("pkg/item.py") in traced
+    assert Path("pkg/sub.py") in traced
+
+    class _EmptyNode:
+        text = None
+        children = ()
+
+    with pytest.raises(ValueError, match="Tree-sitter node text is unavailable"):
+        imports._decode_node_text(cast(Any, _EmptyNode()))
+    assert imports._aliased_name(cast(Any, _EmptyNode())) is None
+
+
+def test_symbol_extraction_handles_default_typed_positional_and_incomplete_syntax(
+    tmp_path: Path,
+) -> None:
+    rows = _rows(
+        tmp_path,
+        "def rich(a=1, b: int = 2, /, *, c: str = 'x') -> None:\n"
+        "    return None\n"
+        "def header_only(x):\n"
+        "standalone_call()\n",
+    )
+
+    by_name = {row["name"]: row for row in rows}
+    assert "rich" in by_name
+    assert "header_only" in by_name
+    assert by_name["header_only"]["body_hash"] is not None
+    assert by_name["header_only"]["structure_hash"] is not None
+
+
+def test_call_graph_resolves_aliases_relative_imports_super_and_local_constructors(
+    tmp_path: Path,
+) -> None:
+    snapshot = materialise(
+        tmp_path,
+        {
+            "pkg/__init__.py": "",
+            "pkg/sub/__init__.py": "",
+            "pkg/base.py": (
+                "class Worker:\n"
+                "    def work(self):\n"
+                "        return 1\n"
+                "def helper():\n"
+                "    return 2\n"
+            ),
+            "pkg/sub/entry.py": (
+                "import pkg.base as base_mod\n"
+                "from .. import base as rel_base\n"
+                "from ... import escaped\n"
+                "from ..base import helper as h_fn\n"
+                "from ..base import Worker\n"
+                "class SubWorker(Worker):\n"
+                "    def run(self):\n"
+                "        super().work()\n"
+                "        w = Worker()\n"
+                "        w.work()\n"
+                "        v = h_fn()\n"
+                "        base_mod.helper()\n"
+                "        rel_base.helper()\n"
+                "        return v\n"
+            ),
+        },
+    )
+
+    traversal = graph.dependency_graph_traversal(
+        graph.build_dependency_graph(snapshot, Path("pkg/sub/entry.py"), file_io)
+    )
+    edges = {(edge["source"], edge["target"]) for edge in traversal["edges"]}
+    assert ("pkg/sub/entry.py::SubWorker.run", "pkg/base.py::Worker.work") in edges
+    assert ("pkg/sub/entry.py::SubWorker.run", "pkg/base.py::helper") in edges

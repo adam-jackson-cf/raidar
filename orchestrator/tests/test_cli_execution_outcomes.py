@@ -136,7 +136,7 @@ def test_env_setup_installs_the_toolchain_then_reports_the_harbor_version(
     assert result.exit_code == 0, result.output
     assert commands == [
         ["uv", "python", "install", "3.12"],
-        ["uv", "sync", "--frozen", "--no-dev"],
+        ["uv", "sync", "--extra", "harbor", "--frozen", "--no-dev"],
         ["/venv/bin/harbor", "--version"],
     ]
     assert "harbor 0.9.1" in result.output

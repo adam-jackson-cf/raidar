@@ -17,10 +17,10 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from functools import cache
-from importlib.metadata import version
 from pathlib import Path
 
 from raidar.contract import source_imports
+from raidar.contract.harbor_backend import harbor_version
 from raidar.contract.source_digest import SOURCE_DIGEST_SCHEME, python_source_digest
 from raidar.subject.agent.schema import AgentName
 from raidar.subject.primitive.registry import PRIMITIVE_MODULES, WORKFLOW_PRIMITIVE_MODULES
@@ -100,7 +100,7 @@ def _digest(roots: tuple[str, ...], adapter: AgentName | None) -> str:
     return digest_json(
         {
             "scheme": SOURCE_DIGEST_SCHEME,
-            "harbor": version("harbor"),
+            "harbor": harbor_version(),
             "modules": {name: python_source_digest(path) for name, path in sorted(files.items())},
         }
     )

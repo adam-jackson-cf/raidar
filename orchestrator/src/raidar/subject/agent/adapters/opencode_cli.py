@@ -4,21 +4,23 @@ from __future__ import annotations
 
 import os
 import re
-from typing import override
+from typing import TYPE_CHECKING, override
 
-from harbor.agents.base import BaseAgent
-
-from raidar.subject.agent.adapters.isolated_opencode import (
+from raidar.contract.harbor_backend import require_harbor
+from raidar.subject.agent.adapters.opencode_audit import (
     DEFAULT_LOCAL_API_KEY,
     DEFAULT_PROVIDER_NAME,
     OPENAI_API_KEY_ENV,
     OPENCODE_API_KEY_ENV,
     OPENCODE_UPSTREAM_MODEL_ENV,
-    IsolatedOpenCode,
     resolve_opencode_base_url,
 )
 
 from .harbor_cli import HarborCliAdapter, SupportedModelProfile
+
+if TYPE_CHECKING:
+    from harbor.agents.base import BaseAgent
+
 
 _PROVIDER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 _MODEL_ALIAS_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]*$")
@@ -47,6 +49,9 @@ class OpenCodeCliAdapter(HarborCliAdapter):
     @classmethod
     @override
     def native_agent_class(cls) -> type[BaseAgent]:
+        require_harbor("OpenCode native Harbor agent")
+        from raidar.subject.agent.adapters.isolated_opencode import IsolatedOpenCode
+
         return IsolatedOpenCode
 
     @classmethod

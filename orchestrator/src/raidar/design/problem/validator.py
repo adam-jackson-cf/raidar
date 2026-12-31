@@ -21,7 +21,6 @@ import json
 import tempfile
 from collections.abc import Mapping
 from dataclasses import dataclass
-from importlib.metadata import version
 from pathlib import Path
 
 from raidar.design.problem import direct, harbor_engine
@@ -155,9 +154,11 @@ async def validate_problem(
                 "dependency_exclude_newer": refusal.exclude_newer,
             },
         )
+    if options.engine == "harbor":
+        harbor_engine.require_harbor_engine()
     environment: dict[str, object] = {
         "engine": options.engine,
-        "harbor": version("harbor"),
+        "harbor": harbor_engine.harbor_version(),
         "pack_image": problem.manifest.pack.image,
         "docker_context": options.docker_context,
     }

@@ -25,8 +25,7 @@ from typing import Any
 from raidar.contract.trial import AgentProcess, ParityRecord
 from raidar.engine.health.liveness import LivenessConfig
 from raidar.engine.trial.workspace import seeded_digest
-from raidar.subject.workflow.runner import RECORD_FILE
-from raidar.subject.workflow.turns import WORKFLOW_DIR
+from raidar.subject.workflow.turns import RECORD_FILE, WORKFLOW_DIR
 
 
 def network_policies(document: Mapping[str, Any]) -> tuple[dict[str, Any], ...]:

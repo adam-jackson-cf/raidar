@@ -14,7 +14,7 @@ skip_audit=0
 case "${1:-}" in
     --prepare-only)
         [[ $# == 1 ]] || usage
-        uv sync --project orchestrator --extra dev --locked
+        uv sync --project orchestrator --all-extras --locked
         npm ci --no-audit --no-fund
         if [[ -f review-surface/package-lock.json ]]; then
             npm ci --prefix review-surface --no-audit --no-fund
@@ -36,6 +36,16 @@ with TemporaryDirectory(prefix="raidar-ci-evaluator-") as temp:
     (problem / "config.yaml").write_text("test_dependencies: [pyyaml==6.0.2]\n")
     stage_catalog(problem, root / "catalog")
 PY
+
+        # Warm the wheel build backend and base-runtime PyPI metadata so the
+        # offline wheel-packaging slow test can build and install without network.
+        wheel_warm_dir=$(mktemp -d "${TMPDIR:-/tmp}/raidar-ci-wheel-warm.XXXXXX")
+        trap 'rm -rf "$wheel_warm_dir"' EXIT
+        uv build orchestrator --wheel --out-dir "$wheel_warm_dir/dist"
+        uv venv "$wheel_warm_dir/venv" --python orchestrator/.venv/bin/python
+        uv pip install --python "$wheel_warm_dir/venv/bin/python" "$wheel_warm_dir"/dist/raidar-*.whl
+        rm -rf "$wheel_warm_dir"
+        trap - EXIT
         exit
         ;;
     --tier)
@@ -71,7 +81,7 @@ if [[ $tier == commit || ${CI_GATE_OFFLINE:-0} == 1 || ${UV_OFFLINE:-0} == 1 ]];
 fi
 
 make_command=${RAIDAR_GATE_MAKE:-make}
-repo_python=(uv run --project orchestrator --extra dev --locked python)
+repo_python=(uv run --project orchestrator --all-extras --locked python)
 
 "${repo_python[@]}" scripts/checks/check-repository-paths.py
 

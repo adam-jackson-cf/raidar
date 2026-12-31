@@ -13,14 +13,16 @@ import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, cast
-
-from harbor.models.agent.context import AgentContext
+from typing import TYPE_CHECKING, Any, cast
 
 from raidar.subject.agent.protocol import NativeAgent
 from raidar_contract.agent_records import ZERO, Tokens
 
+if TYPE_CHECKING:
+    from harbor.models.agent.context import AgentContext
+
 WORKFLOW_DIR = "workflow"
+RECORD_FILE = "workflow.json"
 TRAJECTORY_FILE = "trajectory.json"
 
 

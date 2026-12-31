@@ -9,6 +9,7 @@ from dataclasses import asdict
 import click
 
 from raidar.cli.target_options import docker_selection, target_option
+from raidar.contract.harbor_backend import HarborUnavailableError
 from raidar.subject.environment import available_runtimes, load_runtime_pack
 from raidar.subject.environment.python.image import (
     ImageAuditError,
@@ -85,6 +86,8 @@ def pack_build(runtime: str, force: bool, target_name: str | None) -> None:
     docker_selection(target_name)
     try:
         result = build_image(load_runtime_pack(runtime), load_tool_lock(), force=force)
+    except HarborUnavailableError as error:
+        raise click.ClickException(str(error)) from error
     except ImageAuditError as error:
         _echo_json(asdict(error.audit) | {"ok": False})
         raise click.ClickException(f"pack image {error.audit.tag} failed its audit") from error
@@ -102,7 +105,7 @@ def pack_audit(runtime: str, target_name: str | None) -> None:
     spec = load_runtime_pack(runtime)
     try:
         audit = audit_image(image_tag(spec), spec, load_tool_lock())
-    except ImageNotBuiltError as error:
+    except (HarborUnavailableError, ImageNotBuiltError) as error:
         raise click.ClickException(str(error)) from error
     except subprocess.CalledProcessError as error:
         raise _docker_failure(error) from error

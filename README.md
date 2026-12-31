@@ -33,10 +33,28 @@ Run everything from the repository root.
 
 **1. Install**
 
+From a repository checkout (development and Harbor trial execution):
+
 ```bash
 uv sync --project orchestrator --python 3.13.7 --all-extras --frozen
 make env-setup
 npm ci --ignore-scripts
+```
+
+For enterprise / standalone PyPI wheel installation (self-contained single wheel bundling `raidar_contract`, with minimal runtime dependencies and no Harbor/LiteLLM required for CLI, contract validation, direct grading, scoring, analysis, and review):
+
+```bash
+# Core raidar (minimal dependencies; no Harbor or LiteLLM)
+pip install raidar
+# Or with uv:
+uv tool install raidar
+
+# Build a self-contained wheel locally for an internal PyPI index or air-gapped install
+uv build orchestrator --wheel --out-dir var/dist
+pip install var/dist/raidar-*.whl
+
+# Optional: add the Harbor execution backend for Harbor-driven trials
+pip install 'raidar[harbor]'
 ```
 
 **2. Dry run.** Validate the shipped smoke experiment and print its plan. No agent runs.

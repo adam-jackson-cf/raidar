@@ -12,18 +12,20 @@ personal agent-harness install for it (design memo §3.5).
 from __future__ import annotations
 
 import contextlib
+import http.client
 import json
 import os
 import queue
 import socket
 import threading
 import time
+import urllib.error
+import urllib.request
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Protocol
 
-import requests
 from pydantic import ValidationError
 
 from raidar.judge.protocol import (
@@ -107,9 +109,9 @@ class Transport(Protocol):
 
 
 def _abort_response(response: Any) -> None:
-    raw = getattr(response, "raw", None)
-    fp = getattr(raw, "_fp", None)
-    sock = getattr(getattr(getattr(fp, "fp", None), "raw", None), "_sock", None)
+    fp = getattr(response, "fp", None)
+    raw = getattr(fp, "raw", None)
+    sock = getattr(raw, "_sock", None)
     if sock is not None:
         with contextlib.suppress(OSError):
             sock.shutdown(socket.SHUT_RDWR)
@@ -162,11 +164,11 @@ class _ActiveResponse:
 class RequestsTransport:
     """POST with a total deadline, like ``AbortSignal.timeout`` in ``jev.ts``.
 
-    ``requests`` timeouts bound the connect and each socket read, so a response
-    that trickles in can run far past them. The request runs on a daemon worker
-    that streams the body (capped at ``max_response_bytes``) and stops at the
-    deadline; when the caller times out, it cancels and closes any open response
-    so the worker unblocks and exits promptly.
+    Socket timeouts bound the connect and each read, so a response that trickles
+    in can run far past them. The request runs on a daemon worker that streams
+    the body (capped at ``max_response_bytes``) and stops at the deadline; when
+    the caller times out, it cancels and closes any open response so the worker
+    unblocks and exits promptly.
     """
 
     _CHUNK = 16_384
@@ -205,7 +207,10 @@ class RequestsTransport:
     def _read_bounded(self, response: Any, deadline: float, active: _ActiveResponse) -> bytes:
         chunks: list[bytes] = []
         total = 0
-        for chunk in response.iter_content(self._CHUNK):
+        while True:
+            chunk = response.read(self._CHUNK)
+            if not chunk:
+                break
             if active.cancelled.is_set() or time.monotonic() > deadline:
                 raise TransportTimeoutError
             total += len(chunk)
@@ -215,25 +220,36 @@ class RequestsTransport:
         return b"".join(chunks)
 
     def _send(self, request: _PostRequest, active: _ActiveResponse) -> TransportResponse:
+        http_request = urllib.request.Request(
+            request.url,
+            data=request.body,
+            headers=dict(request.headers),
+            method="POST",
+        )
         try:
-            with requests.post(
-                request.url,
-                headers=dict(request.headers),
-                data=request.body,
-                timeout=request.timeout_s,
-                stream=True,
-            ) as response:
+            with urllib.request.urlopen(http_request, timeout=request.timeout_s) as response:
                 if not active.attach(response):
                     raise TransportTimeoutError
                 try:
                     payload = self._read_bounded(response, request.deadline, active)
                 finally:
                     active.clear()
-                return TransportResponse(response.status_code, payload)
-        except requests.Timeout as error:
+                return TransportResponse(int(response.status), payload)
+        except urllib.error.HTTPError as error:
+            with contextlib.closing(error):
+                if not active.attach(error):
+                    raise TransportTimeoutError from error
+                try:
+                    payload = self._read_bounded(error, request.deadline, active)
+                finally:
+                    active.clear()
+                return TransportResponse(int(error.code), payload)
+        except TimeoutError as error:
             raise TransportTimeoutError from error
-        except requests.RequestException as error:
-            if active.cancelled.is_set():
+        except (urllib.error.URLError, http.client.HTTPException, OSError) as error:
+            if active.cancelled.is_set() or isinstance(
+                getattr(error, "reason", None), TimeoutError
+            ):
                 raise TransportTimeoutError from error
             raise TransportError from error
 

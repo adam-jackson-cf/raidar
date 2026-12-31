@@ -28,18 +28,19 @@ import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
-from harbor.models.trial.paths import EnvironmentPaths
-from harbor.trial.hooks import TrialEvent, TrialHookEvent
-
+from raidar.contract.harbor_backend import require_harbor
 from raidar.contract.sandbox import Sandbox, Shell
 from raidar.contract.snapshot import SNAPSHOT_EXCLUDES, tree_digest
 from raidar.grading.guard import AgentTrial
 
+if TYPE_CHECKING:
+    from harbor.trial.hooks import TrialHookEvent
+
 PROVISION_RECORD_KIND = "raidar-provision"
 PROVISION_DIR_NAME = "raidar-provision"
-PROVISION_DIR = EnvironmentPaths.agent_dir / PROVISION_DIR_NAME
+PROVISION_DIR = PurePosixPath("/logs/agent") / PROVISION_DIR_NAME
 INSTALL_PHASE = "environment_start"
 INSTALL_TIMEOUT_S = 600
 CHECK_TIMEOUT_S = 60
@@ -249,6 +250,9 @@ def install_trial_provisioning(
                 )
             except Exception:  # noqa: BLE001 - a missing record fails the lab check (infra)
                 continue
+
+    require_harbor("Harbor trial provisioning")
+    from harbor.trial.hooks import TrialEvent
 
     trial.add_hook(TrialEvent.AGENT_START, before_agent)
 

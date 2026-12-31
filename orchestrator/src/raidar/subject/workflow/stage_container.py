@@ -16,7 +16,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from types import TracebackType
 
-from harbor.environments.base import ExecResult
+from raidar.contract.sandbox import ExecResult
 
 ROLE_LABEL = "raidar.role=stage-check"
 LIFETIME_S = 3600

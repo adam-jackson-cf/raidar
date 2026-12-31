@@ -11,12 +11,13 @@ from __future__ import annotations
 
 import tempfile
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from harbor.agents.factory import AgentFactory
-from harbor.agents.installed.base import BaseInstalledAgent
-from harbor.models.agent.name import AgentName
-
+from raidar.contract.harbor_backend import require_harbor
 from raidar.subject.environment.python.pack_definition import HarnessPin, PackSpec
+
+if TYPE_CHECKING:
+    from harbor.agents.installed.base import BaseInstalledAgent
 
 
 class HarnessPinError(ValueError):
@@ -49,6 +50,11 @@ def harbor_agent_kwargs(
 
 
 def _harbor_agent(pin: HarnessPin) -> BaseInstalledAgent:
+    require_harbor("Harbor agent version probe")
+    from harbor.agents.factory import AgentFactory
+    from harbor.agents.installed.base import BaseInstalledAgent
+    from harbor.models.agent.name import AgentName
+
     agent_class = AgentFactory.get_agent_class(AgentName(pin.harbor_agent))
     if not issubclass(agent_class, BaseInstalledAgent):
         raise HarnessPinError(f"Harbor agent {pin.harbor_agent!r} is not an installed agent")

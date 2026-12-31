@@ -6,13 +6,16 @@ import json
 import os
 import threading
 import time
+import urllib.error
+import urllib.request
 from dataclasses import replace
+from email.message import Message
+from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
-import requests
 import yaml
 from click.testing import CliRunner, Result
 
@@ -81,10 +84,10 @@ STATE = {"symbol": {"path": "app.py", "source": "def f(): ..."}}
 
 
 class _Response:
-    status_code = 200
+    status = 200
 
     def __init__(self, chunks: list[bytes]) -> None:
-        self._chunks = chunks
+        self._chunks = iter(chunks)
 
     def __enter__(self) -> _Response:
         return self
@@ -92,23 +95,53 @@ class _Response:
     def __exit__(self, *_exc: object) -> None:
         return None
 
-    def iter_content(self, _size: int) -> list[bytes]:
-        return self._chunks
+    def read(self, _size: int) -> bytes:
+        return next(self._chunks, b"")
 
 
 def test_transport_joins_the_streamed_body_into_one_response(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(requests, "post", lambda *_a, **_k: _Response([b'{"a":', b"1}"]))
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *_a, **_k: _Response([b'{"a":', b"1}"]))
     response = RequestsTransport().post("http://x/decisions", headers={}, body=b"{}", timeout_s=5)
     assert response == TransportResponse(200, b'{"a":1}')
+
+
+def test_transport_returns_http_error_status_and_body(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fail(*_args: object, **_kwargs: object) -> _Response:
+        raise urllib.error.HTTPError(
+            "http://x/decisions", 402, "Payment Required", Message(), BytesIO(b"no credits")
+        )
+
+    monkeypatch.setattr(urllib.request, "urlopen", fail)
+    response = RequestsTransport().post("http://x/decisions", headers={}, body=b"{}", timeout_s=5)
+    assert response == TransportResponse(402, b"no credits")
+
+
+def test_transport_aborts_http_error_when_cancelled_before_attach(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    active = client_module._ActiveResponse()
+    active.cancel()
+
+    def fail(*_args: object, **_kwargs: object) -> _Response:
+        raise urllib.error.HTTPError(
+            "http://x/decisions", 500, "Server Error", Message(), BytesIO(b"boom")
+        )
+
+    monkeypatch.setattr(urllib.request, "urlopen", fail)
+    request = client_module._PostRequest("http://x", {}, b"{}", 5.0, time.monotonic() + 5.0)
+    with pytest.raises(TransportTimeoutError):
+        RequestsTransport()._send(request, active)
 
 
 def test_a_body_that_arrives_after_the_deadline_is_a_timeout(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # The worker stops reading once its own deadline has passed, whatever arrives.
-    monkeypatch.setattr(requests, "post", lambda *_a, **_k: _Response([b"late"]))
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *_a, **_k: _Response([b"late"]))
     request = client_module._PostRequest("http://x", {}, b"{}", 5.0, -1.0)
     with pytest.raises(TransportTimeoutError):
         RequestsTransport()._send(request, client_module._ActiveResponse())
@@ -124,7 +157,7 @@ def test_a_request_still_pending_at_the_deadline_times_out_at_the_caller(
         release.wait(5)  # released in `finally`, so the worker never outlives the test
         return _Response([b"late"])
 
-    monkeypatch.setattr(requests, "post", hang)
+    monkeypatch.setattr(urllib.request, "urlopen", hang)
     monkeypatch.setattr(
         client_module, "time", SimpleNamespace(monotonic=lambda: next(clock, 1_000.0))
     )
@@ -142,7 +175,7 @@ def test_transport_cancels_and_closes_active_response_on_timeout(
     closed = threading.Event()
 
     class _SlowResponse:
-        status_code = 200
+        status = 200
 
         def __enter__(self) -> _SlowResponse:
             return self
@@ -153,12 +186,12 @@ def test_transport_cancels_and_closes_active_response_on_timeout(
         def close(self) -> None:
             closed.set()
 
-        def iter_content(self, _size: int) -> list[bytes]:
+        def read(self, _size: int) -> bytes:
             entered.set()
             closed.wait(5)
-            return [b"late"]
+            return b"late"
 
-    monkeypatch.setattr(requests, "post", lambda *_a, **_k: _SlowResponse())
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *_a, **_k: _SlowResponse())
     with pytest.raises(TransportTimeoutError):
         RequestsTransport().post("http://x", headers={}, body=b"{}", timeout_s=0.05)
     assert entered.is_set()
@@ -166,7 +199,7 @@ def test_transport_cancels_and_closes_active_response_on_timeout(
 
 
 def test_transport_caps_buffered_response_bytes(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(requests, "post", lambda *_a, **_k: _Response([b"1234", b"5678"]))
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *_a, **_k: _Response([b"1234", b"5678"]))
     with pytest.raises(TransportError, match="byte limit"):
         RequestsTransport(max_response_bytes=5).post(
             "http://x/decisions", headers={}, body=b"{}", timeout_s=5
@@ -177,7 +210,7 @@ def test_transport_maps_request_exception_after_cancel_to_timeout(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     class _AbortedResponse:
-        status_code = 200
+        status = 200
 
         def __enter__(self) -> _AbortedResponse:
             return self
@@ -185,18 +218,17 @@ def test_transport_maps_request_exception_after_cancel_to_timeout(
         def __exit__(self, *_exc: object) -> None:
             return None
 
-        def iter_content(self, _size: int) -> list[bytes]:
-            raise requests.ConnectionError("socket closed on cancel")
+        def read(self, _size: int) -> bytes:
+            raise urllib.error.URLError("socket closed on cancel")
 
     active = client_module._ActiveResponse()
-    monkeypatch.setattr(requests, "post", lambda *_a, **_k: _AbortedResponse())
 
     class _CancelOnRead(_AbortedResponse):
-        def iter_content(self, _size: int) -> list[bytes]:
+        def read(self, _size: int) -> bytes:
             active.cancel()
-            raise requests.ConnectionError("socket closed on cancel")
+            raise urllib.error.URLError("socket closed on cancel")
 
-    monkeypatch.setattr(requests, "post", lambda *_a, **_k: _CancelOnRead())
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *_a, **_k: _CancelOnRead())
     request = client_module._PostRequest("http://x", {}, b"{}", 5.0, time.monotonic() + 5.0)
     with pytest.raises(TransportTimeoutError):
         RequestsTransport()._send(request, active)
@@ -220,7 +252,7 @@ def test_active_response_rejects_attach_after_cancel_and_handles_non_closable() 
 
     raw_sock = SimpleNamespace(_sock=_FakeSock())
     inner_fp = SimpleNamespace(raw=raw_sock)
-    fake_resp = SimpleNamespace(raw=SimpleNamespace(_fp=SimpleNamespace(fp=inner_fp)))
+    fake_resp = SimpleNamespace(fp=inner_fp)
     active3 = client_module._ActiveResponse()
     assert active3.attach(fake_resp) is True
     active3.cancel()

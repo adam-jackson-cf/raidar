@@ -57,10 +57,10 @@
       },
       "scorer": {
         "code-quality@9": {
-          "digest": "1ab3e6d699170d0856d33a2e1661c96a7867abf36e4d1e1b75ba6c2f6adb7d32",
+          "digest": "b747588788728fdb32fb5d99a9bcdd8f6bb5cd753596dc617a50ebe33c90fe66",
           "metadata": {
             "implementation": "raidar.scoring.code_quality:code_quality_scorer",
-            "implementation_digest": "9819ba35db9a670c982acab0f8730ca4c9d78bad31ec4635c68cd282d8c1b831",
+            "implementation_digest": "54d8f0bde476b2a5d33ff95b0ad68ae6726c5546afc73c974822e89f8bc75750",
             "manifest": {
               "description": "SCB-fork code-quality and inertia components over the per-step snapshots; a step graded without the in-trial coverage pass reads G's coverage run from the offline run in the Assessment store, and G leaves out at most 3 cases whose outcome differs between the grading and coverage runs instead of reading the step as ineligible.",
               "evidence_required": [
@@ -279,10 +279,10 @@
           }
         },
         "correctness@10": {
-          "digest": "a68a576e27cdb3cc537faca29c44b38335500fc1226e7071f7903cc467eba39d",
+          "digest": "12a177d7ae924120bce2c9812ee77d3cb768cf97323f40e66376c1a304162607",
           "metadata": {
             "implementation": "raidar.scoring.correctness:correctness_scorer",
-            "implementation_digest": "72021fbc194fff7f3023028247a0d55e784ddeaab19ca41f4ab1e21cdde0dcdf",
+            "implementation_digest": "da037e6a972bf52f269f880b48bc0d0ac04405d0cd02ea618cd5069138a7fd0e",
             "manifest": {
               "description": "Reference-solvable SCB success and raw SCB verdicts per checkpoint and trajectory.",
               "evidence_required": [
@@ -482,10 +482,10 @@
           }
         },
         "resource-usage@8": {
-          "digest": "52460cac1d60fdc6c7f77b87dd6a15f3b3d189a1ecf741a07c57c9bc6a61685e",
+          "digest": "d953e3d8ce024ff2be3db1e7373c5e8db0b92ac1fad9f312ca88269561469919",
           "metadata": {
             "implementation": "raidar.scoring.resource_usage:resource_usage_scorer",
-            "implementation_digest": "ccea10e3f5ac6fc6ee964ad8a99bed5db6493eacd0af53c0a3d58b2df75dac58",
+            "implementation_digest": "fa76506e30de93b25565e239507b5f13524c7a88fb52119caaf27e58041232a3",
             "manifest": {
               "description": "Tokens, canonical-table agent cost plus host judge spend, turns and agent wall time.",
               "evidence_required": [
@@ -636,7 +636,7 @@
       "tree-sitter-language-pack": "0.13.0"
     }
   },
-  "document_sha256": "8ce32dec7570298307ab3a8f4e726d5a72c0f041a7bb11406a625ab29739e71c",
+  "document_sha256": "d61690670760bd130b5f3809daa5d4624c31da549a7adac26f2067483da0564d",
   "execution": {
     "arms": {
       "baseline": {
@@ -654,13 +654,13 @@
           "version_pin": "2.1.285",
           "workflow_skills": "placement.skills .claude/skills in the workspace /app"
         },
-        "digest": "f8644cd1de8dbf6a7c2e6d00adefeef53e17398c2f9cb9cea1a826b691170961",
+        "digest": "009354e2d77c52cbce6ababe689eca58392db8d752e56f26d3111eaca96ad5bc",
         "model": "claude-sonnet-4-6",
         "packages": {},
         "primitive_code": {
-          "frame/1": "26316bae965b035e7867dc4f7660cd5a2b95820f3b92265941bcc31b435ac8e6",
-          "install/1": "ecd9b1131d2a5b07cf4811720305c341c26b2cd3aeed0951c42f199ba2e4e926",
-          "runner/1": "e591fb3739a965e41b6409db00d09e15210438f8d7dd95eb67c7a9f39b92e478"
+          "frame/1": "abd517e6a2f3e6e522ad20a848f5b096086a13e47c4ac53521ec74d50aa43671",
+          "install/1": "ccd3324edf1f0c4e199d50a04ba6ac6104a3dc9dfa9a8b0f2e75d728986af4cd",
+          "runner/1": "8c2f76f6981410a8c5d2bd96623c82306b55720787ca0ab1b61a215b401a3ad6"
         },
         "provider": "anthropic",
         "reasoning": "low",
@@ -1412,7 +1412,7 @@
               "grader": {
                 "environment_id": "sha256:630ba2368b293f127db033c3422292de90d6e274ea0755c1032b476bb782e42f",
                 "image": "raidar-oracle-grader:963c14e63ff5e15d",
-                "implementation_sha256": "71690c0d7a2998b0dd4564a0d5b97d6941d5734ffc33b05df4337bd31c2b591e"
+                "implementation_sha256": "b009357ee915a7a07682a60c4df6b37f29db861aeb45b5fbbe369d08bd267cf7"
               },
               "not_run": [
                 "native_parity_positive",
@@ -1485,7 +1485,7 @@
     "source_sha256": "c844e4f8979c762f37449d5fd20fe7d9106ea824f72d11ff52c3e57013eaf327",
     "spec_sha256": "49748bb0c3488efd965e005c3ea0ccbc6d4c63b7bfb0a311c4337e009d8c6c60"
   },
-  "lock_sha256": "e322a29094b25d39182de04f22b2a1b961cdb84482e47b5418e1049a4ee84c26",
+  "lock_sha256": "baf1205121331f33c01be8149282c9b5f4b07ac2749fe59cd32a94158ab62fcb",
   "lock_version": 5,
   "overrides": {
     "flags": {},
@@ -1493,8 +1493,8 @@
   },
   "sections": {
     "analysis": "1b12d4c79118b1962282a0c33350352b893d39995117c241bba045eff2a1d044",
-    "assessment": "a0d3bce886f310e9e58e2a88814abe25f0492d1240859ac9aeba4b77ceaf399f",
-    "execution": "e322a29094b25d39182de04f22b2a1b961cdb84482e47b5418e1049a4ee84c26",
+    "assessment": "758beb5cdbc24484ebca28aee041b1c10c487f0e03ea1bb4f24c171f2369321f",
+    "execution": "baf1205121331f33c01be8149282c9b5f4b07ac2749fe59cd32a94158ab62fcb",
     "toolchain": "320627de9098fb9aef7436702b40e290caa7810e8f9ad33c94219d67ad57c82d"
   },
   "spec": {

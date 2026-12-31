@@ -8,13 +8,12 @@ disabling the network entirely.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from harbor.models.task.config import (
-    NetworkMode,
-    NetworkPolicy,
-    TaskConfig,
-    normalize_allowed_hosts,
-)
+from raidar.contract.harbor_backend import require_harbor
+
+if TYPE_CHECKING:
+    from harbor.models.task.config import NetworkPolicy
 
 PROVIDER_HOSTS = {
     "openai": ("api.openai.com", "chatgpt.com", "auth.openai.com"),
@@ -39,6 +38,8 @@ def _host_intersection(first: str, second: str) -> str | None:
 
 
 def _restrict_policy(policy: NetworkPolicy, ceiling: NetworkPolicy) -> NetworkPolicy:
+    from harbor.models.task.config import NetworkMode, NetworkPolicy
+
     if NetworkMode.NO_NETWORK in (policy.network_mode, ceiling.network_mode):
         return NetworkPolicy(network_mode=NetworkMode.NO_NETWORK)
     if policy.network_mode == NetworkMode.PUBLIC:
@@ -61,6 +62,14 @@ def restrict_trial_network(task_dir: Path, *, runtime: str, provider: str) -> No
     """
     if runtime not in RUNTIME_PACKAGE_HOSTS or provider not in PROVIDER_HOSTS:
         raise ValueError(f"no trial network host contract for {runtime}/{provider}")
+    require_harbor("Harbor trial network policy")
+    from harbor.models.task.config import (
+        NetworkMode,
+        NetworkPolicy,
+        TaskConfig,
+        normalize_allowed_hosts,
+    )
+
     hosts = normalize_allowed_hosts([*PROVIDER_HOSTS[provider], *RUNTIME_PACKAGE_HOSTS[runtime]])
     ceiling = NetworkPolicy(network_mode=NetworkMode.ALLOWLIST, allowed_hosts=sorted(set(hosts)))
     path = task_dir / "task.toml"

@@ -34,16 +34,17 @@ import os
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol, TypeVar
+from typing import TYPE_CHECKING, Protocol, TypeVar
 
-from harbor.models.trial.config import TrialConfig
-from harbor.trial.trial import Trial
-
+from raidar.contract.harbor_backend import HARBOR_BACKEND_NAME, get_execution_backend
 from raidar.engine.health.liveness import LivenessConfig, install_liveness_monitor
 from raidar.engine.health.reaper import install_agent_reaper
 from raidar.engine.health.tool_tree import install_tool_tree_watch
 from raidar.engine.trial.provision import TrialProvision, install_trial_provisioning
 from raidar.grading.guard import install_leak_guard
+
+if TYPE_CHECKING:
+    from harbor.models.trial.config import TrialConfig
 
 JobT = TypeVar("JobT")
 ResultT = TypeVar("ResultT")
@@ -64,6 +65,9 @@ class TrialRunner(Protocol):
 async def run_harbor_trial(
     config: TrialConfig, bundle_root: Path, provisions: Sequence[TrialProvision] = ()
 ) -> TrialRun:
+    get_execution_backend(HARBOR_BACKEND_NAME).require_available("Harbor trial execution")
+    from harbor.trial.trial import Trial
+
     trial = await Trial.create(config)
     install_leak_guard(trial, bundle_root)
     install_agent_reaper(trial, bundle_root)

@@ -65,6 +65,7 @@
     "contract/src/raidar_contract/package/tokens.py": "contract/src/raidar_contract/package",
     "contract/src/raidar_contract/references.py": "contract/src/raidar_contract",
     "contract/src/raidar_contract/workflow.py": "contract/src/raidar_contract",
+    "contract/uv.lock": "contract",
     "lab/agents/claude-code.yaml": "lab/agents",
     "lab/agents/codex.yaml": "lab/agents",
     "lab/environments/AGENTS.md": "lab/environments",
@@ -281,6 +282,7 @@
     "orchestrator/.infisical.json": "orchestrator",
     "orchestrator/.python-version": "orchestrator",
     "orchestrator/AGENTS.md": "orchestrator",
+    "orchestrator/hatch_build.py": "orchestrator",
     "orchestrator/pyproject.toml": "orchestrator",
     "orchestrator/src/raidar/AGENTS.md": "orchestrator/src/raidar",
     "orchestrator/src/raidar/__init__.py": "orchestrator/src/raidar",
@@ -318,7 +320,9 @@
     "orchestrator/src/raidar/contract/AGENTS.md": "orchestrator/src/raidar/contract",
     "orchestrator/src/raidar/contract/__init__.py": "orchestrator/src/raidar/contract",
     "orchestrator/src/raidar/contract/activity.py": "orchestrator/src/raidar/contract",
+    "orchestrator/src/raidar/contract/atif.py": "orchestrator/src/raidar/contract",
     "orchestrator/src/raidar/contract/container_engine.py": "orchestrator/src/raidar/contract",
+    "orchestrator/src/raidar/contract/harbor_backend.py": "orchestrator/src/raidar/contract",
     "orchestrator/src/raidar/contract/harbor_result.py": "orchestrator/src/raidar/contract",
     "orchestrator/src/raidar/contract/job_layout.py": "orchestrator/src/raidar/contract",
     "orchestrator/src/raidar/contract/paths.py": "orchestrator/src/raidar/contract",
@@ -870,6 +874,7 @@
     "orchestrator/tests/test_grader_identity_and_canary_slow.py": "orchestrator/tests",
     "orchestrator/tests/test_grading_execution_identity.py": "orchestrator/tests",
     "orchestrator/tests/test_grading_execution_identity_slow.py": "orchestrator/tests",
+    "orchestrator/tests/test_harbor_optionality.py": "orchestrator/tests",
     "orchestrator/tests/test_harness_contracts.py": "orchestrator/tests",
     "orchestrator/tests/test_health_coverage_close.py": "orchestrator/tests",
     "orchestrator/tests/test_health_evidence.py": "orchestrator/tests",
@@ -1036,6 +1041,7 @@
     "orchestrator/tests/test_verifier_plugin_behaviors.py": "orchestrator/tests",
     "orchestrator/tests/test_verifier_plugin_behaviors_slow.py": "orchestrator/tests",
     "orchestrator/tests/test_verifier_regrade_decisions.py": "orchestrator/tests",
+    "orchestrator/tests/test_wheel_packaging_slow.py": "orchestrator/tests",
     "orchestrator/tests/test_workflow_judge_contract.py": "orchestrator/tests",
     "orchestrator/tests/test_workflow_judging.py": "orchestrator/tests",
     "orchestrator/tests/test_workflow_package.py": "orchestrator/tests",
@@ -1399,6 +1405,7 @@
     "orchestrator/tests/test_grading_execution_identity_slow.py": [
       "slow"
     ],
+    "orchestrator/tests/test_harbor_optionality.py": [],
     "orchestrator/tests/test_harness_contracts.py": [],
     "orchestrator/tests/test_health_coverage_close.py": [],
     "orchestrator/tests/test_health_evidence.py": [
@@ -1664,6 +1671,9 @@
       "slow"
     ],
     "orchestrator/tests/test_verifier_regrade_decisions.py": [],
+    "orchestrator/tests/test_wheel_packaging_slow.py": [
+      "slow"
+    ],
     "orchestrator/tests/test_workflow_judge_contract.py": [],
     "orchestrator/tests/test_workflow_judging.py": [],
     "orchestrator/tests/test_workflow_package.py": [],

@@ -62,7 +62,11 @@ from harbor.models.agent.context import AgentContext
 
 from raidar.subject.primitive import calls
 from raidar.subject.primitive.site import TrialInvalidError
-from raidar.subject.workflow.inner import WorkflowRunnerOptions, create_inner
+from raidar.subject.workflow.inner import (
+    InnerAgentSpec as InnerAgentSpec,
+    WorkflowRunnerOptions,
+    create_inner,
+)
 from raidar.subject.workflow.package_stage import PackageStage
 from raidar.subject.workflow.stage import (
     DEADLINE,
@@ -74,6 +78,7 @@ from raidar.subject.workflow.stage import (
     Spent,
 )
 from raidar.subject.workflow.turns import (
+    RECORD_FILE as RECORD_FILE,
     TRAJECTORY_FILE,
     WORKFLOW_DIR,
     Run,
@@ -89,7 +94,6 @@ from raidar.subject.workflow.turns import (
 )
 
 RUNNER_NAME = "raidar-workflow"
-RECORD_FILE = "workflow.json"
 RECORD_KIND = "raidar-workflow"
 PROMPT_FILE = "prompt.txt"
 CTIME_SCRIPT = """\

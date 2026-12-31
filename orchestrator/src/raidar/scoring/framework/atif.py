@@ -23,9 +23,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from harbor.models.trajectories import Step as HarborStep, Trajectory as HarborTrajectory
 from pydantic import ValidationError
 
+import raidar.contract.atif
 from raidar.contract.file_io import load_bytes
 
 TRAJECTORY_FILE = "trajectory.json"
@@ -65,13 +65,13 @@ class Trajectory:
         return sum(1 for step in self.steps if step.model_turn)
 
 
-def _message(step: HarborStep) -> str:
+def _message(step: raidar.contract.atif.Step) -> str:
     if isinstance(step.message, str):
         return step.message
     return "\n".join(part.text for part in step.message if part.text)
 
 
-def _step(session: str, step: HarborStep) -> AtifStep:
+def _step(session: str, step: raidar.contract.atif.Step) -> AtifStep:
     return AtifStep(
         session=session,
         step_id=step.step_id,
@@ -89,14 +89,14 @@ def _step(session: str, step: HarborStep) -> AtifStep:
     )
 
 
-def _refs(step: HarborStep) -> Iterator[str]:
+def _refs(step: raidar.contract.atif.Step) -> Iterator[str]:
     for result in step.observation.results if step.observation else ():
         for ref in result.subagent_trajectory_ref or ():
             if ref.trajectory_id is not None:
                 yield ref.trajectory_id
 
 
-def _walk(document: HarborTrajectory, session: str) -> Iterator[AtifStep]:
+def _walk(document: raidar.contract.atif.Trajectory, session: str) -> Iterator[AtifStep]:
     """One session's steps, with its embedded sessions (at any depth) in place."""
     embedded = {
         sub.trajectory_id: sub for sub in document.subagent_trajectories or () if sub.trajectory_id
@@ -126,7 +126,7 @@ def load_trajectory(trace_dir: Path | None) -> Trajectory | None:
         return None
     path = trace_dir / TRAJECTORY_FILE
     try:
-        document = HarborTrajectory.model_validate_json(load_bytes(path))
+        document = raidar.contract.atif.Trajectory.model_validate_json(load_bytes(path))
     except ValidationError as exc:
         kind = "not valid JSON" if _json_invalid(exc) else "not an ATIF trajectory"
         raise TrajectoryError(f"{path} is {kind}: {exc}") from exc

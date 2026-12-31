@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-
-from harbor.models.trial.config import AgentConfig
+from typing import TYPE_CHECKING
 
 from raidar.design.experiment.arm import ResolvedArm, resolve_arm
 from raidar.design.experiment.loader import LoadedExperiment
 from raidar.engine.trial.agent_config import AgentOverride, arm_agent_config
 from raidar.subject.environment.python.pack_definition import PackSpec
+
+if TYPE_CHECKING:
+    from harbor.models.trial.config import AgentConfig
 
 
 @dataclass(frozen=True)

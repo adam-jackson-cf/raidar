@@ -3,15 +3,16 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, override
+from typing import TYPE_CHECKING, Any, override
 
-from harbor.agents.base import BaseAgent
-
+from raidar.contract.harbor_backend import require_harbor
 from raidar.subject.agent.adapters.codex_auth import ResolvedCodexAuth, resolve_codex_auth
-from raidar.subject.agent.adapters.isolated_codex import IsolatedCodex
 from raidar.subject.agent.config import AgentSpec
 
 from .harbor_cli import HarborCliAdapter, SupportedModelProfile
+
+if TYPE_CHECKING:
+    from harbor.agents.base import BaseAgent
 
 
 class CodexCliAdapter(HarborCliAdapter):
@@ -41,6 +42,9 @@ class CodexCliAdapter(HarborCliAdapter):
     @classmethod
     @override
     def native_agent_class(cls) -> type[BaseAgent]:
+        require_harbor("Codex native Harbor agent")
+        from raidar.subject.agent.adapters.isolated_codex import IsolatedCodex
+
         return IsolatedCodex
 
     @classmethod

@@ -69,7 +69,7 @@ def checker(monkeypatch: pytest.MonkeyPatch) -> PythonChecker:
         "ALLOWED_TEST_ROOT_FILES": {"orchestrator/tests/conftest.py"},
         "GENERIC_NAME_ALLOWLIST": {f"{PRODUCT}approved/common", f"{PRODUCT}approved/common.py"},
         "SEAM_SUBPROCESS_WRAPPERS": {WRAPPER: {"run_command"}},
-        "DYNAMIC_IMPORT_ROOTS": (PRODUCT,),
+        "SOURCE_ROOTS": (PRODUCT,),
         "ADAPTER_IMPORT_ALLOWLIST": {ADAPTER},
         "CONTRACT_FILES": {CONTRACT},
         "LOOP_DEPTH_ROOTS": (PRODUCT,),

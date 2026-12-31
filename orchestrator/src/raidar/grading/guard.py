@@ -19,14 +19,15 @@ Usage (trial runner)::
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Protocol
-
-from harbor.models.task.config import TaskConfig
-from harbor.models.trial.paths import TrialPaths
-from harbor.trial.hooks import TrialEvent, TrialHookEvent
-from harbor.trial.trial import TrialHookCallback
+from typing import TYPE_CHECKING, Protocol
 
 from raidar.contract.sandbox import Shell
+
+if TYPE_CHECKING:
+    from harbor.models.task.config import TaskConfig
+    from harbor.models.trial.paths import TrialPaths
+    from harbor.trial.hooks import TrialEvent, TrialHookEvent
+    from harbor.trial.trial import TrialHookCallback
 from raidar.grading.bundle import VerifierBundle, load_bundle
 from raidar.grading.leak import LeakScanError, scan_agent_environment
 from raidar.grading.records import step_record_dir, write_pre_agent_leak
@@ -65,6 +66,8 @@ class AgentTrial(GuardedTrial, Protocol):
 
 
 def install_leak_guard(trial: GuardedTrial, oracle_bundle: str | Path) -> None:
+    from harbor.trial.hooks import TrialEvent
+
     bundle = load_bundle(Path(oracle_bundle))
 
     async def before_agent(event: TrialHookEvent) -> None:

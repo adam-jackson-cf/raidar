@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import os
 from collections.abc import Mapping
-
-from harbor.models.trial.config import AgentConfig
+from typing import TYPE_CHECKING
 
 from raidar.engine.trial.agent_config import native_agent
 from raidar.subject.agent.config import HARBOR_AGENT_NAMES, Harness
 from raidar.subject.agent.native import credentials
+
+if TYPE_CHECKING:
+    from harbor.models.trial.config import AgentConfig
 
 CODEX_AUTH_ENV = "CODEX_AUTH_JSON_PATH"
 CLAUDE_AUTH_ENV = "CLAUDE_CREDENTIALS_PATH"

@@ -22,10 +22,10 @@ CLASS_MAX_INSTANCE_ATTRIBUTES = 12
 MAINTAINED_ROOTS: tuple[str, ...] = (
     "contract/src/raidar_contract/",
     "contract/conformance/",
+    "orchestrator/hatch_build.py",
     "orchestrator/src/raidar/",
     "orchestrator/tests/",
-    "scripts/checks/",
-    "scripts/release/",
+    "scripts/checks/", "scripts/release/",
     ".agents/skills/",
 )
 SCRIPT_ROOTS = ("scripts/checks/", "scripts/release/")
@@ -44,7 +44,6 @@ SCRIPT_NAME_EXCEPTIONS = {
 }
 GENERIC_NAME_ALLOWLIST: set[str] = set()
 SOURCE_ROOTS = ("orchestrator/src/raidar/", "contract/src/raidar_contract/", "lab/stages/")
-DYNAMIC_IMPORT_ROOTS = SOURCE_ROOTS
 ADAPTER_IMPORT_ALLOWLIST = {
     "orchestrator/src/raidar/grading/runtime/raidar_oracle_plugin.py",
     "orchestrator/src/raidar/scoring/code_quality/measurement.py",
@@ -709,7 +708,7 @@ def _seam_diagnostics(tree: ast.AST, relpath: str) -> list[Diagnostic]:
     imported = _import_names(tree)
     scopes = (
         any(path_matches_prefix(relpath, root) for root in SOURCE_ROOTS + SCRIPT_ROOTS),
-        any(path_matches_prefix(relpath, root) for root in DYNAMIC_IMPORT_ROOTS),
+        any(path_matches_prefix(relpath, root) for root in SOURCE_ROOTS),
         SEAM_SUBPROCESS_WRAPPERS.get(relpath, set()),
     )
 

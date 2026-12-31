@@ -15,8 +15,8 @@ REPO_RUNTIME_ENV := mkdir -p "$(REPO_TMP_DIR)" "$(REPO_UV_CACHE_DIR)" && env \
 	XDG_CACHE_HOME="$(REPO_CACHE_DIR)" \
 	UV_CACHE_DIR="$(REPO_UV_CACHE_DIR)"
 
-RAIDAR := $(REPO_RUNTIME_ENV) uv run --project orchestrator raidar
-RAIDAR_DEV := $(REPO_RUNTIME_ENV) uv run --project orchestrator --extra dev raidar
+RAIDAR := $(REPO_RUNTIME_ENV) uv run --project orchestrator --extra harbor raidar
+RAIDAR_DEV := $(REPO_RUNTIME_ENV) uv run --project orchestrator --all-extras raidar
 
 # Docker target (raidar.engine.target): TARGET=<name> selects an entry of ~/.config/raidar/targets.toml
 # (else $RAIDAR_TARGET, then the file's `default`; none of these is an error).
@@ -45,7 +45,7 @@ SECRETS_DETECT := secrets_cmd=""; \
 	elif [ "$(SECRETS)" = dotenv ]; then \
 		echo "SECRETS=dotenv but orchestrator/.env does not exist; create it from orchestrator/.env.example or use Infisical (SECRETS=auto)" >&2; exit 1; \
 	else echo "secrets: none (Infisical unavailable and no orchestrator/.env); only the shell environment and file-backed Codex auth are available, and the credential preflight refuses an arm without a credential" >&2; fi;
-RAIDAR_SECRETS := $(SECRETS_DETECT) $(REPO_RUNTIME_ENV) $$secrets_cmd uv run --project orchestrator raidar
+RAIDAR_SECRETS := $(SECRETS_DETECT) $(REPO_RUNTIME_ENV) $$secrets_cmd uv run --project orchestrator --extra harbor raidar
 
 # Schema v2 adopted Harbor's vocabulary (requirements change log 2026-10-02). A variable
 # under its old name, on the command line or in the environment, fails loudly instead of
@@ -540,7 +540,7 @@ perf-fixture:
 	@$(TARGET_ENV) export RAIDAR_EXECUTION_DOCKER=1 RAIDAR_REQUIRE_DOCKER=1 && \
 		$(if $(PERF_FIXTURE_DIR),export RAIDAR_PERF_FIXTURE_DIR="$(abspath $(PERF_FIXTURE_DIR))" &&,) \
 		$(if $(PERF_FIXTURE_CONCURRENCY),export RAIDAR_PERF_FIXTURE_CONCURRENCY="$(PERF_FIXTURE_CONCURRENCY)" &&,) \
-		cd orchestrator && $(REPO_RUNTIME_ENV) uv run --project . --extra dev \
+		cd orchestrator && $(REPO_RUNTIME_ENV) uv run --project . --all-extras \
 		python -m pytest tests/test_overhead_fixture_run.py -v -s -rs
 
 # The enforced N1 overhead gate: the no-LLM fixture at fixed concurrency 1 and 3, each
@@ -558,7 +558,7 @@ perf-gate:
 # check, not part of make quality; RAIDAR_REQUIRE_DOCKER=1 makes a missing target fail, not skip.
 security-gate:
 	@$(TARGET_ENV) export RAIDAR_REQUIRE_DOCKER=1 && \
-		cd orchestrator && $(REPO_RUNTIME_ENV) uv run --project . --extra dev \
+		cd orchestrator && $(REPO_RUNTIME_ENV) uv run --project . --all-extras \
 		python -m pytest -m security -v -rs
 
 # Test tiers (pytest markers; see orchestrator/pyproject.toml).
@@ -566,16 +566,16 @@ test-fast:
 	@$(RAIDAR_DEV) quality test-fast
 
 test-slow:
-	@cd orchestrator && $(REPO_RUNTIME_ENV) uv run --project . --extra dev \
+	@cd orchestrator && $(REPO_RUNTIME_ENV) uv run --project . --all-extras \
 		python -m pytest -m "slow and not quality and not docker" -q
 
 test-quality:
-	@cd orchestrator && $(REPO_RUNTIME_ENV) uv run --project . --extra dev \
+	@cd orchestrator && $(REPO_RUNTIME_ENV) uv run --project . --all-extras \
 		python -m pytest -m "quality and not docker" -q
 
 test-docker:
 	@$(TARGET_ENV) export RAIDAR_REQUIRE_DOCKER=1 && \
-		cd orchestrator && $(REPO_RUNTIME_ENV) uv run --project . --extra dev \
+		cd orchestrator && $(REPO_RUNTIME_ENV) uv run --project . --all-extras \
 		python -m pytest -m "docker and not security and not perf" -v -rs
 
 problem-list:
@@ -741,23 +741,23 @@ structure-check:
 	@$(REPO_RUNTIME_ENV) uv run --project orchestrator python scripts/checks/check-structure.py --repo-root "$(CURDIR)"
 
 ruff-check:
-	@$(REPO_RUNTIME_ENV) uv run --project orchestrator --extra dev python scripts/checks/check-ruff.py
+	@$(REPO_RUNTIME_ENV) uv run --project orchestrator --all-extras python scripts/checks/check-ruff.py
 
 ruff-suppressions-check:
-	@$(REPO_RUNTIME_ENV) uv run --project orchestrator --extra dev python scripts/checks/check-ruff-suppressions.py
+	@$(REPO_RUNTIME_ENV) uv run --project orchestrator --all-extras python scripts/checks/check-ruff-suppressions.py
 .PHONY: test-hygiene-check
 test-hygiene-check:
-	@$(REPO_RUNTIME_ENV) uv run --project orchestrator --extra dev python scripts/checks/check-test-hygiene.py --repo-root "$(CURDIR)"
+	@$(REPO_RUNTIME_ENV) uv run --project orchestrator --all-extras python scripts/checks/check-test-hygiene.py --repo-root "$(CURDIR)"
 
 .PHONY: feature-map-check test-integrity-check
 feature-map-check:
-	@$(REPO_RUNTIME_ENV) uv run --project orchestrator --extra dev python scripts/checks/check-feature-map.py --repo-root "$(CURDIR)"
+	@$(REPO_RUNTIME_ENV) uv run --project orchestrator --all-extras python scripts/checks/check-feature-map.py --repo-root "$(CURDIR)"
 
 test-integrity-check:
-	@$(REPO_RUNTIME_ENV) uv run --project orchestrator --extra dev python scripts/checks/check-test-integrity.py --repo-root "$(CURDIR)"
+	@$(REPO_RUNTIME_ENV) uv run --project orchestrator --all-extras python scripts/checks/check-test-integrity.py --repo-root "$(CURDIR)"
 
 mypy-check:
-	@$(REPO_RUNTIME_ENV) uv run --project orchestrator --extra dev python scripts/checks/check-mypy-coverage.py
+	@$(REPO_RUNTIME_ENV) uv run --project orchestrator --all-extras python scripts/checks/check-mypy-coverage.py
 
 # Build the portable contract's wheel and sdist into var/ and print their sha256 (nothing is published).
 CONTRACT_DIST_DIR ?= $(RAIDAR_VAR)/contract-dist
@@ -780,7 +780,7 @@ release-archive:
 		&& echo "created tag archive/$(REF) at $$(git rev-parse --short HEAD)"
 
 analyzer-scope-check:
-	@$(REPO_RUNTIME_ENV) uv run --project orchestrator --extra dev \
+	@$(REPO_RUNTIME_ENV) uv run --project orchestrator --all-extras \
 		python scripts/checks/check-analyzer-scope.py
 
 gate-commit gate-ci: export RAIDAR_GATE_MAKE = $(MAKE)
@@ -815,10 +815,10 @@ quality:
 
 .PHONY: toolchain-parity-check prettier-check dependency-audit-check
 toolchain-parity-check:
-	@$(REPO_RUNTIME_ENV) uv run --project orchestrator --extra dev --locked python scripts/checks/check-toolchain-parity.py static
+	@$(REPO_RUNTIME_ENV) uv run --project orchestrator --all-extras --locked python scripts/checks/check-toolchain-parity.py static
 
 prettier-check:
-	@$(REPO_RUNTIME_ENV) uv run --project orchestrator --extra dev --locked python scripts/checks/check-toolchain-parity.py prettier
+	@$(REPO_RUNTIME_ENV) uv run --project orchestrator --all-extras --locked python scripts/checks/check-toolchain-parity.py prettier
 
 dependency-audit-check:
-	@$(REPO_RUNTIME_ENV) uv run --project orchestrator --extra dev --locked python scripts/checks/check-toolchain-parity.py audit
+	@$(REPO_RUNTIME_ENV) uv run --project orchestrator --all-extras --locked python scripts/checks/check-toolchain-parity.py audit

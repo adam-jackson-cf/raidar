@@ -22,9 +22,7 @@ import json
 import shlex
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
-
-from harbor.trial.hooks import TrialEvent, TrialHookEvent
+from typing import TYPE_CHECKING, Any
 
 from raidar.contract.file_io import load_text, store_text
 from raidar.contract.sandbox import Shell
@@ -33,6 +31,9 @@ from raidar.engine.health.setup_script import AGENT_SETUP_STASH, SETUP_SCRIPT_NA
 from raidar.grading.bundle import VerifierBundle, load_bundle
 from raidar.grading.guard import AgentTrial, current_step
 from raidar.grading.records import step_record_dir
+
+if TYPE_CHECKING:
+    from harbor.trial.hooks import TrialHookEvent
 
 REAP_REPORT = "agent-reap.json"
 REAP_TIMEOUT_S = 60
@@ -149,6 +150,8 @@ def reap_infra_reason(report: dict[str, Any] | None) -> str | None:
 
 
 def install_agent_reaper(trial: AgentTrial, oracle_bundle: str | Path | VerifierBundle) -> None:
+    from harbor.trial.hooks import TrialEvent
+
     bundle = (
         oracle_bundle
         if isinstance(oracle_bundle, VerifierBundle)
