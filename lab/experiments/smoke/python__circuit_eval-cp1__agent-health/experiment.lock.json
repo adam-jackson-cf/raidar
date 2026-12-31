@@ -281,7 +281,7 @@
     },
     "tools": {}
   },
-  "document_sha256": "a4de8601c2c8b7f145e5cc582c1a30c7bf24e4c00e96397110e901e60f1f5bb7",
+  "document_sha256": "352eba3e0f126b305b0749c39f3561b873516fb2688e9c0e71dfda1b565caf23",
   "execution": {
     "arms": {
       "baseline": {
@@ -299,13 +299,13 @@
           "version_pin": "0.156.1",
           "workflow_skills": "placement.skills .agents/skills in the workspace /app"
         },
-        "digest": "c558a7e4d9b9e8b77fa6fa153fb4ddecbdd16704f86fc70c4b82cfbb6660fc30",
+        "digest": "561aeabfdf26f0c27db3dfde5797fe5f442b4b93feaef82bcb4864e78a51f5ba",
         "model": "gpt-6-luna",
         "packages": {},
         "primitive_code": {
-          "frame/1": "69eb690e11de26ef47f3a8bbdc0d381d4038ee9b7d00cd781678513ec0b9dcbf",
-          "install/1": "311ef12adadf4f2b8ac4218eec80f5800e2ff39c25a58ca5920532a71baba63b",
-          "runner/1": "e25c788d16ad6a620d4d66bb7a9c03d2f9f1a972ce95563ab19a0ddcf4fb8ccf"
+          "frame/1": "cc236c24e1be97ccdfd6151901e2af0bc806ce6ac033f2837ae0cd6c8858f9bd",
+          "install/1": "db955b3664332d0b8fb8ae146623cf4020ffe9224e847e8d74a3928587d801eb",
+          "runner/1": "eb9422c725f3fdf1a3eb7010638fd33937cef8b3d132253ed8b59a200475f61c"
         },
         "provider": "openai",
         "reasoning": "low",
@@ -501,7 +501,7 @@
     "source_sha256": "0bff2a286fca5ecd28d140558aaa645381aaeb1c4eef5a53196aa3434b8bef42",
     "spec_sha256": "76f0308dd2c40ac3bf2b4c8a31ef3c3b8c4b2cc8f5edc338f7958d470215d27c"
   },
-  "lock_sha256": "d47a32ff54d03ef264afc77490f57b78ef56c95bdcf303eee763e8c362c89587",
+  "lock_sha256": "5fe248a80baf07c5386574f8aec943d551422841a1e68b3e3a440275d59c16dc",
   "lock_version": 5,
   "overrides": {
     "flags": {},
@@ -510,7 +510,7 @@
   "sections": {
     "analysis": "a9e70f16a3d8fde7db8251be753771af765c98ad0c0b01202934c7622c4976f4",
     "assessment": "473c5d2369399757884876d17d22538c33bb73256ddaa3969591d3d64e6c3dc3",
-    "execution": "d47a32ff54d03ef264afc77490f57b78ef56c95bdcf303eee763e8c362c89587",
+    "execution": "5fe248a80baf07c5386574f8aec943d551422841a1e68b3e3a440275d59c16dc",
     "toolchain": "320627de9098fb9aef7436702b40e290caa7810e8f9ad33c94219d67ad57c82d"
   },
   "spec": {

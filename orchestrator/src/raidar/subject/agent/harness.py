@@ -135,6 +135,34 @@ _CLAUDE_OAUTH_TOKEN = CredentialSpec(
     redaction=CredentialRedaction(assignment_names=("CLAUDE_CODE_OAUTH_TOKEN",)),
 )
 
+_CLAUDE_CREDENTIALS_FILE = CredentialSpec(
+    id="claude-credentials-file",
+    accepted_names=("CLAUDE_CREDENTIALS_FILE",),
+    source_type=CredentialSourceType.FILE,
+    required=True,
+    requirement_group="authentication",
+    transport=CredentialTransport.SECRET_FILE,
+    transport_name="CLAUDE_CREDENTIALS_FILE",
+    mount_path="/tmp/agentic-eval-secrets/claude_credentials_json",
+    redaction=CredentialRedaction(assignment_names=("CLAUDE_CREDENTIALS_FILE",)),
+)
+
+_OPENCODE_API_KEY = CredentialSpec(
+    id="opencode-api-key",
+    accepted_names=("OPENCODE_API_KEY", "OPENAI_API_KEY"),
+    source_type=CredentialSourceType.ENVIRONMENT,
+    required=True,
+    requirement_group="authentication",
+    transport=CredentialTransport.SECRET_FILE,
+    transport_name="OPENCODE_API_KEY",
+    mount_path="/tmp/agentic-eval-secrets/opencode_api_key",
+    export_names=("OPENCODE_API_KEY",),
+    redaction=CredentialRedaction(
+        assignment_names=("OPENCODE_API_KEY", "OPENAI_API_KEY"),
+        value_patterns=(r"\bsk-[A-Za-z0-9_-]{16,}\b",),
+    ),
+)
+
 
 _DEFINITIONS: dict[str, HarnessDefinition] = {
     "codex-cli": HarnessDefinition(
@@ -145,7 +173,17 @@ _DEFINITIONS: dict[str, HarnessDefinition] = {
     "claude-code": HarnessDefinition(
         id="claude-code",
         rule_filename="CLAUDE.md",
-        credentials=(_CLAUDE_API_KEY, _CLAUDE_AUTH_TOKEN, _CLAUDE_OAUTH_TOKEN),
+        credentials=(
+            _CLAUDE_API_KEY,
+            _CLAUDE_AUTH_TOKEN,
+            _CLAUDE_OAUTH_TOKEN,
+            _CLAUDE_CREDENTIALS_FILE,
+        ),
+    ),
+    "opencode": HarnessDefinition(
+        id="opencode",
+        rule_filename="AGENTS.md",
+        credentials=(_OPENCODE_API_KEY,),
     ),
 }
 

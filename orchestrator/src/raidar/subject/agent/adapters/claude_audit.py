@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path, PurePosixPath
 from typing import Any, cast
 
@@ -24,7 +24,8 @@ from raidar.subject.agent.pricing import price_tokens
 from raidar.subject.agent.protocol import (
     classify_provider_error,
     digest,
-    split_stream_lines,
+    stream_event_types,
+    stream_provider_failure,
     unread_json_lines,
 )
 from raidar_contract.agent_records import SessionAudit, Tokens, source_record
@@ -66,10 +67,6 @@ def _understood_event(event: dict[str, Any]) -> bool:
     if kind == "system":
         return isinstance(event.get("content"), str)
     return kind in TRANSCRIPT_TYPES
-
-
-def _understood_stream_event(event: dict[str, Any]) -> bool:
-    return event.get("type") in STREAM_TYPES
 
 
 def _events(path: Path) -> Iterator[dict[str, Any]]:
@@ -215,7 +212,11 @@ def claude_session_audit(turn_dir: Path) -> dict[str, Any]:
     else:
         _init_findings(init, violations, unmeasured)
     stream_path = turn_dir / STREAM_FILE
-    skipped = unread_json_lines(stream_path, _understood_stream_event) if stream is not None else 0
+    skipped = (
+        unread_json_lines(stream_path, stream_event_types(STREAM_TYPES))
+        if stream is not None
+        else 0
+    )
     if skipped:
         unmeasured.append(
             f"{skipped} line(s) of the claude stream are not JSON objects of a shape this audit "
@@ -297,7 +298,7 @@ _ASSISTANT_ERROR_KINDS = {
 }
 
 
-def _result_error_detail(envelope: dict[str, Any]) -> str:
+def _result_error_detail(envelope: Mapping[str, object]) -> str:
     result_text = envelope.get("result")
     if isinstance(result_text, str) and result_text.strip():
         return result_text
@@ -309,7 +310,7 @@ def _result_error_detail(envelope: dict[str, Any]) -> str:
     return str(envelope.get("subtype") or "claude result error")
 
 
-def _assistant_error(events: list[dict[str, Any]]) -> dict[str, str] | None:
+def _assistant_error(events: Sequence[Mapping[str, object]]) -> dict[str, str] | None:
     for event in reversed(events):
         if event.get("type") != "assistant":
             continue
@@ -326,21 +327,23 @@ def _assistant_error(events: list[dict[str, Any]]) -> dict[str, str] | None:
     return None
 
 
-def claude_provider_failure(turn_dir: Path) -> dict[str, str] | None:
-    """Structured provider failure from ``claude-code.txt``, excluding agent outcomes."""
-    try:
-        stream = (turn_dir / STREAM_FILE).read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return None
-    events, non_json = split_stream_lines(stream)
-    envelope = _result(events)
+def _inspect_claude_provider_events(
+    events: Sequence[Mapping[str, object]],
+) -> tuple[bool, dict[str, str] | None]:
+    results = [event for event in events if event.get("type") == "result"]
+    envelope = results[-1] if results else None
     if envelope is not None:
         if not envelope.get("is_error") or envelope.get("subtype") in _AGENT_OUTCOME_SUBTYPES:
-            return None
-        return classify_provider_error(
+            return True, None
+        return True, classify_provider_error(
             _result_error_detail(envelope), default_kind="provider_error"
         )
     assistant = _assistant_error(events)
     if assistant is not None:
-        return assistant
-    return classify_provider_error("\n".join(non_json)) if non_json else None
+        return True, assistant
+    return False, None
+
+
+def claude_provider_failure(turn_dir: Path) -> dict[str, str] | None:
+    """Structured provider failure from ``claude-code.txt``, excluding agent outcomes."""
+    return stream_provider_failure(turn_dir, STREAM_FILE, _inspect_claude_provider_events)

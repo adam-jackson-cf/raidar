@@ -55,6 +55,13 @@ ADAPTER_ENTRIES: Mapping[AgentName, tuple[str, ...]] = {
         "raidar.subject.agent.adapters.claude_code_cli",
         "raidar.subject.agent.adapters.isolated_claude",
         "raidar.subject.agent.adapters.claude_audit",
+        "raidar.subject.agent.adapters.claude_auth",
+    ),
+    AgentName.OPENCODE: (
+        *ADAPTER_SHARED,
+        "raidar.subject.agent.adapters.opencode_cli",
+        "raidar.subject.agent.adapters.isolated_opencode",
+        "raidar.subject.agent.adapters.opencode_audit",
     ),
 }
 """Every module of a harness's native adapter. The isolated native agent is named by an import

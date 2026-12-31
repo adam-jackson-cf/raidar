@@ -57,7 +57,11 @@ from raidar.subject.agent.adapters.instructions import (
     place_instructions_command,
 )
 from raidar.subject.agent.adapters.probe import parse_probe, probe_command
-from raidar.subject.agent.protocol import IsolationError, cumulative_accounting
+from raidar.subject.agent.protocol import (
+    IsolationError,
+    cumulative_accounting,
+    fixed_session_store,
+)
 from raidar.subject.agent.records import Credentials, StatePath
 
 MANAGED_CONFIGS = ("/etc/codex/config.toml", "/etc/codex/requirements.toml")
@@ -207,9 +211,7 @@ class IsolatedCodex(Codex):
     def last_message(self, turn_dir: Path) -> str | None:
         return codex_last_message(turn_dir)
 
-    def session_store(self) -> tuple[str, ...]:
-        """Harbor copies ``sessions`` back into ``CODEX_HOME`` to resume the last session."""
-        return (SESSIONS_DIR,)
+    session_store = fixed_session_store(SESSIONS_DIR)
 
     def session_audit(self, turn_dir: Path) -> dict[str, Any]:
         return codex_session_audit(turn_dir)

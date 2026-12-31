@@ -571,6 +571,9 @@ def test_the_session_store_is_where_the_audit_reads_the_turns_transcripts(
     (store,) = agent.session_store()
     if harness is Harness.CODEX_CLI:
         _rollout(tmp_path, {"type": "session_meta", "payload": {"cli_version": "1"}})
+    elif harness is Harness.OPENCODE:
+        (tmp_path / store).mkdir(parents=True)
+        (tmp_path / "opencode.txt").write_text(_lines({"type": "step_start"}))
     else:
         _transcript(tmp_path, {"type": "user", "message": {"content": "hi"}})
 

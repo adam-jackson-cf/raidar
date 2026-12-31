@@ -105,6 +105,9 @@ SEAM_SUBPROCESS_WRAPPERS: dict[str, set[str]] = {
         "sweep_grader_orphans",
     },
     "orchestrator/src/raidar/scoring/code_quality/measurement.py": {"run_process"},
+    "orchestrator/src/raidar/subject/agent/adapters/claude_auth.py": {
+        "read_claude_keychain_credentials",
+    },
     "orchestrator/src/raidar/subject/release_check.py": {"_git"},
     "orchestrator/src/raidar/subject/environment/python/image.py": {"run_docker"},
     "orchestrator/src/raidar/subject/environment/python/provisioner.py": {"run_command"},
@@ -133,10 +136,7 @@ SEAM_SUBPROCESS_WRAPPERS: dict[str, set[str]] = {
     "scripts/checks/run-affected-seams.py": {"main"},
     "scripts/checks/check-repository-paths.py": {"dependency_findings"},
 }
-EXCLUDED_PREFIXES = (
-    "docs/",
-    "lab/experiments/",
-)
+EXCLUDED_PREFIXES = ("docs/", "lab/experiments/")
 # Catch-all words never name a directory or a module stem (exact whole names only, so compound
 # names such as snapshot_compat stay valid).
 GENERIC_NAME_PARTS = frozenset(

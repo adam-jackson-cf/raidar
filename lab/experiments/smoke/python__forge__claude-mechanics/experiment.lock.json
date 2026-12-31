@@ -636,7 +636,7 @@
       "tree-sitter-language-pack": "0.13.0"
     }
   },
-  "document_sha256": "c3423bccfb49a7e189f8f8c4e066f99c0623d77bc6aabad8b434139e120c5d0a",
+  "document_sha256": "8ce32dec7570298307ab3a8f4e726d5a72c0f041a7bb11406a625ab29739e71c",
   "execution": {
     "arms": {
       "baseline": {
@@ -654,13 +654,13 @@
           "version_pin": "2.1.285",
           "workflow_skills": "placement.skills .claude/skills in the workspace /app"
         },
-        "digest": "c37e29ff1bee12bace9fb23989c5b2f38a1f13f3f4be491b37d9f914aeca57ad",
+        "digest": "f8644cd1de8dbf6a7c2e6d00adefeef53e17398c2f9cb9cea1a826b691170961",
         "model": "claude-sonnet-4-6",
         "packages": {},
         "primitive_code": {
-          "frame/1": "291d7cfa19930d6b9b7bcb945c30e03430a3fcc242986a2a99dab9b0ae7f5388",
-          "install/1": "e9ae8d40d1decb464aa6e8c438dd36e9f9a016e1741f1a0a53b21680dceb033e",
-          "runner/1": "b72ccaf0efe44ec056c0c75c0e9b50803ca5c52d9884f01e999d5596b3300ce3"
+          "frame/1": "26316bae965b035e7867dc4f7660cd5a2b95820f3b92265941bcc31b435ac8e6",
+          "install/1": "ecd9b1131d2a5b07cf4811720305c341c26b2cd3aeed0951c42f199ba2e4e926",
+          "runner/1": "e591fb3739a965e41b6409db00d09e15210438f8d7dd95eb67c7a9f39b92e478"
         },
         "provider": "anthropic",
         "reasoning": "low",
@@ -1485,7 +1485,7 @@
     "source_sha256": "c844e4f8979c762f37449d5fd20fe7d9106ea824f72d11ff52c3e57013eaf327",
     "spec_sha256": "49748bb0c3488efd965e005c3ea0ccbc6d4c63b7bfb0a311c4337e009d8c6c60"
   },
-  "lock_sha256": "0bbda9134d920315ab220ade79f2b0947ebe46bcfc2196e7df76cfe3a31af64c",
+  "lock_sha256": "e322a29094b25d39182de04f22b2a1b961cdb84482e47b5418e1049a4ee84c26",
   "lock_version": 5,
   "overrides": {
     "flags": {},
@@ -1494,7 +1494,7 @@
   "sections": {
     "analysis": "1b12d4c79118b1962282a0c33350352b893d39995117c241bba045eff2a1d044",
     "assessment": "a0d3bce886f310e9e58e2a88814abe25f0492d1240859ac9aeba4b77ceaf399f",
-    "execution": "0bbda9134d920315ab220ade79f2b0947ebe46bcfc2196e7df76cfe3a31af64c",
+    "execution": "e322a29094b25d39182de04f22b2a1b961cdb84482e47b5418e1049a4ee84c26",
     "toolchain": "320627de9098fb9aef7436702b40e290caa7810e8f9ad33c94219d67ad57c82d"
   },
   "spec": {

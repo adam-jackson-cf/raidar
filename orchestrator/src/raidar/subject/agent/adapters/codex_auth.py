@@ -7,6 +7,8 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from raidar.subject.agent.protocol import normalize_auth_mode
+
 CODEX_AUTH_MODE_ENV = "CODEX_AUTH_MODE"
 OPENAI_API_KEY_ENV = "OPENAI_API_KEY"
 VALID_CODEX_AUTH_MODES = ("auto", "chatgpt", "api")
@@ -24,12 +26,11 @@ class ResolvedCodexAuth:
 
 def normalize_codex_auth_mode(value: str | None = None) -> str:
     """Return the configured Codex auth mode."""
-    raw = value if value is not None else os.environ.get(CODEX_AUTH_MODE_ENV, "auto")
-    normalized = raw.strip().lower() or "auto"
-    if normalized not in VALID_CODEX_AUTH_MODES:
-        allowed = ", ".join(VALID_CODEX_AUTH_MODES)
-        raise ValueError(f"Unsupported {CODEX_AUTH_MODE_ENV} '{raw}'. Expected one of: {allowed}.")
-    return normalized
+    return normalize_auth_mode(
+        value,
+        env_var=CODEX_AUTH_MODE_ENV,
+        valid_modes=VALID_CODEX_AUTH_MODES,
+    )
 
 
 def codex_home_path() -> Path:

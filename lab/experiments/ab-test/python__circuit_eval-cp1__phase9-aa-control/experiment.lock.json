@@ -418,7 +418,7 @@
     },
     "tools": {}
   },
-  "document_sha256": "495a6fb210d82e422759d399edef452d58a7e6b5402e82dc76383911caf210dc",
+  "document_sha256": "0bd456397dd75d023191ae1ccdb05a20647f605967e1d702c3824dccc49fa778",
   "execution": {
     "arms": {
       "baseline": {
@@ -436,13 +436,13 @@
           "version_pin": "0.156.1",
           "workflow_skills": "placement.skills .agents/skills in the workspace /app"
         },
-        "digest": "e78601974f8f37754bae9e972b0828ac92a3b559394a567d629a53f94c220e9f",
+        "digest": "699b0a1ec082db91e5bf411bd4ab34ccc6b72d408905d1bf153d1ed7afcc62aa",
         "model": "gpt-6-luna",
         "packages": {},
         "primitive_code": {
-          "frame/1": "69eb690e11de26ef47f3a8bbdc0d381d4038ee9b7d00cd781678513ec0b9dcbf",
-          "install/1": "311ef12adadf4f2b8ac4218eec80f5800e2ff39c25a58ca5920532a71baba63b",
-          "runner/1": "e25c788d16ad6a620d4d66bb7a9c03d2f9f1a972ce95563ab19a0ddcf4fb8ccf"
+          "frame/1": "cc236c24e1be97ccdfd6151901e2af0bc806ce6ac033f2837ae0cd6c8858f9bd",
+          "install/1": "db955b3664332d0b8fb8ae146623cf4020ffe9224e847e8d74a3928587d801eb",
+          "runner/1": "eb9422c725f3fdf1a3eb7010638fd33937cef8b3d132253ed8b59a200475f61c"
         },
         "provider": "openai",
         "reasoning": "low",
@@ -469,13 +469,13 @@
           "version_pin": "0.156.1",
           "workflow_skills": "placement.skills .agents/skills in the workspace /app"
         },
-        "digest": "e78601974f8f37754bae9e972b0828ac92a3b559394a567d629a53f94c220e9f",
+        "digest": "699b0a1ec082db91e5bf411bd4ab34ccc6b72d408905d1bf153d1ed7afcc62aa",
         "model": "gpt-6-luna",
         "packages": {},
         "primitive_code": {
-          "frame/1": "69eb690e11de26ef47f3a8bbdc0d381d4038ee9b7d00cd781678513ec0b9dcbf",
-          "install/1": "311ef12adadf4f2b8ac4218eec80f5800e2ff39c25a58ca5920532a71baba63b",
-          "runner/1": "e25c788d16ad6a620d4d66bb7a9c03d2f9f1a972ce95563ab19a0ddcf4fb8ccf"
+          "frame/1": "cc236c24e1be97ccdfd6151901e2af0bc806ce6ac033f2837ae0cd6c8858f9bd",
+          "install/1": "db955b3664332d0b8fb8ae146623cf4020ffe9224e847e8d74a3928587d801eb",
+          "runner/1": "eb9422c725f3fdf1a3eb7010638fd33937cef8b3d132253ed8b59a200475f61c"
         },
         "provider": "openai",
         "reasoning": "low",
@@ -676,7 +676,7 @@
     "source_sha256": "f3decd3f12caf8c7cb66caf8dc4123c554d8f7d5f823b2186208e6de26900a30",
     "spec_sha256": "eaf668008411a166586ff583393603c36fb6029739b4a804bc69553917276cdf"
   },
-  "lock_sha256": "595e99cde4dd8d961a9f9699b81d37a05181c7f1d9e0fe1ab841b1bc4ff36f2e",
+  "lock_sha256": "4d441a8e96acae7dfd1d5b7fa105e38056d1bdd7a3d7c00dd6d0ab0ab0b76ede",
   "lock_version": 5,
   "overrides": {
     "flags": {},
@@ -685,7 +685,7 @@
   "sections": {
     "analysis": "ddb892e26dbbb74e81eed19c9bd5d076c1fbe3a68aa59eb60ab1f439d88e9b19",
     "assessment": "a785e3377979343101d5cec41a18892b2d44f4ebe29d9a25eed27fbbc8b186f9",
-    "execution": "595e99cde4dd8d961a9f9699b81d37a05181c7f1d9e0fe1ab841b1bc4ff36f2e",
+    "execution": "4d441a8e96acae7dfd1d5b7fa105e38056d1bdd7a3d7c00dd6d0ab0ab0b76ede",
     "toolchain": "320627de9098fb9aef7436702b40e290caa7810e8f9ad33c94219d67ad57c82d"
   },
   "spec": {

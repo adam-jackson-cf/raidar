@@ -20,11 +20,13 @@ class Harness(StrEnum):
 
     CLAUDE_CODE = "claude-code"
     CODEX_CLI = "codex-cli"
+    OPENCODE = "opencode"
 
 
 _AGENT_CLI: dict[AgentName, Harness] = {
     AgentName.CODEX: Harness.CODEX_CLI,
     AgentName.CLAUDE_CODE: Harness.CLAUDE_CODE,
+    AgentName.OPENCODE: Harness.OPENCODE,
 }
 _CLI_AGENT: dict[Harness, AgentName] = {cli: name for name, cli in _AGENT_CLI.items()}
 HARBOR_AGENT_NAMES: Mapping[Harness, str] = {cli: name.value for cli, name in _CLI_AGENT.items()}

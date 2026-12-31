@@ -30,9 +30,11 @@ and the session total is the sum of the turns (``accounting``).
 
 from __future__ import annotations
 
+import os
 import shlex
+import tempfile
 from collections.abc import Mapping
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, override
 
 from harbor.agents.installed.claude_code import ClaudeCode
@@ -46,12 +48,34 @@ from raidar.subject.agent.adapters.claude_audit import (
     claude_session_audit,
     claude_turn_usage,
 )
+from raidar.subject.agent.adapters.claude_auth import (
+    ANTHROPIC_API_KEY_ENV,
+    ANTHROPIC_AUTH_TOKEN_ENV,
+    CLAUDE_AUTH_MODE_ENV,
+    CLAUDE_CONFIG_DIR_ENV,
+    CLAUDE_CREDENTIALS_PATH_ENV,
+    CLAUDE_FORCE_OAUTH_ENV,
+    CLAUDE_KEYCHAIN_AUTH_ENV,
+    CLAUDE_KEYCHAIN_SERVICE_ENV,
+    CLAUDE_OAUTH_TOKEN_ENV,
+    CREDENTIALS_FILENAME,
+    claude_credentials_path,
+    has_file_backed_claude_auth,
+    is_keychain_auth_enabled,
+    read_claude_keychain_credentials,
+    resolve_claude_auth,
+)
 from raidar.subject.agent.adapters.instructions import (
     instructions_target,
     place_instructions_command,
 )
 from raidar.subject.agent.adapters.probe import parse_probe, probe_command
-from raidar.subject.agent.protocol import IsolationError, per_turn_accounting
+from raidar.subject.agent.protocol import (
+    IsolationError,
+    fixed_session_store,
+    per_turn_accounting,
+    refuse_harbor_native_inputs,
+)
 from raidar.subject.agent.records import Credentials, StatePath
 from raidar_contract.agent_records import Tokens
 
@@ -74,13 +98,22 @@ HOME_ARTIFACTS = (
     "settings.json",
     "settings.local.json",
     "CLAUDE.md",
+    CREDENTIALS_FILENAME,
 )
-"""What claude would read from the home as skills, instructions or settings."""
-OAUTH_TOKEN_ENV = "CLAUDE_CODE_OAUTH_TOKEN"
-CREDENTIAL_NAMES = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", OAUTH_TOKEN_ENV)
+"""What claude would read from the home as skills, instructions, settings or stale credentials."""
+CREDENTIAL_NAMES = (ANTHROPIC_API_KEY_ENV, ANTHROPIC_AUTH_TOKEN_ENV, CLAUDE_OAUTH_TOKEN_ENV)
 """Harbor's claude-code agent signs in with an API key, an auth token or a subscription token."""
-FORCE_OAUTH_ENV = "CLAUDE_FORCE_OAUTH"
-SECRETS_HINT = "(Infisical project mac-os-cf, env dev, via make; else orchestrator/.env)"
+_AUTH_ENV_KEYS = (
+    CLAUDE_AUTH_MODE_ENV,
+    CLAUDE_FORCE_OAUTH_ENV,
+    CLAUDE_CREDENTIALS_PATH_ENV,
+    CLAUDE_CONFIG_DIR_ENV,
+    CLAUDE_KEYCHAIN_AUTH_ENV,
+    CLAUDE_KEYCHAIN_SERVICE_ENV,
+    CLAUDE_OAUTH_TOKEN_ENV,
+    ANTHROPIC_API_KEY_ENV,
+    ANTHROPIC_AUTH_TOKEN_ENV,
+)
 
 
 class ClaudeIsolationError(IsolationError):
@@ -89,6 +122,9 @@ class ClaudeIsolationError(IsolationError):
 
 class IsolatedClaudeCode(ClaudeCode):
     """Harbor's claude-code agent with the agent definition's isolation (module docstring)."""
+
+    _REMOTE_SECRETS_DIR = PurePosixPath("/tmp/claude-secrets")
+    _REMOTE_CREDENTIALS_PATH = _REMOTE_SECRETS_DIR / CREDENTIALS_FILENAME
 
     def __init__(
         self,
@@ -100,6 +136,8 @@ class IsolatedClaudeCode(ClaudeCode):
         super().__init__(*args, **kwargs)
         self._instructions = instructions
         self._instructions_path = instructions_path
+        self._subscription_staged = False
+        self._auth_source_label: str | None = None
         self.harness_isolation: dict[str, Any] | None = None
         self.agent_process: dict[str, str | None] | None = None
 
@@ -107,23 +145,110 @@ class IsolatedClaudeCode(ClaudeCode):
     def claude_home(self) -> str:
         return (self.environment_logs_dir / SESSIONS_DIR).as_posix()
 
+    def _host_auth_env(self) -> dict[str, str]:
+        return {key: value for key in _AUTH_ENV_KEYS if (value := self._get_env(key)) is not None}
+
+    async def _upload_isolated_credentials(
+        self, environment: BaseEnvironment, source: Path
+    ) -> None:
+        secrets_dir = shlex.quote(self._REMOTE_SECRETS_DIR.as_posix())
+        remote_creds = shlex.quote(self._REMOTE_CREDENTIALS_PATH.as_posix())
+        home = shlex.quote(self.claude_home)
+        link_target = shlex.quote(f"{self.claude_home}/{CREDENTIALS_FILENAME}")
+        await self.exec_as_agent(
+            environment,
+            command=f"mkdir -p {secrets_dir} {home} && chmod 700 {secrets_dir}",
+        )
+        await environment.upload_file(source, self._REMOTE_CREDENTIALS_PATH.as_posix())
+        if environment.default_user is not None:
+            owner = shlex.quote(str(environment.default_user))
+            await self.exec_as_root(
+                environment,
+                command=f"chown {owner} {remote_creds} && chmod 600 {remote_creds}",
+            )
+        else:
+            await self.exec_as_agent(environment, command=f"chmod 600 {remote_creds}")
+        await self.exec_as_agent(
+            environment,
+            command=f"ln -sf {remote_creds} {link_target}",
+        )
+
+    async def _upload_keychain_credentials(
+        self, environment: BaseEnvironment, service: str
+    ) -> None:
+        raw = read_claude_keychain_credentials(service)
+        with tempfile.TemporaryDirectory(prefix="raidar-claude-auth-") as stage_dir:
+            stage_path = Path(stage_dir) / CREDENTIALS_FILENAME
+            fd = os.open(stage_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            try:
+                os.write(fd, raw)
+            finally:
+                os.close(fd)
+            await self._upload_isolated_credentials(environment, stage_path)
+
+    async def _stage_subscription_credentials(self, environment: BaseEnvironment) -> bool:
+        auth_env = self._host_auth_env()
+        explicit = auth_env.get(CLAUDE_CREDENTIALS_PATH_ENV, "").strip()
+        if not explicit and not is_keychain_auth_enabled(auth_env):
+            return False
+        try:
+            resolved = resolve_claude_auth(auth_env)
+        except OSError as exc:
+            if explicit and not has_file_backed_claude_auth(Path(explicit).expanduser()):
+                raise ClaudeIsolationError(
+                    "CLAUDE_CREDENTIALS_PATH does not point to valid Claude Code credentials: "
+                    f"{Path(explicit).expanduser()}"
+                ) from exc
+            raise
+        if resolved.credentials_path is not None:
+            await self._upload_isolated_credentials(environment, resolved.credentials_path)
+            self._auth_source_label = resolved.source_label
+            return True
+        if resolved.keychain_service is not None:
+            await self._upload_keychain_credentials(environment, resolved.keychain_service)
+            self._auth_source_label = resolved.source_label
+            return True
+        return False
+
+    async def _cleanup_subscription_credentials(self, environment: BaseEnvironment) -> None:
+        secrets_dir = shlex.quote(self._REMOTE_SECRETS_DIR.as_posix())
+        link_target = shlex.quote(f"{self.claude_home}/{CREDENTIALS_FILENAME}")
+        await self.exec_as_agent(
+            environment,
+            command=f"rm -rf {secrets_dir} {link_target}",
+        )
+
     @override
     async def run(
         self, instruction: str, environment: BaseEnvironment, context: AgentContext
     ) -> None:
+        self._subscription_staged = False
+        self._auth_source_label = None
         await self.isolate(environment)
-        await super().run(instruction, environment, context)
+        staged = await self._stage_subscription_credentials(environment)
+        self._subscription_staged = staged
+        if staged and self.harness_isolation is not None:
+            self.harness_isolation = {
+                **self.harness_isolation,
+                "auth_source": self._auth_source_label,
+            }
+        try:
+            await super().run(instruction, environment, context)
+        finally:
+            self._subscription_staged = False
+            if staged:
+                await self._cleanup_subscription_credentials(environment)
 
     def _refuse_native_inputs(self) -> None:
-        if self.skills_dir:
-            raise ClaudeIsolationError(
-                f"a Harbor skills_dir ({self.skills_dir}) would be copied into CLAUDE_CONFIG_DIR; "
-                "workflow skills go in the workspace"
-            )
+        refuse_harbor_native_inputs(
+            error_type=ClaudeIsolationError,
+            skills_dir=self.skills_dir,
+            skills_destination="CLAUDE_CONFIG_DIR",
+            mcp_servers=self.mcp_servers,
+            mcp_destination="CLAUDE_CONFIG_DIR",
+        )
         if self.options.memory_dir:
             raise ClaudeIsolationError("a Harbor memory_dir would be copied into CLAUDE_CONFIG_DIR")
-        if self.mcp_servers:
-            raise ClaudeIsolationError("Harbor MCP servers would be written into CLAUDE_CONFIG_DIR")
         if self.config_source is not None:
             raise ClaudeIsolationError("a Harbor native config would be applied as --settings")
 
@@ -188,6 +313,8 @@ class IsolatedClaudeCode(ClaudeCode):
 
     @override
     def _resolve_auth_env(self) -> dict[str, str]:
+        if self._subscription_staged:
+            return dict(FIXED_ENVIRONMENT)
         return {**super()._resolve_auth_env(), **FIXED_ENVIRONMENT}
 
     @override
@@ -216,9 +343,7 @@ class IsolatedClaudeCode(ClaudeCode):
     def last_message(self, turn_dir: Path) -> str | None:
         return claude_last_message(turn_dir)
 
-    def session_store(self) -> tuple[str, ...]:
-        """``CLAUDE_CONFIG_DIR`` holds the transcripts ``claude --continue`` resumes from."""
-        return (SESSIONS_DIR,)
+    session_store = fixed_session_store(SESSIONS_DIR)
 
     def session_audit(self, turn_dir: Path) -> dict[str, Any]:
         return claude_session_audit(turn_dir)
@@ -228,18 +353,22 @@ class IsolatedClaudeCode(ClaudeCode):
 
     @classmethod
     def credentials(cls, env: Mapping[str, str]) -> Credentials:
-        """An API key, an auth token or an OAuth token; ``CLAUDE_FORCE_OAUTH`` needs the latter."""
-
-        def present(name: str) -> bool:
-            return bool(env.get(name, "").strip())
-
-        forced = env.get(FORCE_OAUTH_ENV, "").strip().lower() in {"1", "true", "yes", "on"}
-        if forced and not present(OAUTH_TOKEN_ENV):
-            return Credentials(f"{FORCE_OAUTH_ENV} is set but {OAUTH_TOKEN_ENV} is not")
-        if any(present(name) for name in CREDENTIAL_NAMES):
-            return Credentials(None)
-        names = ", ".join(CREDENTIAL_NAMES)
-        return Credentials(f"no credential: set one of {names} {SECRETS_HINT}")
+        """API key, OAuth token, file-backed subscription cache, or opt-in Keychain."""
+        cred_path = claude_credentials_path(env)
+        present = has_file_backed_claude_auth(cred_path)
+        try:
+            resolved = resolve_claude_auth(env)
+        except (OSError, ValueError) as exc:
+            return Credentials(
+                str(exc),
+                cred_path if present else None,
+                present,
+                False,
+                CLAUDE_AUTH_MODE_ENV,
+            )
+        used = resolved.source_kind == "credentials-file"
+        session_file = resolved.credentials_path if used else (cred_path if present else None)
+        return Credentials(None, session_file, present, used, CLAUDE_AUTH_MODE_ENV)
 
     @classmethod
     def state_paths(cls) -> tuple[StatePath, ...]:

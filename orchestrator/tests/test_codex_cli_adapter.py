@@ -193,6 +193,12 @@ def test_the_login_is_looked_for_in_the_users_home_by_default(
 @pytest.mark.parametrize(
     ("model", "effort", "allowed"),
     [
+        ("gpt-6.3-astra", "low", True),
+        ("gpt-6.3-astra", "medium", True),
+        ("gpt-6.3-astra", "high", True),
+        ("gpt-6.3-astra", "xhigh", True),
+        ("gpt-6.3-astra", "max", True),
+        ("gpt-6.3-astra", "minimal", False),
         ("gpt-5.5", "xhigh", True),
         ("gpt-5.2", "high", True),
         ("gpt-5.2", "xhigh", False),
@@ -260,3 +266,20 @@ def test_the_harbor_cli_is_the_one_installed_next_to_the_interpreter(
     harbor.chmod(0o755)
     assert executables.harbor_executable() == str(harbor)
     assert os.access(harbor, os.X_OK)
+
+
+def test_resolve_cli_executable_expands_tilde_in_override(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    tool = tmp_path / "bin" / "opencode"
+    tool.parent.mkdir()
+    tool.write_text("#!/bin/sh\n")
+    tool.chmod(0o755)
+    monkeypatch.setenv("OPENCODE_CLI_PATH", "~/bin/opencode")
+
+    assert executables.resolve_cli_executable(
+        cli_env_var="OPENCODE_CLI_PATH",
+        default_binary="opencode",
+        harness_label="opencode",
+    ) == str(tool)

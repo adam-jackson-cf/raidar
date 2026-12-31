@@ -23,7 +23,8 @@ def resolve_cli_executable(
     harness_label: str,
 ) -> str:
     """Resolve a harness CLI executable from env override or PATH."""
-    candidate = os.environ.get(cli_env_var) or default_binary
+    raw = os.environ.get(cli_env_var) or default_binary
+    candidate = str(Path(raw).expanduser()) if raw.startswith("~") else raw
     executable = shutil.which(candidate) if candidate else None
     if executable is None:
         raise FileNotFoundError(

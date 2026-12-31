@@ -10,10 +10,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+from raidar.subject.agent import schema
 from raidar.subject.agent.adapters.harbor_cli import HarborCliAdapter
 from raidar.subject.agent.config import Harness, agent_cli
 from raidar.subject.agent.native import adapter_class_for_harness
-from raidar.subject.agent.schema import AgentDefinition, AgentName, load_agent as load_lab_agent
+from raidar.subject.agent.schema import AgentDefinition, AgentName
 from raidar_contract.agent import AgentDefinitionError, agent_path
 from raidar_contract.references import Release
 
@@ -40,7 +41,7 @@ def _unsupported(definition: AgentDefinition) -> str | None:
     """Why the adapter cannot run ``definition`` (``None``: it can)."""
     adapter = harbor_adapter(definition.adapter)
     for key, entry in definition.models.items():
-        profile = adapter.SUPPORTED_MODELS.get(entry.canonical)
+        profile = adapter.model_profile(entry.canonical)
         if profile is None:
             return f"models.{key}: {adapter.ADAPTER_LABEL} has no model {entry.canonical!r}"
         unsupported = sorted(set(entry.reasoning) - set(profile.reasoning_levels))
@@ -54,7 +55,7 @@ def _unsupported(definition: AgentDefinition) -> str | None:
 
 def load_agent(root: Path, name: str) -> AgentDefinition:
     """The valid ``<root>/<name>.yaml`` whose adapter runs every model it lists."""
-    definition = load_lab_agent(root, name)
+    definition = schema.load_agent(root, name)
     reason = _unsupported(definition)
     if reason is not None:
         raise AgentDefinitionError(f"{agent_path(root, name)}: invalid agent definition: {reason}")

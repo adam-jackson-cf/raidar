@@ -23,6 +23,9 @@ class CodexCliAdapter(HarborCliAdapter):
     CLI_ENV_VAR = "CODEX_CLI_PATH"
     DEFAULT_BINARY = "codex"
     SUPPORTED_MODELS: dict[str, SupportedModelProfile] = {
+        "gpt-6.3-astra": SupportedModelProfile(
+            reasoning_levels=("low", "medium", "high", "xhigh", "max")
+        ),
         "gpt-5.6-terra": SupportedModelProfile(reasoning_levels=("low",)),
         "gpt-5.6-luna": SupportedModelProfile(reasoning_levels=("low",)),
         "gpt-6-luna": SupportedModelProfile(reasoning_levels=("low",)),

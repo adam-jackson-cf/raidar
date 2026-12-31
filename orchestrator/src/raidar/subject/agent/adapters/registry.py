@@ -8,6 +8,7 @@ from ..config import Harness
 from .base import HarnessAdapter
 from .claude_code_cli import ClaudeCodeCliAdapter
 from .codex_cli import CodexCliAdapter
+from .opencode_cli import OpenCodeCliAdapter
 
 if TYPE_CHECKING:
     from ..config import AgentSpec
@@ -45,3 +46,4 @@ registry = AdapterRegistry()
 
 registry.register(Harness.CODEX_CLI, CodexCliAdapter)
 registry.register(Harness.CLAUDE_CODE, ClaudeCodeCliAdapter)
+registry.register(Harness.OPENCODE, OpenCodeCliAdapter)

@@ -8,11 +8,8 @@ from typing import Annotated, Literal, Self, cast
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from raidar_contract.agent import (
-    AgentDefinition as PortableAgentDefinition,
-    Text,
-    load_agent as load_portable_agent,
-)
+import raidar_contract.agent
+from raidar_contract.agent import Text
 
 FEATURE_PATTERN = r"^[a-z][a-z0-9_]*$"
 SKILL_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._-]*$"
@@ -23,6 +20,7 @@ class AgentName(StrEnum):
 
     CODEX = "codex"
     CLAUDE_CODE = "claude-code"
+    OPENCODE = "opencode"
 
 
 class _Model(BaseModel):
@@ -62,7 +60,7 @@ class Capabilities(_Model):
     version_pin: Text
 
 
-class AgentDefinition(PortableAgentDefinition[Isolation, Capabilities]):
+class AgentDefinition(raidar_contract.agent.AgentDefinition[Isolation, Capabilities]):
     """The portable agent schema specialized to this lab's fixed policy."""
 
     adapter: AgentName
@@ -79,4 +77,7 @@ class AgentDefinition(PortableAgentDefinition[Isolation, Capabilities]):
 
 def load_agent(root: Path, name: str) -> AgentDefinition:
     """Read an agent with the lab's unchanged acceptance/refusal policy."""
-    return cast(AgentDefinition, load_portable_agent(root, name, definition_type=AgentDefinition))
+    return cast(
+        AgentDefinition,
+        raidar_contract.agent.load_agent(root, name, definition_type=AgentDefinition),
+    )

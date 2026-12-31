@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -24,6 +25,8 @@ class HarborCliAdapter(HarnessAdapter):
     DEFAULT_BINARY: str = ""
     HARBOR_HARNESS_NAME: str = ""
     SUPPORTED_MODELS: dict[str, SupportedModelProfile] = {}
+    CUSTOM_MODEL_PATTERN: re.Pattern[str] | None = None
+    CUSTOM_MODEL_PROFILE: SupportedModelProfile | None = None
     REQUIRED_PROVIDER: str = ""
     ADAPTER_LABEL: str = ""
 
@@ -41,6 +44,25 @@ class HarborCliAdapter(HarnessAdapter):
         return {}
 
     @classmethod
+    def supports_provider(cls, provider: str) -> bool:
+        """Return whether ``provider`` is accepted by this adapter."""
+        return not cls.REQUIRED_PROVIDER or provider == cls.REQUIRED_PROVIDER
+
+    @classmethod
+    def model_profile(cls, model_name: str) -> SupportedModelProfile | None:
+        """Return the supported model profile for ``model_name``, or ``None`` if unsupported."""
+        known = cls.SUPPORTED_MODELS.get(model_name)
+        if known is not None:
+            return known
+        if (
+            cls.CUSTOM_MODEL_PROFILE is not None
+            and cls.CUSTOM_MODEL_PATTERN is not None
+            and cls.CUSTOM_MODEL_PATTERN.fullmatch(model_name)
+        ):
+            return cls.CUSTOM_MODEL_PROFILE
+        return None
+
+    @classmethod
     def supported_model_summary(cls) -> str:
         if not cls.REQUIRED_PROVIDER:
             return super().supported_model_summary()
@@ -56,12 +78,12 @@ class HarborCliAdapter(HarnessAdapter):
     def _validate_model(self) -> None:
         label = self.ADAPTER_LABEL or self.config.harness.value
         provider = self.config.model.provider
-        if self.REQUIRED_PROVIDER and provider != self.REQUIRED_PROVIDER:
+        if not self.supports_provider(provider):
             raise ValueError(
                 f"{label} only supports models with provider '{self.REQUIRED_PROVIDER}'. "
                 f"Received '{provider}'."
             )
-        model_profile = self.SUPPORTED_MODELS.get(self.config.model.name)
+        model_profile = self.model_profile(self.config.model.name)
         if model_profile is None:
             supported = ", ".join(sorted(self.SUPPORTED_MODELS))
             raise ValueError(

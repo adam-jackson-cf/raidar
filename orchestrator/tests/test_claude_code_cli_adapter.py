@@ -15,6 +15,12 @@ CREDENTIAL_NAMES = (
     "ANTHROPIC_AUTH_TOKEN",
     "CLAUDE_CODE_OAUTH_TOKEN",
     "CLAUDE_CODE_API_KEY",
+    "CLAUDE_AUTH_MODE",
+    "CLAUDE_FORCE_OAUTH",
+    "CLAUDE_CREDENTIALS_PATH",
+    "CLAUDE_CONFIG_DIR",
+    "CLAUDE_KEYCHAIN_AUTH",
+    "CLAUDE_KEYCHAIN_SERVICE",
 )
 
 
@@ -75,6 +81,9 @@ def test_validate_refuses_a_host_without_the_claude_cli(
         ("claude-sonnet-4-6", "xhigh", False),  # a level that model does not have
         ("claude-sonnet-4-6", "high", True),
         ("claude-opus-4-7", "xhigh", True),
+        ("claude-opus-5-6", "medium", True),
+        ("claude-opus-5-6", "xhigh", True),
+        ("claude-opus-5-6", "max", True),
         ("claude-haiku-4-5", None, True),
     ],
 )
@@ -167,12 +176,19 @@ def test_a_required_credential_outside_any_group_is_named_when_missing(
     adapter.validate()
 
 
-def test_claude_declares_no_execution_metadata_and_the_harbor_harness_name(
+def test_claude_reports_non_secret_execution_metadata_and_the_harbor_harness_name(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _host(monkeypatch, ANTHROPIC_API_KEY="test-key")
-    adapter = ClaudeCodeCliAdapter(_config("claude-sonnet-4-5"))
+    _host(monkeypatch, ANTHROPIC_API_KEY="test-key-secret")
+    adapter = ClaudeCodeCliAdapter(_config("claude-opus-5-6", reasoning_effort="medium"))
 
-    assert adapter.execution_metadata() == {}
+    metadata = adapter.execution_metadata()
+    assert metadata == {
+        "auth_mode": "api",
+        "auth_mode_requested": "auto",
+        "auth_source": "ANTHROPIC_API_KEY",
+        "credentials_path": None,
+    }
+    assert "test-key-secret" not in str(metadata)
     assert adapter.harbor_harness() == "claude-code"
-    assert adapter.model_argument() == "anthropic/claude-sonnet-4-5"
+    assert adapter.model_argument() == "anthropic/claude-opus-5-6"

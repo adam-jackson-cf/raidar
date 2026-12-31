@@ -45,6 +45,7 @@ _HARNESS_CREDENTIALS: Mapping[str, frozenset[str]] = {
     "claude-code": frozenset(
         {"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"}
     ),
+    "opencode": frozenset({"OPENCODE_API_KEY", "OPENAI_API_KEY"}),
 }
 _ALL_HARNESS_CREDENTIALS = frozenset().union(*_HARNESS_CREDENTIALS.values())
 
@@ -365,6 +366,8 @@ def _harness_from_text(value: Any) -> str | None:
         return "codex"
     if "claude" in lower:
         return "claude-code"
+    if "opencode" in lower:
+        return "opencode"
     return None
 
 

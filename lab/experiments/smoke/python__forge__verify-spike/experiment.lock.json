@@ -636,7 +636,7 @@
       "tree-sitter-language-pack": "0.13.0"
     }
   },
-  "document_sha256": "7c690336c09902ffae1ef7f63106287d71d1bf0db0a6ed211198de0476ff4da4",
+  "document_sha256": "b4fe474fa093bb0e1cd75fcaf6278bbe639861b32a989b4e0d1244e0402bd7f6",
   "execution": {
     "arms": {
       "verify": {
@@ -654,7 +654,7 @@
           "version_pin": "0.156.1",
           "workflow_skills": "placement.skills .agents/skills in the workspace /app"
         },
-        "digest": "27cc96a26dc73b41bc2d1b6992b1034296c7dd2b963f948eb7ed90dc8c1c922d",
+        "digest": "d4fb83b694a5d1d98cd94c5d999cdef23f4e9e7229f0e9d62b7650901ed143bb",
         "model": "gpt-6-luna",
         "packages": {
           "raidar/verify": {
@@ -666,10 +666,10 @@
           }
         },
         "primitive_code": {
-          "frame/1": "69eb690e11de26ef47f3a8bbdc0d381d4038ee9b7d00cd781678513ec0b9dcbf",
-          "gate/1": "7ac22d41915ba982dfe73f1a464ee49f723cdc39462158d275c8fa4c45e36140",
-          "install/1": "311ef12adadf4f2b8ac4218eec80f5800e2ff39c25a58ca5920532a71baba63b",
-          "runner/1": "e25c788d16ad6a620d4d66bb7a9c03d2f9f1a972ce95563ab19a0ddcf4fb8ccf"
+          "frame/1": "cc236c24e1be97ccdfd6151901e2af0bc806ce6ac033f2837ae0cd6c8858f9bd",
+          "gate/1": "8c0633d29bcb693b5c8bab1e6c85666fdd10b0ea7b6cbc0efd0eadd2de48aa40",
+          "install/1": "db955b3664332d0b8fb8ae146623cf4020ffe9224e847e8d74a3928587d801eb",
+          "runner/1": "eb9422c725f3fdf1a3eb7010638fd33937cef8b3d132253ed8b59a200475f61c"
         },
         "provider": "openai",
         "reasoning": "low",
@@ -1496,7 +1496,7 @@
     "source_sha256": "60dc3bc96cf28678288f4052395c865f1f5c6251555471cb4ffe7c557e9fe848",
     "spec_sha256": "884465736c777f7c37a045309edb95d0ef117e13b6d42f3aa430c969acde836d"
   },
-  "lock_sha256": "8ec1fe3d07ff3c5887a538b07f973dc6a93acf19db7563ea3710e48e8596f792",
+  "lock_sha256": "f922f2e038bbdd5a28b637788ec6fe487a1fa5e42c1e71a9d0f964264c80de23",
   "lock_version": 5,
   "overrides": {
     "flags": {},
@@ -1505,7 +1505,7 @@
   "sections": {
     "analysis": "81cdc2d12aacc031bb70595c13973ff647ab49a68bebda4be7a9b65ba3127a78",
     "assessment": "a0d3bce886f310e9e58e2a88814abe25f0492d1240859ac9aeba4b77ceaf399f",
-    "execution": "8ec1fe3d07ff3c5887a538b07f973dc6a93acf19db7563ea3710e48e8596f792",
+    "execution": "f922f2e038bbdd5a28b637788ec6fe487a1fa5e42c1e71a9d0f964264c80de23",
     "toolchain": "320627de9098fb9aef7436702b40e290caa7810e8f9ad33c94219d67ad57c82d"
   },
   "spec": {

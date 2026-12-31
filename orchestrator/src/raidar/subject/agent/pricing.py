@@ -11,11 +11,15 @@ from __future__ import annotations
 
 from typing import Any
 
+_LOCAL_PROVIDER_PREFIXES = ("local_openai/", "local/", "mlx/", "ollama/", "lmstudio/")
+
 
 def price_tokens(
     model: str, *, prompt: int, completion: int, cache_read: int, cache_write: int
 ) -> float | None:
     """USD for one model's tokens (``prompt`` includes both cache counts), or None if unpriced."""
+    if model.startswith(_LOCAL_PROVIDER_PREFIXES):
+        return None
     try:
         import litellm
 
