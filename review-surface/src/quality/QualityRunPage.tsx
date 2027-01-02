@@ -111,7 +111,7 @@ export function QualityRunPage() {
           <GatePanel gate={data.gate} />
         </div>
       )}
-      <JevHistoryPanel decisions={data.jev_decisions} />
+      <JevHistoryPanel decisions={data.jev_decisions} runId={run.id} />
     </main>
   );
 }

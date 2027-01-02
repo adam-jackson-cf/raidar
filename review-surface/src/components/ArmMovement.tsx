@@ -1,6 +1,7 @@
 // Arm movement, adapted from the deprecated benchmark-view's trajectory/delta
 // panels: score, trial time and token deltas between arms of one problem.
 import { useMemo } from 'react';
+import { pairAdjacentArmExperiments, type ArmPair } from '@/presentation/armPairs';
 import { C } from '@/presentation/colors';
 import { fmtTokens } from '@/presentation/format';
 import type { ExperimentRecord } from '@/api/types';
@@ -35,41 +36,30 @@ function DeltaCell({
   );
 }
 
+function toMovementRow({ fromArm, toArm, source, target }: ArmPair) {
+  const num = (a?: number, b?: number) => (a != null && b != null ? a - b : null);
+  return {
+    agentSpec: target.agent_spec,
+    from: fromArm,
+    to: toArm,
+    composite: num(target.aggregate.composite_score?.mean, source.aggregate.composite_score?.mean),
+    duration: num(target.aggregate.duration_sec?.mean, source.aggregate.duration_sec?.mean),
+    tokens: num(
+      target.aggregate.uncached_input_tokens?.mean,
+      source.aggregate.uncached_input_tokens?.mean,
+    ),
+  };
+}
+
 export function ArmMovement({ experiments }: { experiments: ExperimentRecord[] }) {
-  const movements = useMemo(() => {
-    const arms = [...new Set(experiments.map((e) => e.arm).filter(Boolean))].sort() as string[];
-    const rows: Array<{
-      agentSpec: string;
-      from: string;
-      to: string;
-      composite: number | null;
-      duration: number | null;
-      tokens: number | null;
-    }> = [];
-    for (let index = 1; index < arms.length; index += 1) {
-      const fromArm = arms[index - 1];
-      const toArm = arms[index];
-      const before = experiments.filter((e) => e.arm === fromArm);
-      const after = experiments.filter((e) => e.arm === toArm);
-      for (const target of after) {
-        const source = before.find((e) => e.agent_spec === target.agent_spec);
-        if (!source) continue;
-        const num = (a?: number, b?: number) => (a != null && b != null ? a - b : null);
-        rows.push({
-          agentSpec: target.agent_spec,
-          from: fromArm,
-          to: toArm,
-          composite: num(target.aggregate.composite_score?.mean, source.aggregate.composite_score?.mean),
-          duration: num(target.aggregate.duration_sec?.mean, source.aggregate.duration_sec?.mean),
-          tokens: num(
-            target.aggregate.uncached_input_tokens?.mean,
-            source.aggregate.uncached_input_tokens?.mean,
-          ),
-        });
-      }
-    }
-    return rows;
-  }, [experiments]);
+  const movements = useMemo(
+    () =>
+      pairAdjacentArmExperiments(experiments, {
+        sortArms: (left, right) => left.localeCompare(right),
+        matchKey: (experiment) => experiment.agent_spec,
+      }).map(toMovementRow),
+    [experiments],
+  );
 
   if (movements.length === 0) return null;
 

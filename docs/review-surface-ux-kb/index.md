@@ -53,7 +53,7 @@ Tagline in the app header: *Compare agent specs · Explain scores · Trace failu
 ## How this audit was built
 
 The page and component inventory was cross-checked against the Playwright
-end-to-end suite ([`tests/surface.spec.ts`](../../review-surface/tests/surface.spec.ts)),
+end-to-end suite ([`review-surface/tests/surface.spec.ts`](../../review-surface/tests/surface.spec.ts)),
 which exercises navigation, experiment comparison, all three run-detail states
 (failing / unscored / passing), per-run search, the span tree, annotations,
 the runs sidebar, and the comparison visualisations. Every interactive element

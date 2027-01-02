@@ -4,15 +4,15 @@
 //        --journey review-surface/journeys/plan-experiment.journey.mjs
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import fs from 'node:fs';
+import fs from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { surface } from '../../scripts/surface/lever.mjs';
 
-test('a new two-arm experiment validates, locks and plans every trial', async () => {
-  const lever = surface();
+export async function runPlanExperimentJourney(lever = surface()) {
   const experiment = path.join(lever.dataDir, 'cli', 'python__surface__journey', 'experiment.yaml');
-  fs.mkdirSync(path.dirname(experiment), { recursive: true });
+  await fs.mkdir(path.dirname(experiment), { recursive: true });
   const step = async (args) => {
     const result = await lever.raidar(args);
     assert.equal(result.code, 0, `raidar ${args.join(' ')} failed:\n${result.stderr}`);
@@ -37,4 +37,9 @@ test('a new two-arm experiment validates, locks and plans every trial', async ()
     lock_sha256: plan.lock_sha256,
     trial_hashes_sha256: createHash('sha256').update(trialHashes.join('\n')).digest('hex'),
   });
-});
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  test('a new two-arm experiment validates, locks and plans every trial', () =>
+    runPlanExperimentJourney());
+}

@@ -3,22 +3,30 @@
 // Run: node scripts/surface/lever.mjs --data-dir <empty dir> --evidence-dir <dir> \
 //        --journey review-surface/journeys/trace-and-annotate.journey.mjs
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
+import fs from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { surface } from '../../scripts/surface/lever.mjs';
 
 // Deterministic ids from the synthetic review fixture.
 const FAILING_RUN = 'synthetic-bugfix-gpt-5.5-low-04';
 const NOTE = 'journey: ledger write fails before verification';
 
-test('a debugger traces a failing trial to its evidence and annotates it', async () => {
-  const lever = surface();
+async function readStoredNotes(storedPath) {
+  try {
+    const raw = await fs.readFile(storedPath, 'utf8');
+    return JSON.parse(raw).map((item) => `${item.span_id}|${item.kind}|${item.note}`);
+  } catch (error) {
+    if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') {
+      return [];
+    }
+    throw error;
+  }
+}
+
+export async function runTraceAndAnnotateJourney(lever = surface()) {
   const stored = path.join(lever.dataDir, 'surface', 'data', 'user-annotations.json');
-  const storedNotes = () =>
-    fs.existsSync(stored)
-      ? JSON.parse(fs.readFileSync(stored, 'utf8')).map((item) => `${item.span_id}|${item.kind}|${item.note}`)
-      : [];
 
   const outcome = await lever.withPage(async (page, { errors }) => {
     await page.goto(`/runs/${FAILING_RUN}`);
@@ -41,15 +49,20 @@ test('a debugger traces a failing trial to its evidence and annotates it', async
     await page.getByPlaceholder('What did you notice?').fill(NOTE);
     await page.getByRole('button', { name: /Annotate span/ }).click();
     await page.getByText(NOTE).first().waitFor();
-    assert.deepEqual(storedNotes(), [`${evidenceSpan}|issue|${NOTE}`]);
+    assert.deepEqual(await readStoredNotes(stored), [`${evidenceSpan}|issue|${NOTE}`]);
 
     await page.reload();
     await page.getByText(NOTE).first().waitFor();
     await page.locator('button[title="Delete annotation"]').last().click();
     await page.getByText(NOTE).first().waitFor({ state: 'detached' });
-    assert.deepEqual(storedNotes(), []);
+    assert.deepEqual(await readStoredNotes(stored), []);
     assert.deepEqual(errors, []);
     return { error_span: errorSpan, search: matchText, annotated_span: evidenceSpan, annotation_persisted_and_deleted: true };
   });
   lever.record(outcome);
-});
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  test('a debugger traces a failing trial to its evidence and annotates it', () =>
+    runTraceAndAnnotateJourney());
+}

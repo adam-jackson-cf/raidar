@@ -34,4 +34,4 @@ timestamp: 2026-06-15T00:00:00Z
 | **Sample adequacy** | preserved as-is from `experiment-summary.json` (`minimum_met`, `preferred_met`, `sample_adequacy`) — drives [confidence](../concepts/sample-confidence.md). |
 
 The projected types are defined in
-[`src/utils/types.ts`](../../../review-surface/src/utils/types.ts).
+[`review-surface/src/api/types.ts`](../../../review-surface/src/api/types.ts).

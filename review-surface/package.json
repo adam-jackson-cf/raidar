@@ -9,7 +9,10 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "serve": "node server.mjs",
-    "test": "playwright test"
+    "test": "playwright test",
+    "journey:compare": "node ../scripts/surface/lever.mjs --journey review-surface/journeys/compare-experiments.journey.mjs",
+    "journey:plan": "node ../scripts/surface/lever.mjs --journey review-surface/journeys/plan-experiment.journey.mjs",
+    "journey:trace": "node ../scripts/surface/lever.mjs --journey review-surface/journeys/trace-and-annotate.journey.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.59.0",

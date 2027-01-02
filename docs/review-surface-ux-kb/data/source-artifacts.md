@@ -15,7 +15,7 @@ timestamp: 2026-06-15T00:00:00Z
 > [root README](../../../README.md) for the current workflow and the
 > [bundle's historical status](../index.md).
 
-`scripts/build-review-data.mjs` reads from `experiments/benchmarks/**` and
+`review-surface/scripts/build-review-data.mjs` reads from `experiments/benchmarks/**` and
 `scenarios/**`. These are **authoritative**; the surface never mutates them.
 
 ## Per-experiment

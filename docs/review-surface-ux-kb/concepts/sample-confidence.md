@@ -2,7 +2,7 @@
 type: Concept
 title: Sample confidence
 description: The trust verdict on an aggregate — Low / Fair / High confidence — from Raidar's sample-adequacy flags.
-resource: ../../../review-surface/src/utils/verdict.ts
+resource: ../../../review-surface/src/presentation/verdict.ts
 tags: [concept, verdict, sample]
 timestamp: 2026-06-15T00:00:00Z
 ---

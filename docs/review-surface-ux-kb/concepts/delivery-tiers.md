@@ -2,7 +2,7 @@
 type: Concept
 title: Delivery tiers
 description: The composite-score verdict bands — Strong / Solid / Shaky / Failing / Unscored — shared by every score rendering.
-resource: ../../../review-surface/src/utils/verdict.ts
+resource: ../../../review-surface/src/presentation/verdict.ts
 tags: [concept, verdict, scoring]
 timestamp: 2026-06-15T00:00:00Z
 ---

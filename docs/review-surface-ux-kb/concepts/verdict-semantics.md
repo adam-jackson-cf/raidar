@@ -2,7 +2,7 @@
 type: Concept
 title: Verdict semantics
 description: The translation layer that turns raw Raidar numbers and category ids into one consistent plain-language good/bad vocabulary shared by every surface.
-resource: ../../../review-surface/src/utils/verdict.ts
+resource: ../../../review-surface/src/presentation/verdict.ts
 tags: [concept, verdict, semantics, design-principle]
 timestamp: 2026-06-15T00:00:00Z
 ---

@@ -44,7 +44,7 @@ JSON and the SPA static assets, plus annotation CRUD.
 to `index.html`. Requests that normalise outside `dist/` are rejected **403**
 (path-traversal guard); if the app hasn't been built, static requests return
 **503** with a "run npm install && npm run build" hint. The client wrapper is
-[`src/api/client.ts`](../../../review-surface/src/api/client.ts). Writes land in
+[`review-surface/src/api/client.ts`](../../../review-surface/src/api/client.ts). Writes land in
 [owned data](./owned-data.md).
 
 ## Verification

@@ -1,4 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
+import { runCompareExperimentsJourney } from '../journeys/compare-experiments.journey.mjs';
+import { runPlanExperimentJourney } from '../journeys/plan-experiment.journey.mjs';
+import { runTraceAndAnnotateJourney } from '../journeys/trace-and-annotate.journey.mjs';
 
 // Deterministic ids from the synthetic fixture (make review-fixture-synthetic).
 const FAILING_RUN = 'synthetic-bugfix-gpt-5.5-low-04';
@@ -270,4 +273,16 @@ test('no console or page errors across the core surfaces', async ({ page }) => {
   await page.goto(`/runs/${UNSCORED_RUN}`);
   await expect(page.getByText('This trial was not scored')).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test('verification journeys export runners and fail closed outside the surface lever', async () => {
+  const runners = [
+    runCompareExperimentsJourney,
+    runPlanExperimentJourney,
+    runTraceAndAnnotateJourney,
+  ];
+  for (const runJourney of runners) {
+    expect(typeof runJourney).toBe('function');
+    await expect(runJourney()).rejects.toThrow(/journeys run through the lever/);
+  }
 });

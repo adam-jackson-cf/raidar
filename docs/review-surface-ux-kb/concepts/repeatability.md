@@ -2,7 +2,7 @@
 type: Concept
 title: Repeatability
 description: The spread-of-results verdict — Consistent vs Volatile — derived from composite-score stddev against Raidar's repeat-variance threshold.
-resource: ../../../review-surface/src/utils/verdict.ts
+resource: ../../../review-surface/src/presentation/verdict.ts
 tags: [concept, verdict, variance]
 timestamp: 2026-06-15T00:00:00Z
 ---

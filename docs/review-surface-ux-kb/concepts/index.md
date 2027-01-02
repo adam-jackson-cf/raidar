@@ -9,7 +9,7 @@ timestamp: 2026-06-15T00:00:00Z
 # Concepts
 
 The surface's defining design move is a **semantic translation layer**
-([`src/utils/verdict.ts`](../../../review-surface/src/utils/verdict.ts)): raw
+([`review-surface/src/presentation/verdict.ts`](../../../review-surface/src/presentation/verdict.ts)): raw
 scores, sample sizes, and finding categories become one consistent vocabulary so
 every persona reads the same words for the same things.
 

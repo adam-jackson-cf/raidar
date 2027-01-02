@@ -204,76 +204,75 @@ function criterionStateFromCell(cell: Cell | undefined): CriterionState {
   return 'watchlist';
 }
 
+type CellAccumulator = { pass: number; fail: number; sample: number; topAgents: AgentPerformance[] };
+
+function collectArmMetricBuckets(experiments: ExperimentRecord[]) {
+  const accum = new Map<string, Map<string, CellAccumulator>>();
+  const metrics = new Set<string>();
+  const arms = new Set<string>();
+  for (const exp of experiments) {
+    const byMetric = exp.arm ? (accum.get(exp.arm) ?? new Map<string, CellAccumulator>()) : undefined;
+    if (exp.arm && byMetric) {
+      arms.add(exp.arm);
+      accum.set(exp.arm, byMetric);
+    }
+    for (const [metric, outcome] of metricOutcomes(exp)) {
+      metrics.add(metric);
+      if (!byMetric) continue;
+      const bucket = byMetric.get(metric) ?? { pass: 0, fail: 0, sample: 0, topAgents: [] };
+      bucket.pass += outcome.pass_count;
+      bucket.fail += outcome.fail_count;
+      bucket.sample += outcome.sample_size;
+      bucket.topAgents.push(agentPerformance(exp, outcome));
+      byMetric.set(metric, bucket);
+    }
+  }
+  return { arms: [...arms].sort((l, r) => armValue(l) - armValue(r)), metrics: [...metrics].sort(), accum };
+}
+
+function buildArmCell(bucket: CellAccumulator | undefined, priorCosting: boolean): Cell {
+  const { pass = 0, fail = 0, sample = 0 } = bucket ?? {};
+  return {
+    state: classifyCell(sample, pass, fail, priorCosting),
+    sample, pass, fail,
+    passRate: sample > 0 ? pass / sample : null,
+    failRate: sample > 0 ? fail / sample : null,
+    threshold: threshold(sample),
+    topAgents: bucket ? [...bucket.topAgents].sort(compareAgentPerformance).slice(0, 2) : [],
+  };
+}
+
 function buildMap(experiments: ExperimentRecord[]) {
-  const arms = [...new Set(experiments.map((exp) => exp.arm).filter(Boolean) as string[])].sort(
-    (left, right) => armValue(left) - armValue(right),
-  );
+  const { arms, metrics, accum } = collectArmMetricBuckets(experiments);
   const latestArm = arms[arms.length - 1] ?? null;
-  const metrics = [...new Set(experiments.flatMap((exp) => metricOutcomes(exp).map(([metric]) => metric)))].sort();
-  const armExperiments = new Map(arms.map((arm) => [arm, experiments.filter((exp) => exp.arm === arm)]));
-
   const cellsByArm = new Map<string, Record<string, Cell>>();
-  const priorCostingByMetric = new Map<string, boolean>();
-
+  const priorCosting = new Map<string, boolean>();
+  const totals = new Map<string, { pass: number; fail: number; sample: number }>();
   for (const arm of arms) {
     const rowCells: Record<string, Cell> = {};
-    const exps = armExperiments.get(arm) ?? [];
+    const byMetric = accum.get(arm);
     for (const metric of metrics) {
-      let pass = 0;
-      let fail = 0;
-      let sample = 0;
-      const topAgents: AgentPerformance[] = [];
-      for (const exp of exps) {
-        const outcome = exp.aggregate.metric_outcomes?.[metric] as MetricOutcome | undefined;
-        if (!outcome) continue;
-        pass += outcome.pass_count;
-        fail += outcome.fail_count;
-        sample += outcome.sample_size;
-        topAgents.push(agentPerformance(exp, outcome));
-      }
-      const state = classifyCell(sample, pass, fail, priorCostingByMetric.get(metric) ?? false);
-      rowCells[metric] = {
-        state,
-        sample,
-        pass,
-        fail,
-        passRate: sample > 0 ? pass / sample : null,
-        failRate: sample > 0 ? fail / sample : null,
-        threshold: threshold(sample),
-        topAgents: topAgents.sort(compareAgentPerformance).slice(0, 2),
-      };
-      if (state === 'fail') priorCostingByMetric.set(metric, true);
+      const cell = buildArmCell(byMetric?.get(metric), priorCosting.get(metric) ?? false);
+      rowCells[metric] = cell;
+      if (cell.state === 'fail') priorCosting.set(metric, true);
+      const t = totals.get(metric) ?? { pass: 0, fail: 0, sample: 0 };
+      totals.set(metric, { pass: t.pass + cell.pass, fail: t.fail + cell.fail, sample: t.sample + cell.sample });
     }
     cellsByArm.set(arm, rowCells);
   }
-
-  const criteria: Criterion[] = metrics.map((metric) => {
-    let pass = 0;
-    let fail = 0;
-    let sample = 0;
-    for (const arm of arms) {
-      const cell = cellsByArm.get(arm)?.[metric];
-      pass += cell?.pass ?? 0;
-      fail += cell?.fail ?? 0;
-      sample += cell?.sample ?? 0;
-    }
-    return {
+  const latestCells = latestArm ? cellsByArm.get(latestArm) : undefined;
+  const stateOrder: Record<CriterionState, number> = { costing: 0, trending: 1, repeatable: 2, watchlist: 3 };
+  const criteria: Criterion[] = metrics
+    .map((metric) => ({
       key: metric,
       label: humanize(metric),
       shortLabel: shortCriterion(metric),
-      state: criterionStateFromCell(latestArm ? cellsByArm.get(latestArm)?.[metric] : undefined),
-      pass,
-      fail,
-      sample,
-    };
-  }).sort((left, right) => {
-    const stateOrder: Record<CriterionState, number> = { costing: 0, trending: 1, repeatable: 2, watchlist: 3 };
-    return stateOrder[left.state] - stateOrder[right.state] || left.label.localeCompare(right.label);
-  });
-
+      state: criterionStateFromCell(latestCells?.[metric]),
+      ...(totals.get(metric) ?? { pass: 0, fail: 0, sample: 0 }),
+    }))
+    .sort((left, right) => stateOrder[left.state] - stateOrder[right.state] || left.label.localeCompare(right.label));
   const rows: ArmRow[] = [...arms].reverse().map((arm) => ({ arm, cells: cellsByArm.get(arm) ?? {} }));
-  const agentCount = new Set(experiments.map((exp) => exp.agent_spec)).size;
-  return { criteria, rows, arms, latestArm, agentCount };
+  return { criteria, rows, arms, latestArm, agentCount: new Set(experiments.map((exp) => exp.agent_spec)).size };
 }
 
 function pct(value: number | null) {

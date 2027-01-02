@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { Trophy } from 'lucide-react';
+import { pairAdjacentArmExperiments } from '@/presentation/armPairs';
 import { C } from '@/presentation/colors';
 import { fmtTokens } from '@/presentation/format';
 import type { ExperimentRecord, StatBlock } from '@/api/types';
@@ -108,6 +109,32 @@ function DeltaCell({
   );
 }
 
+function agentIdentityKey(experiment: ExperimentRecord): string {
+  const effort =
+    experiment.reasoning_effort === undefined
+      ? '__undefined__'
+      : experiment.reasoning_effort === null
+        ? '__null__'
+        : `v:${experiment.reasoning_effort}`;
+  return `${experiment.harness ?? '__null__'}\0${experiment.model ?? '__null__'}\0${effort}`;
+}
+
+function compareMovementRows(left: MovementRow, right: MovementRow): number {
+  const leftOutcome = left.outcome.delta ?? Number.NEGATIVE_INFINITY;
+  const rightOutcome = right.outcome.delta ?? Number.NEGATIVE_INFINITY;
+  if (rightOutcome !== leftOutcome) return rightOutcome - leftOutcome;
+
+  const leftRuntime = left.runtime.delta ?? Number.POSITIVE_INFINITY;
+  const rightRuntime = right.runtime.delta ?? Number.POSITIVE_INFINITY;
+  if (leftRuntime !== rightRuntime) return leftRuntime - rightRuntime;
+
+  const leftSpend = left.spend.delta ?? Number.POSITIVE_INFINITY;
+  const rightSpend = right.spend.delta ?? Number.POSITIVE_INFINITY;
+  if (leftSpend !== rightSpend) return leftSpend - rightSpend;
+
+  return left.agentLabel.localeCompare(right.agentLabel);
+}
+
 export function WireframeArmMovement({
   experiments,
   selectedArms,
@@ -117,63 +144,28 @@ export function WireframeArmMovement({
   selectedArms: string[];
   allArmSelected: boolean;
 }) {
-  const movements = useMemo(() => {
-    const arms = [...new Set(experiments.map((experiment) => experiment.arm).filter(Boolean))].sort(
-      (left, right) => armSortValue(left) - armSortValue(right),
-    ) as string[];
-    const selected = allArmSelected ? arms : selectedArms;
-    const rows: MovementRow[] = [];
-
-    for (const arm of selected) {
-      const armIndex = arms.indexOf(arm);
-      if (armIndex <= 0) continue;
-
-      const previousArm = arms[armIndex - 1];
-      const currentExperiments = experiments.filter((experiment) => experiment.arm === arm);
-      const previousExperiments = experiments.filter((experiment) => experiment.arm === previousArm);
-
-      for (const target of currentExperiments) {
-        // The same agent (harness, model, reasoning) under the other arm's workflow.
-        const source = previousExperiments.find(
-          (experiment) =>
-            experiment.harness === target.harness &&
-            experiment.model === target.model &&
-            experiment.reasoning_effort === target.reasoning_effort,
-        );
-        if (!source) continue;
-
-        rows.push({
-          key: `${target.agent_spec}-${previousArm}-${arm}`,
+  const movements = useMemo(
+    () =>
+      pairAdjacentArmExperiments(experiments, {
+        sortArms: (left, right) => armSortValue(left) - armSortValue(right),
+        matchKey: agentIdentityKey,
+        selectedArms: allArmSelected ? undefined : selectedArms,
+      })
+        .map(({ fromArm, toArm, source, target }): MovementRow => ({
+          key: `${target.agent_spec}-${fromArm}-${toArm}`,
           agentSpec: target.agent_spec,
           agentLabel: compactSpec(target.agent_spec),
-          from: previousArm,
-          to: arm,
+          from: fromArm,
+          to: toArm,
           outcome: delta(statMean(source.aggregate.composite_score), statMean(target.aggregate.composite_score)),
           runtime: delta(statMean(source.aggregate.duration_sec), statMean(target.aggregate.duration_sec)),
           spend: delta(spendMean(source), spendMean(target)),
           rank: 0,
-        });
-      }
-    }
-
-    return rows
-      .sort((left, right) => {
-        const leftOutcome = left.outcome.delta ?? Number.NEGATIVE_INFINITY;
-        const rightOutcome = right.outcome.delta ?? Number.NEGATIVE_INFINITY;
-        if (rightOutcome !== leftOutcome) return rightOutcome - leftOutcome;
-
-        const leftRuntime = left.runtime.delta ?? Number.POSITIVE_INFINITY;
-        const rightRuntime = right.runtime.delta ?? Number.POSITIVE_INFINITY;
-        if (leftRuntime !== rightRuntime) return leftRuntime - rightRuntime;
-
-        const leftSpend = left.spend.delta ?? Number.POSITIVE_INFINITY;
-        const rightSpend = right.spend.delta ?? Number.POSITIVE_INFINITY;
-        if (leftSpend !== rightSpend) return leftSpend - rightSpend;
-
-        return left.agentLabel.localeCompare(right.agentLabel);
-      })
-      .map((row, index) => ({ ...row, rank: index + 1 }));
-  }, [allArmSelected, experiments, selectedArms]);
+        }))
+        .sort(compareMovementRows)
+        .map((row, index) => ({ ...row, rank: index + 1 })),
+    [allArmSelected, experiments, selectedArms],
+  );
 
   return (
     <div className="flex flex-col gap-2 rounded-lg p-2.5" style={{ background: C.surface, border: `1px solid ${C.border}` }}>

@@ -2,7 +2,7 @@
 type: Component
 title: RevisionMovement
 description: Compares score / duration / token movement between scenario revisions and shows the prompt and scenario-contract diffs that may explain it — with comparability warnings.
-resource: ../../../review-surface/src/components/RevisionMovement.tsx
+resource: ../../../review-surface/src/components/ArmMovement.tsx
 tags: [component, experiments, revisions, diff]
 timestamp: 2026-06-15T00:00:00Z
 appears_on: [experiments]

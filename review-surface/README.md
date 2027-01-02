@@ -29,7 +29,7 @@ behind progressive disclosure, so each persona starts zoomed-out and drills in.
 ### Semantic verdict layer
 
 Raw scores, sample sizes, and finding categories are translated into one
-consistent good/bad vocabulary in `src/presentation/verdict.ts`:
+consistent good/bad vocabulary in `review-surface/src/presentation/verdict.ts`:
 
 - **Delivery** tiers from the composite score (Strong ≥ 0.9, Solid ≥ 0.75,
   Shaky ≥ 0.5, Failing below) — a presentation band; Raidar has no canonical
@@ -84,7 +84,7 @@ Inside `review-surface/` for development: `npm run dev` (Vite on 5951, proxies
 
 ## End-to-end tests
 
-`tests/surface.spec.ts` is a Playwright functional regression net over the
+`review-surface/tests/surface.spec.ts` is a Playwright functional regression net over the
 synthetic fixture, asserting every interaction works: navigation and problem
 anchors, experiment expand/collapse and run pills, the comparison headline and
 Δ-vs-best framing, the run verdict banner, gate chips, the evidence-linked

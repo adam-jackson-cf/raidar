@@ -2,7 +2,7 @@
 type: Concept
 title: Finding categories
 description: The taxonomy of Raidar finding categories and the plain-language labels the surface gives them (raw id kept in tooltips).
-resource: ../../../review-surface/src/utils/verdict.ts
+resource: ../../../review-surface/src/presentation/verdict.ts
 tags: [concept, findings, taxonomy]
 timestamp: 2026-06-15T00:00:00Z
 ---

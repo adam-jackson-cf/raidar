@@ -1,11 +1,23 @@
 // Jev is parked (2026-10-04): it is out of the scoring and analysis paths, so a
 // trial's audited Jev decisions are shown read-only, collapsed, for history.
-// Nothing here labels, scores or counts; `JevLabelPanel` stays in the tree,
-// dormant, for the day a new user decision un-parks Jev.
+// Nothing here labels, scores or counts while mode stays 'parked'; `JevLabelPanel`
+// stays wired behind that parked mode for the day a new user decision un-parks Jev.
 import { C } from '@/presentation/colors';
+import { JevLabelPanel } from '@/quality/components/JevLabelPanel';
 import type { JevDecisionItem } from '@/quality/types';
 
-export function JevHistoryPanel({ decisions }: { decisions: JevDecisionItem[] }) {
+export function JevHistoryPanel({
+  decisions,
+  runId,
+  mode = 'parked',
+}: {
+  decisions: JevDecisionItem[];
+  runId?: string;
+  mode?: 'parked' | 'labelling';
+}) {
+  if (mode === 'labelling' && runId) {
+    return <JevLabelPanel runId={runId} decisions={decisions} />;
+  }
   if (decisions.length === 0) return null;
   return (
     <details className="mt-6" data-testid="jev-history">
