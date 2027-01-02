@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import os
 import shutil
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Concatenate
@@ -61,11 +61,21 @@ def _files(lock: str | None, *, source: str = "VALUE = 'raw'\n") -> list[Shipped
     return files
 
 
+def _restore_writable_tree(root: Path) -> None:
+    if not root.exists():
+        return
+    for dirpath, _dirnames, _filenames in os.walk(root):
+        os.chmod(dirpath, 0o700)
+
+
 @pytest.fixture
-def container(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def container(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     relocate(monkeypatch, tmp_path / "container")
     monkeypatch.setattr(wheel_cache, "WHEEL_URL_PREFIXES", ("file://",))
-    return tmp_path
+    try:
+        yield tmp_path
+    finally:
+        _restore_writable_tree(tmp_path / "container")
 
 
 async def _install(
@@ -120,6 +130,7 @@ async def test_fresh_installs_match_despite_different_uploaded_wheel_timestamps(
 
     monkeypatch.setattr(install, "_stage", stage)
     first = await _install(container, files)
+    _restore_writable_tree(Path(first.root))
     shutil.rmtree(first.root)
     monkeypatch.setattr(LocalEnvironment, "exec", _permissive(LocalEnvironment.exec))
     second = await _install(container, files)
@@ -132,7 +143,10 @@ async def test_a_tree_changed_after_install_is_not_verified(container: Path) -> 
     wheel = make_wheel(container / "wheels", "demo")
     package = await _install(container, _files(_lock({"demo": wheel})))
 
-    (Path(package.root) / "venv" / "lib").joinpath("planted.txt").write_text("x")
+    lib_dir = Path(package.root) / "venv" / "lib"
+    os.chmod(lib_dir, 0o700)
+    lib_dir.joinpath("planted.txt").write_text("x")
+    os.chmod(lib_dir, 0o555)
 
     check = await package.verify()
     assert not check.ok
@@ -183,7 +197,9 @@ async def test_a_tree_changed_between_checkpoints_is_measured_as_changed_not_rep
     files = _files(_lock({}))
     first = await _install(container, files)
     planted = Path(first.root) / "tool" / "src" / "planted.py"
+    os.chmod(planted.parent, 0o700)
     planted.write_text("x")
+    os.chmod(planted.parent, 0o555)
 
     again = await _reuse(container)
 
@@ -195,7 +211,10 @@ async def test_a_tree_changed_between_checkpoints_is_measured_as_changed_not_rep
 @needs_uv
 async def test_a_special_file_in_the_installed_tree_is_refused(container: Path) -> None:
     first = await _install(container, _files(_lock({})))
-    os.mkfifo(Path(first.root) / "tool" / "fifo")
+    tool_dir = Path(first.root) / "tool"
+    os.chmod(tool_dir, 0o700)
+    os.mkfifo(tool_dir / "fifo")
+    os.chmod(tool_dir, 0o555)
 
     with pytest.raises(install.InstallError, match="special file"):
         await _reuse(container)

@@ -52,13 +52,15 @@ from raidar.grading.normalise import (
 )
 from raidar.grading.outcomes import RunOutcome, StepGrade
 from raidar.grading.parity import check_parity, fork_regression_run_evidence, outcome_differences
-from raidar.grading.records import (
-    GraderRef,
-    SnapshotRef,
+from raidar.grading.record_assembly import (
     errata_for,
     fork_payload,
     parse_errata,
     parse_solvable,
+)
+from raidar.grading.records import (
+    GraderRef,
+    SnapshotRef,
 )
 from raidar.grading.sandbox import CONTAINER_LAYOUT, SandboxResult, SandboxRun
 from raidar.grading.step import StepVerifier, VerifierSettings

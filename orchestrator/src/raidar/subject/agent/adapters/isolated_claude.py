@@ -30,10 +30,11 @@ and the session total is the sum of the turns (``accounting``).
 
 from __future__ import annotations
 
+import asyncio
 import os
 import shlex
 import tempfile
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path, PurePosixPath
 from typing import Any, override
 
@@ -77,7 +78,6 @@ from raidar.subject.agent.protocol import (
     refuse_harbor_native_inputs,
 )
 from raidar.subject.agent.records import Credentials, StatePath
-from raidar_contract.agent_records import Tokens
 
 MANAGED_FILES = (
     "/etc/claude-code/managed-settings.json",
@@ -120,6 +120,64 @@ class ClaudeIsolationError(IsolationError):
     """The container or the agent's configuration would let host settings reach claude."""
 
 
+def _collect_host_auth_env(get_env: Callable[[str], str | None]) -> dict[str, str]:
+    return {key: value for key in _AUTH_ENV_KEYS if (value := get_env(key)) is not None}
+
+
+def _check_explicit_credentials(raw: str) -> tuple[Path, bool]:
+    expanded = Path(raw).expanduser()
+    return expanded, has_file_backed_claude_auth(expanded)
+
+
+def _write_keychain_credentials_file(stage_dir: str, raw: bytes) -> Path:
+    stage_path = Path(stage_dir) / CREDENTIALS_FILENAME
+    fd = os.open(stage_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        os.write(fd, raw)
+    finally:
+        os.close(fd)
+    return stage_path
+
+
+def _refuse_claude_native_inputs(
+    skills_dir: Any, mcp_servers: Any, memory_dir: Any, config_source: Any
+) -> None:
+    refuse_harbor_native_inputs(
+        error_type=ClaudeIsolationError,
+        skills_dir=skills_dir,
+        skills_destination="CLAUDE_CONFIG_DIR",
+        mcp_servers=mcp_servers,
+        mcp_destination="CLAUDE_CONFIG_DIR",
+    )
+    if memory_dir:
+        raise ClaudeIsolationError("a Harbor memory_dir would be copied into CLAUDE_CONFIG_DIR")
+    if config_source is not None:
+        raise ClaudeIsolationError("a Harbor native config would be applied as --settings")
+
+
+def _prepare_claude_command(claude_home: str, *, resume: bool) -> str:
+    """The root command: report managed files, then clean the home for this turn."""
+    home = shlex.quote(claude_home)
+    if resume:
+        clean = "rm -rf " + " ".join(f"{home}/{name}" for name in HOME_ARTIFACTS)
+    else:
+        clean = f"rm -rf {home}"
+    checks = " ".join(f'[ -e "{path}" ] && echo "{path}";' for path in MANAGED_FILES)
+    return f"{checks} {clean}"
+
+
+def _claude_isolation_record(claude_home: str, *, resume: bool) -> dict[str, Any]:
+    state = "kept for the session, host-readable files removed" if resume else "created"
+    return {
+        "claude_config_dir": (
+            f"{claude_home}: {state}; sign-in from the turn's credential environment"
+        ),
+        "refused_if_present": [*MANAGED_FILES, "$HOME/.claude/skills"],
+        "environment": dict(FIXED_ENVIRONMENT),
+        "flags": list(ISOLATION_FLAGS),
+    }
+
+
 class IsolatedClaudeCode(ClaudeCode):
     """Harbor's claude-code agent with the agent definition's isolation (module docstring)."""
 
@@ -144,9 +202,6 @@ class IsolatedClaudeCode(ClaudeCode):
     @property
     def claude_home(self) -> str:
         return (self.environment_logs_dir / SESSIONS_DIR).as_posix()
-
-    def _host_auth_env(self) -> dict[str, str]:
-        return {key: value for key in _AUTH_ENV_KEYS if (value := self._get_env(key)) is not None}
 
     async def _upload_isolated_credentials(
         self, environment: BaseEnvironment, source: Path
@@ -178,27 +233,24 @@ class IsolatedClaudeCode(ClaudeCode):
     ) -> None:
         raw = read_claude_keychain_credentials(service)
         with tempfile.TemporaryDirectory(prefix="raidar-claude-auth-") as stage_dir:
-            stage_path = Path(stage_dir) / CREDENTIALS_FILENAME
-            fd = os.open(stage_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            try:
-                os.write(fd, raw)
-            finally:
-                os.close(fd)
+            stage_path = _write_keychain_credentials_file(stage_dir, raw)
             await self._upload_isolated_credentials(environment, stage_path)
 
     async def _stage_subscription_credentials(self, environment: BaseEnvironment) -> bool:
-        auth_env = self._host_auth_env()
+        auth_env = _collect_host_auth_env(self._get_env)
         explicit = auth_env.get(CLAUDE_CREDENTIALS_PATH_ENV, "").strip()
         if not explicit and not is_keychain_auth_enabled(auth_env):
             return False
         try:
             resolved = resolve_claude_auth(auth_env)
         except OSError as exc:
-            if explicit and not has_file_backed_claude_auth(Path(explicit).expanduser()):
-                raise ClaudeIsolationError(
-                    "CLAUDE_CREDENTIALS_PATH does not point to valid Claude Code credentials: "
-                    f"{Path(explicit).expanduser()}"
-                ) from exc
+            if explicit:
+                expanded, valid = await asyncio.to_thread(_check_explicit_credentials, explicit)
+                if not valid:
+                    raise ClaudeIsolationError(
+                        "CLAUDE_CREDENTIALS_PATH does not point to valid Claude Code credentials: "
+                        f"{expanded}"
+                    ) from exc
             raise
         if resolved.credentials_path is not None:
             await self._upload_isolated_credentials(environment, resolved.credentials_path)
@@ -239,44 +291,14 @@ class IsolatedClaudeCode(ClaudeCode):
             if staged:
                 await self._cleanup_subscription_credentials(environment)
 
-    def _refuse_native_inputs(self) -> None:
-        refuse_harbor_native_inputs(
-            error_type=ClaudeIsolationError,
-            skills_dir=self.skills_dir,
-            skills_destination="CLAUDE_CONFIG_DIR",
-            mcp_servers=self.mcp_servers,
-            mcp_destination="CLAUDE_CONFIG_DIR",
-        )
-        if self.options.memory_dir:
-            raise ClaudeIsolationError("a Harbor memory_dir would be copied into CLAUDE_CONFIG_DIR")
-        if self.config_source is not None:
-            raise ClaudeIsolationError("a Harbor native config would be applied as --settings")
-
-    def _prepare_command(self) -> str:
-        """The root command: report managed files, then clean the home for this turn."""
-        home = shlex.quote(self.claude_home)
-        if self._resume:
-            clean = "rm -rf " + " ".join(f"{home}/{name}" for name in HOME_ARTIFACTS)
-        else:
-            clean = f"rm -rf {home}"
-        checks = " ".join(f'[ -e "{path}" ] && echo "{path}";' for path in MANAGED_FILES)
-        return f"{checks} {clean}"
-
-    def _isolation_record(self) -> dict[str, Any]:
-        state = "kept for the session, host-readable files removed" if self._resume else "created"
-        return {
-            "claude_config_dir": (
-                f"{self.claude_home}: {state}; sign-in from the turn's credential environment"
-            ),
-            "refused_if_present": [*MANAGED_FILES, "$HOME/.claude/skills"],
-            "environment": dict(FIXED_ENVIRONMENT),
-            "flags": list(ISOLATION_FLAGS),
-        }
-
     async def isolate(self, environment: BaseEnvironment) -> None:
         """Refuse what the home cannot keep out, clean the home and fix the flags."""
-        self._refuse_native_inputs()
-        found = await self.exec_as_root(environment, command=self._prepare_command())
+        _refuse_claude_native_inputs(
+            self.skills_dir, self.mcp_servers, self.options.memory_dir, self.config_source
+        )
+        found = await self.exec_as_root(
+            environment, command=_prepare_claude_command(self.claude_home, resume=self._resume)
+        )
         managed = [line for line in (found.stdout or "").splitlines() if line.strip()]
         if managed:
             raise ClaudeIsolationError(
@@ -304,7 +326,7 @@ class IsolatedClaudeCode(ClaudeCode):
                 env={"CLAUDE_CONFIG_DIR": self.claude_home},
             )
         self.agent_process = facts
-        self.harness_isolation = self._isolation_record()
+        self.harness_isolation = _claude_isolation_record(self.claude_home, resume=self._resume)
 
     @override
     def build_cli_flags(self) -> str:
@@ -334,11 +356,7 @@ class IsolatedClaudeCode(ClaudeCode):
     def process_facts(self) -> dict[str, str | None] | None:
         return self.agent_process
 
-    def accounting(
-        self, context: AgentContext, previous: Tokens | None
-    ) -> tuple[Tokens | None, Tokens | None]:
-        """Claude reports per call: the delta is the turn's usage, the total adds it up."""
-        return per_turn_accounting(context, previous)
+    accounting = staticmethod(per_turn_accounting)
 
     def last_message(self, turn_dir: Path) -> str | None:
         return claude_last_message(turn_dir)

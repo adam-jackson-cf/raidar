@@ -1,6 +1,6 @@
 {
-  "arm64": {
-    "tree_digest": "fe7ed44f00862b4a650a23e70120aa80cc4520c5a51d516db8f960192b4078b1",
+  "amd64": {
+    "tree_digest": "10804a2c5bfd2ce89f2c2d3fef17ffb184a9aea6992253126cbe2ecb81b2287c",
     "wheels": [
       {
         "filename": "codespell-2.4.1-py3-none-any.whl",

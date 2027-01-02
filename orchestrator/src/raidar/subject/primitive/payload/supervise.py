@@ -317,7 +317,7 @@ def _prepare_dirs(spec: dict[str, Any]) -> None:
         for path in (spec["call_dir"], os.path.join(spec["call_dir"], "context.json")):
             if os.path.exists(path):
                 os.chown(path, 0, 0)
-        os.chmod(spec["call_dir"], 0o755)
+        os.chmod(spec["call_dir"], 0o511)
 
 
 def _run_child(spec: dict[str, Any], result: dict[str, Any]) -> None:

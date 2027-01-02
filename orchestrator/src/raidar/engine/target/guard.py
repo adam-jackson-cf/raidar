@@ -38,6 +38,11 @@ _FIRST_DELAY_S = 1.0
 _MAX_DELAY_S = 30.0
 
 
+def _write_reap_record(trial_dir: Path, reaped: dict[str, Any]) -> None:
+    trial_dir.mkdir(parents=True, exist_ok=True)
+    (trial_dir / REAP_FILE).write_text(json.dumps(reaped, indent=2, sort_keys=True) + "\n")
+
+
 class TargetLostError(TargetError):
     """The target stayed unreachable past the reconnect budget; the job stops."""
 
@@ -150,6 +155,5 @@ class TargetGuard:
             }
         except TargetLostError as error:
             reaped |= {"reconnected": False, "error": str(error)}
-        trial_dir.mkdir(parents=True, exist_ok=True)
-        (trial_dir / REAP_FILE).write_text(json.dumps(reaped, indent=2, sort_keys=True) + "\n")
+        await asyncio.to_thread(_write_reap_record, trial_dir, reaped)
         return marked

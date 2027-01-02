@@ -37,13 +37,13 @@ from raidar.grading.pre_fix.store import (
     grade_path,
     read_pre_fix_grade,
 )
+from raidar.grading.record_assembly import grading_identity
 from raidar.grading.records import (
     BundleRef,
     CoverageRef,
     GraderRef,
     SnapshotRef,
     StepRecord,
-    grading_identity,
     step_record_dir,
     write_step_record,
 )
@@ -106,7 +106,7 @@ class Grader:
 
 @pytest.fixture(autouse=True)
 def _stable_identity(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("raidar.grading.records.grading_execution_digest", lambda: "impl-1")
+    monkeypatch.setattr("raidar.grading.record_assembly.grading_execution_digest", lambda: "impl-1")
 
 
 @pytest.fixture

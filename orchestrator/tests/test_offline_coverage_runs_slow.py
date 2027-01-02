@@ -23,9 +23,9 @@ from raidar.grading.coverage import offline as coverage_module
 from raidar.grading.coverage.offline import check_coverage_path, produce_coverage_path
 from raidar.grading.coverage.store import read_offline_coverage
 from raidar.grading.grader import run_oracle
+from raidar.grading.record_assembly import coverage_identity
 from raidar.grading.records import (
     FORK_EVIDENCE_FILE,
-    coverage_identity,
     load_step_record,
     step_record_dir,
 )

@@ -39,8 +39,8 @@ CANONICAL_TEST_GROUPS = {
     "fixtures": ("orchestrator/tests/fixtures/**", "orchestrator/tests/review_fixtures/**"),
 }
 SCRIPT_NAME_EXCEPTIONS = {
-    "scripts/checks/check_toolchain_pins.py",
-    "scripts/checks/git_inventory.py",
+    "scripts/checks/check_toolchain_pins.py", "scripts/checks/git_inventory.py",
+    "scripts/checks/osv_report.py",
 }
 GENERIC_NAME_ALLOWLIST: set[str] = set()
 SOURCE_ROOTS = ("orchestrator/src/raidar/", "contract/src/raidar_contract/", "lab/stages/")

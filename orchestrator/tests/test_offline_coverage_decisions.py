@@ -47,6 +47,7 @@ from raidar.grading.models import (
     VerifierGrade,
 )
 from raidar.grading.outcomes import RunOutcome
+from raidar.grading.record_assembly import coverage_identity
 from raidar.grading.records import (
     EVIDENCE_FILE,
     FORK_EVIDENCE_FILE,
@@ -55,7 +56,6 @@ from raidar.grading.records import (
     GraderRef,
     SnapshotRef,
     StepRecord,
-    coverage_identity,
     step_record_dir,
     write_step_record,
 )
@@ -198,7 +198,7 @@ class _Bundle:
 
 @pytest.fixture(autouse=True)
 def _stable_identity(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("raidar.grading.records.grading_execution_digest", lambda: "impl-1")
+    monkeypatch.setattr("raidar.grading.record_assembly.grading_execution_digest", lambda: "impl-1")
 
 
 @pytest.fixture

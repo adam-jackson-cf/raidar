@@ -495,11 +495,11 @@ def test_the_default_index_is_the_simple_api(monkeypatch: pytest.MonkeyPatch) ->
     document = {"files": [{"filename": "solo-1.0.tar.gz", "upload-time": "2026-01-01T00:00:00Z"}]}
     seen: list[str] = []
 
-    def answer(request: object, timeout: float) -> io.BytesIO:
+    def answer(_self: object, request: object, timeout: float = 0.0) -> io.BytesIO:
         seen.append(request.full_url)  # type: ignore[attr-defined]
         return io.BytesIO(json.dumps(document).encode())
 
-    monkeypatch.setattr(urllib.request, "urlopen", answer)
+    monkeypatch.setattr(urllib.request.OpenerDirector, "open", answer)
     uv = ScriptedUv(_resolves(refuse={"solo"}))
     result = scripted(uv, index_url="https://index.example/simple")(
         ["solo"], arch="amd64", exclude_newer=CUTOFF
@@ -513,12 +513,12 @@ def test_index_metadata_cannot_outlive_its_remaining_resolution_budget(
 ) -> None:
     clock = [10.0]
 
-    def stalled(request: object, timeout: float) -> None:
+    def stalled(_self: object, request: object, timeout: float = 0.0) -> None:
         clock[0] += timeout
         raise TimeoutError
 
     monkeypatch.setattr(time, "monotonic", lambda: clock[0])
-    monkeypatch.setattr(urllib.request, "urlopen", stalled)
+    monkeypatch.setattr(urllib.request.OpenerDirector, "open", stalled)
     with pytest.raises(DependencyInfraError):
         SimpleIndex("https://index.example", deadline=12.0).files("pkg")
     assert clock[0] <= 12.0
@@ -574,17 +574,21 @@ def test_the_simple_index_reads_files_and_upload_times(monkeypatch: pytest.Monke
     }
     seen: list[str] = []
 
-    def answer(request: object, timeout: float) -> io.BytesIO:
+    def answer(_self: object, request: object, timeout: float = 0.0) -> io.BytesIO:
         seen.append(request.full_url)  # type: ignore[attr-defined]
         return io.BytesIO(json.dumps(document).encode())
 
-    monkeypatch.setattr(urllib.request, "urlopen", answer)
+    monkeypatch.setattr(urllib.request.OpenerDirector, "open", answer)
     files = SimpleIndex("https://index.example/simple/").files("P_Q")
     assert files is not None
     assert [f.filename for f in files] == ["p-1.0.tar.gz", "p-1.0-py3-none-any.whl"]
     assert files[0].uploaded == datetime(2026, 1, 1, tzinfo=UTC)
     assert files[1].uploaded is None
     assert seen == ["https://index.example/simple/p-q/"]
+
+    for bad_url in ("file:///etc/passwd", "http://index.example/simple/", "https:///missing-host"):
+        with pytest.raises(ValueError, match="must use https://"):
+            SimpleIndex(bad_url).files("pkg")
 
 
 @pytest.mark.parametrize(
@@ -598,10 +602,10 @@ def test_the_simple_index_reads_files_and_upload_times(monkeypatch: pytest.Monke
 def test_the_simple_index_maps_http_failures(
     monkeypatch: pytest.MonkeyPatch, failure: Exception, expected: object
 ) -> None:
-    def refuse(request: object, timeout: float) -> None:
+    def refuse(_self: object, request: object, timeout: float = 0.0) -> None:
         raise failure
 
-    monkeypatch.setattr(urllib.request, "urlopen", refuse)
+    monkeypatch.setattr(urllib.request.OpenerDirector, "open", refuse)
     if expected is None:
         assert SimpleIndex().files("p") is None
     else:
@@ -725,9 +729,23 @@ def test_an_oversized_wheel_is_refused(tmp_path: Path, monkeypatch: pytest.Monke
         wheel_cache.fetch_wheels(lock, tmp_path / "out", cache_root=tmp_path / "cache")
 
 
-def test_only_https_and_file_urls_are_opened_and_a_lock_needs_hashes(tmp_path: Path) -> None:
+def test_only_https_and_file_urls_are_opened_and_a_lock_needs_hashes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     with pytest.raises(ValueError, match="not one of"):
         wheel_cache.open_wheel("http://insecure.example/p.whl")
+    with pytest.raises(ValueError, match="must use https://"):
+        wheel_cache.open_wheel("https:///missing-host.whl")
+    seen: list[str] = []
+
+    def fake_open(_self: object, target: object, timeout: float = 0.0) -> io.BytesIO:
+        seen.append(str(target))
+        return io.BytesIO(b"wheel-bytes")
+
+    monkeypatch.setattr(urllib.request.OpenerDirector, "open", fake_open)
+    with wheel_cache.open_wheel("https://files.pythonhosted.org/p.whl") as stream:
+        assert stream.read() == b"wheel-bytes"
+    assert seen == ["https://files.pythonhosted.org/p.whl"]
     bare = (
         'lock-version = "1.0"\n[[packages]]\nname = "p"\nversion = "1"\n'
         'wheels = [{ url = "file:///p.whl" }]\n'

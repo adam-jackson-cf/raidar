@@ -85,3 +85,40 @@ def test_multiple_omissions_are_reported_once_in_stable_order() -> None:
     assert len(findings) == 2
     assert findings == checker.coverage_findings(list(reversed(discovered)), [])
     assert {line.split(":", 1)[0] for line in findings} == {"scripts", "orchestrator/tests"}
+
+
+def test_scan_input_validation_rejects_unsafe_roots_configs_and_targets(tmp_path: Path) -> None:
+    checker = _checker()
+    config = tmp_path / "orchestrator" / "pyproject.toml"
+    config.parent.mkdir(parents=True)
+    config.write_text('[tool.mypy]\nfiles = ["src"]\n', encoding="utf-8")
+
+    root, resolved_config, targets = checker._resolve_scan_inputs(["--root", str(tmp_path)])
+    assert root == tmp_path.resolve()
+    assert resolved_config == config.resolve()
+    assert targets == ["orchestrator/src"]
+
+    not_a_dir = tmp_path / "file.txt"
+    not_a_dir.write_text("x", encoding="utf-8")
+    with pytest.raises(ValueError, match="not a directory"):
+        checker._validated_root(not_a_dir)
+    with pytest.raises(ValueError, match="NUL"):
+        checker._validated_root(Path("bad\x00root"))
+    with pytest.raises(ValueError, match="NUL"):
+        checker._validated_config(Path("bad\x00.toml"), tmp_path)
+    with pytest.raises(ValueError, match="invalid mypy config"):
+        checker._validated_config(not_a_dir, tmp_path)
+
+    dash_config = tmp_path / "-evil.toml"
+    dash_config.write_text("", encoding="utf-8")
+    with pytest.raises(ValueError, match="invalid mypy config"):
+        checker._validated_config(dash_config, tmp_path)
+
+    with pytest.raises(ValueError, match="list of non-empty strings"):
+        checker._validated_targets(tmp_path.resolve(), config.resolve(), "src")
+    with pytest.raises(ValueError, match="NUL"):
+        checker._validated_targets(tmp_path.resolve(), config.resolve(), ["src\x00"])
+    with pytest.raises(ValueError, match="invalid mypy target"):
+        checker._validated_targets(tmp_path.resolve(), config.resolve(), ["../-flag"])
+    with pytest.raises(ValueError, match="not in the subpath"):
+        checker._validated_targets(tmp_path.resolve(), config.resolve(), ["../../outside"])

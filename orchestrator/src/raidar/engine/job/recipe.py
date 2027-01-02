@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from raidar.design.problem.store import ImportedProblem
+from raidar.design.problem.materialised import ImportedProblem
 from raidar.engine.trial.plan import ExperimentPlan
 from raidar.grading.grader_image import grader_image_tag
 from raidar.subject.environment import load_runtime_pack

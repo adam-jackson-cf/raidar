@@ -61,25 +61,61 @@ def inventory(root: Path) -> list[str]:
     return sorted(discovered)
 
 
-def main() -> int:
+def _validated_root(raw: Path) -> Path:
+    if "\x00" in str(raw):
+        raise ValueError("root path must not contain NUL bytes")
+    root = raw.resolve(strict=True)
+    if not root.is_dir():
+        raise ValueError(f"root is not a directory: {root}")
+    return root
+
+
+def _validated_config(raw: Path | None, root: Path) -> Path:
+    candidate = raw if raw is not None else root / "orchestrator/pyproject.toml"
+    if "\x00" in str(candidate):
+        raise ValueError("config path must not contain NUL bytes")
+    config = candidate.resolve(strict=True)
+    if not config.is_file() or config.suffix != ".toml" or config.name.startswith("-"):
+        raise ValueError(f"invalid mypy config file: {config}")
+    return config
+
+
+def _validated_targets(root: Path, config: Path, raw_files: object) -> list[str]:
+    if not isinstance(raw_files, list) or not all(isinstance(p, str) and p for p in raw_files):
+        raise ValueError("tool.mypy.files must be a list of non-empty strings")
+    targets: list[str] = []
+    for entry in raw_files:
+        if "\x00" in entry:
+            raise ValueError(f"mypy target contains NUL byte: {entry!r}")
+        relative = Path(os.path.abspath(config.parent / entry)).relative_to(root)
+        posix = relative.as_posix()
+        if ".." in relative.parts or posix.startswith("-"):
+            raise ValueError(f"invalid mypy target path: {posix!r}")
+        targets.append(posix)
+    return targets
+
+
+def _resolve_scan_inputs(argv: Sequence[str] | None = None) -> tuple[Path, Path, list[str]]:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--config", type=Path)
-    args = parser.parse_args()
-    root = args.root.absolute()
-    config = args.config or root / "orchestrator/pyproject.toml"
+    args = parser.parse_args(argv)
+    root = _validated_root(args.root)
+    config = _validated_config(args.config, root)
+    settings = tomllib.loads(config.read_text())["tool"]["mypy"]
+    targets = _validated_targets(root, config, settings["files"])
+    return root, config, targets
+
+
+def main() -> int:
     try:
-        settings = tomllib.loads(config.read_text())["tool"]["mypy"]
-        targets = [
-            Path(os.path.abspath(config.parent / path)).relative_to(root).as_posix()
-            for path in settings["files"]
-        ]
+        root, config, targets = _resolve_scan_inputs()
         findings = coverage_findings(inventory(root), targets)
         if findings:
             print("\n".join(findings), file=sys.stderr)
             return 1
         # A declared root can be absent; independently discovered roots must still be covered.
-        targets = [path for path in targets if (root / path).exists()]
+        existing_targets = [path for path in targets if (root / path).exists()]
         scan = subprocess.run(
             [
                 sys.executable,
@@ -90,7 +126,8 @@ def main() -> int:
                 "--no-incremental",
                 "--no-pretty",
                 "--no-color-output",
-                *targets,
+                "--",
+                *existing_targets,
             ],
             cwd=root,
             capture_output=True,

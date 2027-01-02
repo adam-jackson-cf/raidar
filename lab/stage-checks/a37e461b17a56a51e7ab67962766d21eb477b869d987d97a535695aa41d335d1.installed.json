@@ -1,11 +1,11 @@
 {
-  "arm64": {
-    "tree_digest": "4dd7023bf77b8f4347be6ba1bd75806717c878d82a5a4601b7214979135c9389",
+  "amd64": {
+    "tree_digest": "a90cd3dfa75fe13bc19607352aea08b3c39f254acc1d4671fda60012c289af42",
     "wheels": [
       {
-        "filename": "ast_serialize-0.13.1-cp39-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl",
+        "filename": "ast_serialize-0.13.1-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
         "name": "ast-serialize",
-        "sha256": "77a6201b69ce42e919f2fd9a559138d5410b5d8afff7c3a6b1f500b0481ff7d8",
+        "sha256": "9f99786e0d62082a5b121b3437f3167562133711df22128de1e9886f57f0b226",
         "version": "0.13.1"
       },
       {
@@ -21,15 +21,15 @@
         "version": "2.3.1"
       },
       {
-        "filename": "librt-0.16.0-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl",
+        "filename": "librt-0.16.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
         "name": "librt",
-        "sha256": "ff7baa55f8e7c69851419e50a666015d02a74198716fd45c0125a2112e0a389f",
+        "sha256": "36e53948e99bbe3ffea257124cfcae1cfb01831555c9a9c903c9f9a72db7fd07",
         "version": "0.16.0"
       },
       {
-        "filename": "mypy-2.3.1-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl",
+        "filename": "mypy-2.3.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
         "name": "mypy",
-        "sha256": "ff715e45b2231a8e85de1d163d1b42791e4d7aab8f5145f85fee1b710b735aff",
+        "sha256": "858fc57d3d91fa728e33e7ad71def60fc6272694607b306cd3292db53ae39080",
         "version": "2.3.1"
       },
       {
@@ -75,9 +75,9 @@
         "version": "9.1.1"
       },
       {
-        "filename": "ruff-0.8.6-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl",
+        "filename": "ruff-0.8.6-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
         "name": "ruff",
-        "sha256": "0509e8da430228236a18a677fcdb0c1f102dd26d5520f71f79b094963322ed25",
+        "sha256": "7ae4478b1471fc0c44ed52a6fb787e641a2ac58b1c1f91763bafbc2faddc5117",
         "version": "0.8.6"
       },
       {

@@ -57,6 +57,7 @@ from raidar.grading.dependency_pins import (
     Unprovided,
     lock_sha256,
 )
+from raidar.grading.identity import grading_execution_digest
 from raidar.grading.models import (
     CaseGroup,
     CaseResult,
@@ -64,7 +65,6 @@ from raidar.grading.models import (
     InfraFailure,
     VerifierGrade,
 )
-from raidar.grading.records import grading_execution_digest
 from tests.problems_support import FakeResolver
 
 COMMIT = "ab" * 20
@@ -872,3 +872,17 @@ def test_variants_are_not_graded_for_a_problem_without_an_entry_file(tmp_path: P
     evidence = asyncio.run(grade_audit_variants(loaded, object(), concurrency=1))  # type: ignore[arg-type]
     assert evidence.grades == {}
     assert evidence.not_run == "the problem records no entry_file to wrap"
+
+
+def test_imported_problem_locks_returns_carried_locks_or_none(tmp_path: Path) -> None:
+    sentinel = object()
+    no_deps_bundle: Any = SimpleNamespace(dependencies=None)
+    deps_bundle: Any = SimpleNamespace(dependencies=SimpleNamespace(locks=sentinel))
+    without_deps = ImportedProblem(
+        _manifest(), tmp_path / "task", no_deps_bundle, tmp_path / "references"
+    )
+    with_deps = ImportedProblem(
+        _manifest(), tmp_path / "task", deps_bundle, tmp_path / "references"
+    )
+    assert without_deps.locks is None
+    assert with_deps.locks is sentinel

@@ -27,7 +27,6 @@ import tempfile
 import time
 import tomllib
 import urllib.error
-import urllib.request
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -45,6 +44,7 @@ from packaging.utils import (
 )
 from packaging.version import InvalidVersion, Version
 
+from raidar.contract.http import open_https, require_https_url
 from raidar.contract.uv import locked_uv
 from raidar.contract.wheels import (
     ARCHES,
@@ -241,15 +241,15 @@ class SimpleIndex:
     deadline: float | None = None
 
     def files(self, name: str) -> list[IndexFile] | None:
-        request = urllib.request.Request(  # noqa: S310 - fixed https index
-            f"{self.url.rstrip('/')}/{canonicalize_name(name)}/",
-            headers={"Accept": "application/vnd.pypi.simple.v1+json"},
+        url = require_https_url(
+            f"{self.url.rstrip('/')}/{canonicalize_name(name)}/", label="index url"
         )
+        headers = {"Accept": "application/vnd.pypi.simple.v1+json"}
         try:
             timeout = HTTP_TIMEOUT_S
             if self.deadline is not None:
                 timeout = min(timeout, _remaining(self.deadline))
-            with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
+            with open_https(url, label="index url", timeout=timeout, headers=headers) as response:
                 document = json.loads(response.read())
         except urllib.error.HTTPError as error:
             if error.code == 404:

@@ -1,12 +1,7 @@
 """One Jev decision over HTTP, ported from ``jev.ts`` ``decide``.
 
-``JevClient.decide`` never raises for transport, provider or schema failures:
-it returns a ``JevFailure`` with a typed reason and a safe message, never the
-provider body (bodies can echo the input). Question blocks are validated before
-any network call and malformed ones raise, because they are programmer errors.
-
-The key is read from ``OPENROUTER_API_KEY`` only. Raidar does not reach into a
-personal agent-harness install for it (design memo §3.5).
+``JevClient.decide`` returns ``JevFailure`` with a typed reason and safe message on transport,
+provider, or schema failures. Keys come only from ``OPENROUTER_API_KEY``.
 """
 
 from __future__ import annotations
@@ -20,6 +15,7 @@ import socket
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -28,6 +24,7 @@ from typing import Any, Protocol
 
 from pydantic import ValidationError
 
+from raidar.contract.http import https_opener, open_https
 from raidar.judge.protocol import (
     DEFAULT_TIMEOUT_S,
     JEV_ENDPOINT,
@@ -161,15 +158,26 @@ class _ActiveResponse:
             _abort_response(response)
 
 
-class RequestsTransport:
-    """POST with a total deadline, like ``AbortSignal.timeout`` in ``jev.ts``.
+def _open_jev_request(request: _PostRequest) -> Any:
+    parsed = urllib.parse.urlparse(request.url)
+    if parsed.scheme == "http" and parsed.hostname in {"127.0.0.1", "localhost", "::1"}:
+        opener = https_opener()
+        opener.add_handler(urllib.request.HTTPHandler())
+        req = urllib.request.Request(
+            request.url, data=request.body, headers=dict(request.headers), method="POST"
+        )
+        return opener.open(req, timeout=request.timeout_s)
+    return open_https(
+        request.url,
+        label="Jev endpoint",
+        timeout=request.timeout_s,
+        headers=request.headers,
+        data=request.body,
+    )
 
-    Socket timeouts bound the connect and each read, so a response that trickles
-    in can run far past them. The request runs on a daemon worker that streams
-    the body (capped at ``max_response_bytes``) and stops at the deadline; when
-    the caller times out, it cancels and closes any open response so the worker
-    unblocks and exits promptly.
-    """
+
+class RequestsTransport:
+    """POST with a total deadline on a bounded streaming daemon worker."""
 
     _CHUNK = 16_384
     _MAX_RESPONSE_BYTES = 1_048_576
@@ -220,14 +228,8 @@ class RequestsTransport:
         return b"".join(chunks)
 
     def _send(self, request: _PostRequest, active: _ActiveResponse) -> TransportResponse:
-        http_request = urllib.request.Request(
-            request.url,
-            data=request.body,
-            headers=dict(request.headers),
-            method="POST",
-        )
         try:
-            with urllib.request.urlopen(http_request, timeout=request.timeout_s) as response:
+            with _open_jev_request(request) as response:
                 if not active.attach(response):
                     raise TransportTimeoutError
                 try:
@@ -266,11 +268,7 @@ def api_key_from_env(environ: Mapping[str, str] | None = None) -> str | None:
 
 @dataclass(frozen=True)
 class Exchange:
-    """One decision attempt as it crossed the wire, for callers that record it.
-
-    ``request_body`` is None when nothing was sent (state too large); ``response`` is None when
-    the transport raised (``transport_error`` then names the failure, never a body).
-    """
+    """One decision attempt as it crossed the wire, for audit callers."""
 
     result: JevResult
     request_body: bytes | None

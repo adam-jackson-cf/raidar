@@ -64,10 +64,10 @@
       },
       "scorer": {
         "correctness@10": {
-          "digest": "12a177d7ae924120bce2c9812ee77d3cb768cf97323f40e66376c1a304162607",
+          "digest": "710d86bc32972fce3de5843453420aa30ac57dbf96db2a9063f7d4f2741b3232",
           "metadata": {
             "implementation": "raidar.scoring.correctness:correctness_scorer",
-            "implementation_digest": "da037e6a972bf52f269f880b48bc0d0ac04405d0cd02ea618cd5069138a7fd0e",
+            "implementation_digest": "80251599e633a5f26f1b39d9be8bc1a5629ec96208c60e3746846df917927379",
             "manifest": {
               "description": "Reference-solvable SCB success and raw SCB verdicts per checkpoint and trajectory.",
               "evidence_required": [
@@ -281,7 +281,7 @@
     },
     "tools": {}
   },
-  "document_sha256": "29fb3fefc0e8e6cc193c94edb0e579871b74e7f5ec56ae82d9fd2aa3dcd950d2",
+  "document_sha256": "b4e28614332575a4ed5164b71e39efa6efa27df5b644f221a202a2a07853591a",
   "execution": {
     "arms": {
       "codex": {
@@ -299,13 +299,13 @@
           "version_pin": "0.156.1",
           "workflow_skills": "placement.skills .agents/skills in the workspace /app"
         },
-        "digest": "2667fba5aab182a85c66647b6279f8d075e1ebe2c7825b92032d90f6fb8d60bc",
+        "digest": "9cbb7f1716a3429d6708aabf2d7701d445dcff7ef51431b4598963620709b297",
         "model": "gpt-6-luna",
         "packages": {},
         "primitive_code": {
-          "frame/1": "a8a1c4b4d4aee10d46a37f2858f16acf423e1c8fdab63f53b99aad0a69ea6bb0",
-          "install/1": "722fe7d41dfac4ae9478bb7894446144f89f01a2adfb85cf4965dba3b06e7d7e",
-          "runner/1": "1a48ac5f2efc5dba869739c31410422c6940c661c7a4659c202ccccd126d1c8d"
+          "frame/1": "dcb4129a1558786c193ff520bf53033730144b4a54f2e176c53cb8b857dc6c63",
+          "install/1": "0d9271870bede461eff91361f810a348410baf5044de9ed9db5e326205aed31f",
+          "runner/1": "5a50f4e62dab895f0b0bc27a8730f1a391bfbdaef4ecd720f84b5d6637c9953e"
         },
         "provider": "openai",
         "reasoning": "low",
@@ -454,7 +454,7 @@
               "grader": {
                 "environment_id": "sha256:630ba2368b293f127db033c3422292de90d6e274ea0755c1032b476bb782e42f",
                 "image": "raidar-oracle-grader:963c14e63ff5e15d",
-                "implementation_sha256": "b009357ee915a7a07682a60c4df6b37f29db861aeb45b5fbbe369d08bd267cf7"
+                "implementation_sha256": "eaeb3bac310416e2e7e9d0eb59f73ccf6d233fadf7644da825e7a44d81b963cf"
               },
               "not_run": [
                 "native_parity_positive",
@@ -501,7 +501,7 @@
     "source_sha256": "dc0152b6cc532547c13525aaadeafdd4c6857ed69a17250c6614bd6987c8784b",
     "spec_sha256": "e65c92d63cbbc80c75f63a0a611f0902d285f732d29f570bc1a2eec0a831bad6"
   },
-  "lock_sha256": "378ac08c5ac103c4af0bbf3d4f18098ec107a2fa7da274ad32f2c704a16b4097",
+  "lock_sha256": "a671525f7d31ddab971d8133347b5074dcdda19a27c33d62de33ee031c8a1baa",
   "lock_version": 5,
   "overrides": {
     "flags": {},
@@ -509,8 +509,8 @@
   },
   "sections": {
     "analysis": "33aede75abee4373a36e88c3e4bad96deaadffcf5db85e1efadee2a8414fd67b",
-    "assessment": "6f5ed3284cd99300c794e4ab10339f4fea471e494d0eb14b9790e52ad38b2bb9",
-    "execution": "378ac08c5ac103c4af0bbf3d4f18098ec107a2fa7da274ad32f2c704a16b4097",
+    "assessment": "faee33b7281c2fa6c5a114ab4a42180cd35de5b88509cdd0d27b9c2806e777d9",
+    "execution": "a671525f7d31ddab971d8133347b5074dcdda19a27c33d62de33ee031c8a1baa",
     "toolchain": "320627de9098fb9aef7436702b40e290caa7810e8f9ad33c94219d67ad57c82d"
   },
   "spec": {

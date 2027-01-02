@@ -14,7 +14,7 @@ from harbor.models.task.task import Task
 from harbor.models.trial.paths import TrialPaths
 
 from raidar.contract.snapshot import tree_digest
-from raidar.grading import closure, offline, records, regrade, step
+from raidar.grading import closure, offline, record_assembly, records, regrade, step
 from raidar.grading.grader_image import GraderIdentityError
 from raidar.grading.leak import LeakReport, LeakScanError
 from raidar.grading.models import CaseGroup, CaseResult, CaseStatus, RunEvidence, VerifierGrade
@@ -426,7 +426,7 @@ def test_step_evidence_preserves_the_case_to_line_fork_handoff(
     grading = replace(_result(record).grading, evidence=evidence)
     coverage = replace(grading, role="coverage", evidence=coverage_evidence)
     result = replace(_result(record), grading=grading, coverage=coverage)
-    records.write_step_evidence(tmp_path, result)
+    record_assembly.write_step_evidence(tmp_path, result)
     recovered = json.loads((tmp_path / records.FORK_EVIDENCE_FILE).read_text())
     assert recovered["transition_step"] == "checkpoint_1"
     assert recovered["baseline"]["outcomes"] == [

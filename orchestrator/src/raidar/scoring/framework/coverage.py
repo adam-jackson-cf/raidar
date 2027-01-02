@@ -12,9 +12,9 @@ from typing import Any
 from raidar.contract.file_io import load_text
 from raidar.grading.coverage.store import OfflineCoverage, read_offline_coverage
 from raidar.grading.models import ParityVerdict
+from raidar.grading.record_assembly import coverage_identity
 from raidar.grading.records import (
     FORK_EVIDENCE_FILE as FORK_EVIDENCE_FILE,
-    coverage_identity,
     step_record_dir,
 )
 from raidar.scoring.framework.context import StepInputs

@@ -297,7 +297,7 @@ async function doctor(state) {
   if (!created.ok) throw new DoctorFailure(`annotation write returned ${created.status}`);
   const { id } = await created.json();
   const stored = path.join(state.dataDir, 'surface', 'data', 'user-annotations.json');
-  if (!fs.existsSync(stored) || !fs.readFileSync(stored, 'utf8').includes(id)) {
+  if (!(await fs.promises.readFile(stored, 'utf8').catch(() => '')).includes(id)) {
     throw new DoctorFailure('annotation did not persist in the data directory');
   }
   const removed = await fetch(`${state.baseUrl}/api/annotations/${encodeURIComponent(id)}`, { method: 'DELETE' });
@@ -345,7 +345,7 @@ async function drive(state, journeyFile) {
   process.stdout.write(result.stdout);
   process.stderr.write(result.stderr);
   const outcomePath = path.join(state.evidenceDir, `${name}.result.json`);
-  const outcome = fs.existsSync(outcomePath) ? fs.readFileSync(outcomePath) : null;
+  const outcome = await fs.promises.readFile(outcomePath).catch((err) => (err?.code === 'ENOENT' ? null : Promise.reject(err)));
   return {
     journey: path.relative(REPO, file),
     exit: result.code,
@@ -405,8 +405,8 @@ async function main(argv) {
   } finally {
     await cleanup(state);
     await new Promise((resolve) => state.log.end(resolve));
-    fs.writeFileSync(path.join(state.evidenceDir, 'doctor.json'), `${JSON.stringify(summary.doctor, null, 2)}\n`);
-    fs.writeFileSync(path.join(state.evidenceDir, 'lever.json'), `${JSON.stringify(summary, null, 2)}\n`);
+    await fs.promises.writeFile(path.join(state.evidenceDir, 'doctor.json'), `${JSON.stringify(summary.doctor, null, 2)}\n`);
+    await fs.promises.writeFile(path.join(state.evidenceDir, 'lever.json'), `${JSON.stringify(summary, null, 2)}\n`);
   }
   return code;
 }

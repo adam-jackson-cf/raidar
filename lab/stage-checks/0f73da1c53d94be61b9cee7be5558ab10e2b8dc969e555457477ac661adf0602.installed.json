@@ -1,6 +1,6 @@
 {
   "amd64": {
-    "tree_digest": "4b3a4236bad668f5b343143f7cef53e90b43489f2e51c31d13de8fd4f1516377",
+    "tree_digest": "02107a21dc6ef938eb053cade9f834e49ebf2f50847048252130982d8df85d88",
     "wheels": [
       {
         "filename": "colorama-0.4.6-py2.py3-none-any.whl",

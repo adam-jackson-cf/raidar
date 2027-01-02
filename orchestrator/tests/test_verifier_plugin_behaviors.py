@@ -7,6 +7,7 @@ in-process (ledger mode) and its coverage helpers are exercised directly.
 from __future__ import annotations
 
 import configparser
+import importlib
 import importlib.util
 import json
 import os
@@ -19,6 +20,7 @@ from typing import Any
 
 import pytest
 
+import raidar.grading.runtime.sitecustomize as runtime_sitecustomize
 from raidar.grading.sandbox import PLUGIN_FILE, RUNTIME_DIR
 
 
@@ -529,6 +531,19 @@ def test_no_declared_closure_leaves_the_import_path_untouched(
     runpy.run_path(str(RUNTIME_DIR / "sitecustomize.py"))
 
     assert sys.path == before
+
+
+def test_reloading_runtime_sitecustomize_registers_declared_closure_dirs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    closure = tmp_path / "closure"
+    closure.mkdir()
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    monkeypatch.setenv("RAIDAR_SUBMISSION_DEPS", str(closure))
+
+    importlib.reload(runtime_sitecustomize)
+
+    assert str(closure) in sys.path
 
 
 def test_relative_measured_paths_keep_submission_line_attribution(

@@ -17,12 +17,12 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from raidar.design.problem.materialised import ImportedProblem
 from raidar.design.problem.models import ProblemMode
-from raidar.design.problem.store import ImportedProblem
 from raidar.design.problem.validation import NEGATIVE, POSITIVE, Grade, StepGrades
 from raidar.grading.grader import DEFAULT_RUN_TIMEOUT_S, Oracle, OracleSettings, grade_step
 from raidar.grading.grader_image import ensure_grader_image
-from raidar.grading.records import grading_execution_digest
+from raidar.grading.identity import grading_execution_digest
 from raidar.grading.sandbox import DockerCopySandbox, GradingSandbox
 
 DEFAULT_CONCURRENCY = 4

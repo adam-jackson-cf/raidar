@@ -23,7 +23,8 @@ from raidar.grading.pre_fix.grade import (
     regrade_pre_fix_path,
 )
 from raidar.grading.pre_fix.store import read_pre_fix_grade
-from raidar.grading.records import grading_identity, load_step_record, step_record_dir
+from raidar.grading.record_assembly import grading_identity
+from raidar.grading.records import load_step_record, step_record_dir
 from raidar.grading.regrade import RegradeOptions
 from tests.scorer_support import tree_state
 from tests.test_verifier_and_regrade import (

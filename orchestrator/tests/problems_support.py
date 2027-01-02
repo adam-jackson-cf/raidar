@@ -48,7 +48,7 @@ from raidar.grading.bundle import (
     write_bundle_dependencies,
 )
 from raidar.grading.dependency_pins import DependencyLocks, Unprovided
-from raidar.grading.records import grading_execution_digest
+from raidar.grading.identity import grading_execution_digest
 from raidar.grading.resolver import GRADER_TOOLS, Resolution, Resolver, UvResolver, resolve_pins
 from tests.dependency_support import make_wheel
 from tests.verifier_support import LocalProcessSandbox, write_app, write_tests

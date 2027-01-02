@@ -328,6 +328,11 @@ def _stage(tmp_path: Path, files: dict[str, tuple[bytes, bool]], **over: Any) ->
     return spec
 
 
+def _restore_writable_tree(root: Path) -> None:
+    for directory, _names, _files in os.walk(root):
+        os.chmod(directory, 0o700)
+
+
 def test_an_install_copies_bytes_normalises_modes_and_wraps_commands_safely(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -343,6 +348,7 @@ def test_an_install_copies_bytes_normalises_modes_and_wraps_commands_safely(
     stages.mkdir(mode=0o700)
     spec_path = tmp_path / "install.json"
     spec_path.write_text(json.dumps(spec))
+    root = Path(spec["root"])
     previous = os.umask(0)
     try:
         assert main.main(["install", str(spec_path)]) == 0
@@ -350,17 +356,19 @@ def test_an_install_copies_bytes_normalises_modes_and_wraps_commands_safely(
         os.umask(previous)
     done = json.loads(capsys.readouterr().out)
 
-    root = Path(spec["root"])
-    assert done == {"ok": True, "commands": ["tool"]}
-    assert stat.S_IMODE(stages.stat().st_mode) == 0o700
-    for directory in (root.parent, root, root / "bin"):
-        assert stat.S_IMODE(directory.stat().st_mode) == 0o755
-    assert (root / "data" / "x.txt").read_bytes() == b"data"
-    assert stat.S_IMODE((root / "libexec" / "run").stat().st_mode) == 0o755
-    assert stat.S_IMODE((root / "data" / "x.txt").stat().st_mode) == 0o644
-    assert stat.S_IMODE((root / "data").stat().st_mode) == 0o755
-    assert (Path(spec["links"]) / "tool").resolve() == (root / "bin" / "tool").resolve()
-    assert not Path(spec["stage"]).exists()
+    try:
+        assert done == {"ok": True, "commands": ["tool"]}
+        assert stat.S_IMODE(stages.stat().st_mode) == 0o700
+        assert stat.S_IMODE(root.parent.stat().st_mode) == 0o755
+        for directory in (root, root / "bin", root / "data"):
+            assert stat.S_IMODE(directory.stat().st_mode) == 0o555
+        assert (root / "data" / "x.txt").read_bytes() == b"data"
+        assert stat.S_IMODE((root / "libexec" / "run").stat().st_mode) == 0o755
+        assert stat.S_IMODE((root / "data" / "x.txt").stat().st_mode) == 0o644
+        assert (Path(spec["links"]) / "tool").resolve() == (root / "bin" / "tool").resolve()
+        assert not Path(spec["stage"]).exists()
+    finally:
+        _restore_writable_tree(root)
 
 
 def test_a_tampered_staged_file_or_wheel_stops_the_install_before_anything_is_written(
@@ -460,13 +468,16 @@ def test_a_venv_install_runs_uv_with_a_clean_environment_and_writes_the_source_p
     install_tree.install(spec)
 
     root = Path(spec["root"])
-    assert len(calls) == 2
-    for call in calls:
-        assert "RAIDAR_TEST_SECRET" not in call["env"]
-        assert call["cwd"] == "/"
-        assert call["env"]["HOME"].startswith(spec["stage"])
-    pth = root / "venv" / "lib" / "python3.12" / "site-packages" / install_tree.PTH_NAME
-    assert pth.read_text() == f"{root / 'tool' / 'src'}\n"
+    try:
+        assert len(calls) == 2
+        for call in calls:
+            assert "RAIDAR_TEST_SECRET" not in call["env"]
+            assert call["cwd"] == "/"
+            assert call["env"]["HOME"].startswith(spec["stage"])
+        pth = root / "venv" / "lib" / "python3.12" / "site-packages" / install_tree.PTH_NAME
+        assert pth.read_text() == f"{root / 'tool' / 'src'}\n"
+    finally:
+        _restore_writable_tree(root)
 
 
 def test_a_failed_uv_is_an_install_error_carrying_the_tail_of_its_stderr(
@@ -1551,7 +1562,7 @@ def test_scratch_goes_to_the_childs_user_and_a_root_supervisor_locks_the_call_di
         ("call", 0, 0),
         ("context.json", 0, 0),
     ]
-    assert chmodded == [("call", 0o755)]
+    assert chmodded == [("call", 0o511)]
 
 
 def test_the_payload_entry_reports_unsafe_state_without_running_and_destroys_call_scratch(
@@ -1629,7 +1640,10 @@ def test_install_mode_normalisation_does_not_chmod_a_symlink_target(tmp_path: Pa
     regular.chmod(0o600)
 
     install_tree._normalise_modes(root)
-
-    assert stat.S_IMODE(outside.stat().st_mode) == 0o600
-    assert (root / "python").is_symlink()
-    assert stat.S_IMODE(regular.stat().st_mode) == 0o644
+    try:
+        assert stat.S_IMODE(outside.stat().st_mode) == 0o600
+        assert (root / "python").is_symlink()
+        assert stat.S_IMODE(regular.stat().st_mode) == 0o644
+        assert stat.S_IMODE(root.stat().st_mode) == 0o555
+    finally:
+        _restore_writable_tree(root)

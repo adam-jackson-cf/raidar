@@ -10,6 +10,7 @@ through the package again.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import shutil
@@ -176,7 +177,7 @@ async def _replace_workspace(container: Sandbox, state: Path) -> None:
         container,
         f"find {GATE_WORKSPACE} -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf -- {{}} +",
     )
-    if state.is_dir():
+    if await asyncio.to_thread(state.is_dir):
         await upload_dir(container, state, GATE_WORKSPACE)
     await root_command(container, f"chown -R 1000:1000 {GATE_WORKSPACE}")
 

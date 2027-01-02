@@ -44,11 +44,11 @@ from raidar.grading.pre_fix.store import (
     grade_path,
     read_pre_fix_grade,
 )
+from raidar.grading.record_assembly import grading_identity
 from raidar.grading.records import (
     RECORD_FILE,
     VERIFIER_RECORD_DIR,
     StepRecord,
-    grading_identity,
     load_step_record,
 )
 from raidar.grading.regrade import (

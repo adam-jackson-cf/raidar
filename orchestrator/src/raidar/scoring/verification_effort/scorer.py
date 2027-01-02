@@ -15,7 +15,7 @@ from pathlib import Path
 
 from raidar.grading.models import VerifierGrade
 from raidar.grading.pre_fix.store import read_pre_fix_grade
-from raidar.grading.records import grading_identity
+from raidar.grading.record_assembly import grading_identity
 from raidar.scoring.framework.context import AssessContext
 from raidar.scoring.framework.manifest import ScorerManifest
 from raidar.scoring.framework.observations import StoreAwaitingScorer

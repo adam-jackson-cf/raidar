@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import builtins
+import importlib
 import importlib.metadata
 import importlib.util
 import json
@@ -465,3 +466,22 @@ def test_harbor_only_routes_fail_with_actionable_error_without_harbor(
                     ValidateOptions(docker_context="default", engine="harbor"),
                 )
             )
+
+
+def test_registry_harbor_native_agents_follows_harbor_availability(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    registry_mod: Any = sys.modules["raidar.subject.agent.adapters.registry"]
+    orig_registry = registry_mod.registry
+    try:
+        with monkeypatch.context() as blocked_mp, _block_packages(blocked_mp):
+            importlib.reload(registry_mod)
+            assert registry_mod._HARBOR_NATIVE_AGENTS == {}
+        importlib.reload(registry_mod)
+        assert set(registry_mod._HARBOR_NATIVE_AGENTS) == {
+            Harness.CLAUDE_CODE,
+            Harness.CODEX_CLI,
+            Harness.OPENCODE,
+        }
+    finally:
+        registry_mod.registry = orig_registry

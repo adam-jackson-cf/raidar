@@ -13,13 +13,13 @@ from typing import Any
 
 from raidar.grading.models import CaseGroup, CaseResult, CaseStatus, VerifierGrade
 from raidar.grading.pre_fix.store import GRADE_KIND, SCHEMA_VERSION, grade_path
+from raidar.grading.record_assembly import grading_identity
 from raidar.grading.records import (
     BundleRef,
     CoverageRef,
     GraderRef,
     SnapshotRef,
     StepRecord,
-    grading_identity,
 )
 from raidar.scoring.framework.context import AssessContext, StepInputs
 from raidar.scoring.framework.result import AssessResult, Observation

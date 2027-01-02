@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from raidar.contract import source_imports
-from raidar.grading import identity, payload, records
+from raidar.grading import identity, payload
 
 
 def test_the_grader_closure_includes_secrets_and_contract_initializers_not_unimported_models() -> (
@@ -51,24 +51,24 @@ def test_grading_identity_follows_transitive_sources_and_payload_not_distributio
     resource = tmp_path / "resource"
     resource.write_bytes(b"payload")
     monkeypatch.setattr(identity, "runtime_files", lambda: {"resource": resource})
-    baseline = records.grading_execution_digest()
+    baseline = identity.grading_execution_digest()
     (tmp_path / "pyproject.toml").write_text('[project]\nversion = "2.0.0"\n')
     (contract / "unimported.py").write_text("value = 3\n")
-    assert records.grading_execution_digest() == baseline
+    assert identity.grading_execution_digest() == baseline
     secret.write_text("value = 2\n")
-    changed = records.grading_execution_digest()
+    changed = identity.grading_execution_digest()
     assert changed != baseline
     resource.write_bytes(b"changed payload")
-    assert records.grading_execution_digest() != changed
+    assert identity.grading_execution_digest() != changed
     dependency = raidar / "new_dependency.py"
     dependency.write_text("value = 1\n")
     secret.write_text("from raidar import new_dependency\n")
-    importer_changed = records.grading_execution_digest()
+    importer_changed = identity.grading_execution_digest()
     dependency.write_text("value = 2\n")
-    assert records.grading_execution_digest() != importer_changed
+    assert identity.grading_execution_digest() != importer_changed
     dependency.write_text('__import__("unaccounted")\n')
     with pytest.raises(ValueError, match="unaccounted grading dynamic roots"):
-        records.grading_execution_digest()
+        identity.grading_execution_digest()
     secret.write_text("value = 3\n")
     dependency.unlink()
     assert "new_dependency.py" not in identity.grading_sources()

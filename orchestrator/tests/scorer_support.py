@@ -19,13 +19,13 @@ from raidar.grading.bundle import (
 )
 from raidar.grading.coverage.store import COVERAGE_KIND, SCHEMA_VERSION, coverage_path
 from raidar.grading.models import CaseGroup, CaseResult, CaseStatus, ParityVerdict, VerifierGrade
+from raidar.grading.record_assembly import coverage_identity
 from raidar.grading.records import (
     BundleRef,
     CoverageRef,
     GraderRef,
     SnapshotRef,
     StepRecord,
-    coverage_identity,
     step_record_dir,
     stored_snapshot_path,
     write_step_record,

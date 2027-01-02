@@ -66,10 +66,10 @@
       },
       "scorer": {
         "correctness@10": {
-          "digest": "12a177d7ae924120bce2c9812ee77d3cb768cf97323f40e66376c1a304162607",
+          "digest": "710d86bc32972fce3de5843453420aa30ac57dbf96db2a9063f7d4f2741b3232",
           "metadata": {
             "implementation": "raidar.scoring.correctness:correctness_scorer",
-            "implementation_digest": "da037e6a972bf52f269f880b48bc0d0ac04405d0cd02ea618cd5069138a7fd0e",
+            "implementation_digest": "80251599e633a5f26f1b39d9be8bc1a5629ec96208c60e3746846df917927379",
             "manifest": {
               "description": "Reference-solvable SCB success and raw SCB verdicts per checkpoint and trajectory.",
               "evidence_required": [
@@ -283,7 +283,7 @@
     },
     "tools": {}
   },
-  "document_sha256": "595e6971e01dcc955e08a42e996bba58b5b38bb79520a1b4990b75b0b27e0e54",
+  "document_sha256": "d8bc8032dec6193c86b6f9273d9e1272b6dc797fd09903bc1f3dac1244e7f505",
   "execution": {
     "arms": {
       "baseline": {
@@ -301,13 +301,13 @@
           "version_pin": "0.156.1",
           "workflow_skills": "placement.skills .agents/skills in the workspace /app"
         },
-        "digest": "6c2c910a5ecc18423f47f61ff6a8b2e148d8b1a64a49bb6645ee62dea1a7a385",
+        "digest": "67ec3636863da6099d79aa4b59da84445698f5f71fdd7f4165bbc63739c3a55e",
         "model": "gpt-6-luna",
         "packages": {},
         "primitive_code": {
-          "frame/1": "a8a1c4b4d4aee10d46a37f2858f16acf423e1c8fdab63f53b99aad0a69ea6bb0",
-          "install/1": "722fe7d41dfac4ae9478bb7894446144f89f01a2adfb85cf4965dba3b06e7d7e",
-          "runner/1": "1a48ac5f2efc5dba869739c31410422c6940c661c7a4659c202ccccd126d1c8d"
+          "frame/1": "dcb4129a1558786c193ff520bf53033730144b4a54f2e176c53cb8b857dc6c63",
+          "install/1": "0d9271870bede461eff91361f810a348410baf5044de9ed9db5e326205aed31f",
+          "runner/1": "5a50f4e62dab895f0b0bc27a8730f1a391bfbdaef4ecd720f84b5d6637c9953e"
         },
         "provider": "openai",
         "reasoning": "low",
@@ -561,7 +561,7 @@
               "grader": {
                 "environment_id": "sha256:630ba2368b293f127db033c3422292de90d6e274ea0755c1032b476bb782e42f",
                 "image": "raidar-oracle-grader:963c14e63ff5e15d",
-                "implementation_sha256": "b009357ee915a7a07682a60c4df6b37f29db861aeb45b5fbbe369d08bd267cf7"
+                "implementation_sha256": "eaeb3bac310416e2e7e9d0eb59f73ccf6d233fadf7644da825e7a44d81b963cf"
               },
               "not_run": [
                 "native_parity_positive",
@@ -1862,7 +1862,7 @@
               "grader": {
                 "environment_id": "sha256:630ba2368b293f127db033c3422292de90d6e274ea0755c1032b476bb782e42f",
                 "image": "raidar-oracle-grader:963c14e63ff5e15d",
-                "implementation_sha256": "b009357ee915a7a07682a60c4df6b37f29db861aeb45b5fbbe369d08bd267cf7"
+                "implementation_sha256": "eaeb3bac310416e2e7e9d0eb59f73ccf6d233fadf7644da825e7a44d81b963cf"
               },
               "not_run": [
                 "native_parity_positive",
@@ -1909,7 +1909,7 @@
     "source_sha256": "05b02bba280640d136b5bea02db23d3286ea99b02b1f602b78cecf322266a66a",
     "spec_sha256": "fbaa8778230cd22df145360d20868d91bb3ce0d5ecacae41843ae52367cdd4e0"
   },
-  "lock_sha256": "cb38d59c08d252cd4ee478594be61ca49b3fa5b70a9e4b478bb123e96d26cce2",
+  "lock_sha256": "e6137b225852e5a7da73299856fd23ead46e018a003c2ea4bdb93a3f5db4fb97",
   "lock_version": 5,
   "overrides": {
     "flags": {},
@@ -1917,8 +1917,8 @@
   },
   "sections": {
     "analysis": "59bfabf9aa8be2bb5ceb15f67d7b3cee206ddd8a9f4450fb0b815f0045ec5eb6",
-    "assessment": "87610d501dc6b8b633b61091892761575f54cf71eaed1d6f368959571299ab08",
-    "execution": "cb38d59c08d252cd4ee478594be61ca49b3fa5b70a9e4b478bb123e96d26cce2",
+    "assessment": "b69a67a37b3cf1cc006a8afa71bd9629ef6afced332038263ca18b431f47bf31",
+    "execution": "e6137b225852e5a7da73299856fd23ead46e018a003c2ea4bdb93a3f5db4fb97",
     "toolchain": "320627de9098fb9aef7436702b40e290caa7810e8f9ad33c94219d67ad57c82d"
   },
   "spec": {

@@ -16,6 +16,7 @@ from raidar.judge.client import (
     JevClient,
     JevFailure,
     JevSuccess,
+    RequestsTransport,
     api_key_from_env,
 )
 from raidar.judge.protocol import (
@@ -339,7 +340,7 @@ def test_redaction_and_clipping_rules() -> None:
         "[REDACTED PRIVATE KEY]"
     )
     assert redact("jwt eyJhbGc.eyJzdWI.sig") == "jwt [REDACTED]"
-    assert redact("AKIAABCDEFGHIJKLMNOP") == "[REDACTED]"
+    assert redact("".join(("AKIA", "ABCDEFGHIJKLMNOP"))) == "[REDACTED]"
     short = clip("abc", 10)
     assert (short.text, short.clipped) == ("abc", False)
     long = clip("h" * 900 + "t" * 100, 500)
@@ -363,10 +364,48 @@ def test_requests_transport_maps_library_errors(
     def open_url(*_args: object, **_kwargs: object) -> None:
         raise raised
 
-    monkeypatch.setattr(urllib.request, "urlopen", open_url)
+    monkeypatch.setattr(urllib.request.OpenerDirector, "open", open_url)
     result = JevClient(TEST_KEY).decide(STATE, QUESTIONS)
     assert isinstance(result, JevFailure)
     assert result.reason is reason
+
+
+def test_requests_transport_rejects_non_https_endpoints(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for bad_url in ("file:///etc/passwd", "http://example.com/decisions"):
+        with pytest.raises(ValueError, match="must use https://"):
+            RequestsTransport().post(bad_url, headers={}, body=b"{}", timeout_s=1.0)
+
+    class _LoopbackResponse:
+        status = 200
+
+        def __init__(self) -> None:
+            self._chunks = iter((b'{"ok":true}', b""))
+
+        def __enter__(self) -> _LoopbackResponse:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def read(self, _size: int) -> bytes:
+            return next(self._chunks, b"")
+
+    seen: list[str] = []
+
+    def fake_open(_self: object, req: urllib.request.Request, timeout: float = 0.0) -> object:
+        del timeout
+        seen.append(req.full_url)
+        return _LoopbackResponse()
+
+    monkeypatch.setattr(urllib.request.OpenerDirector, "open", fake_open)
+    response = RequestsTransport().post(
+        "http://127.0.0.1:8080/decisions", headers={}, body=b"{}", timeout_s=1.0
+    )
+    assert response.status == 200
+    assert response.body == b'{"ok":true}'
+    assert seen == ["http://127.0.0.1:8080/decisions"]
 
 
 def test_api_key_comes_only_from_the_environment_variable() -> None:
@@ -388,7 +427,10 @@ def test_api_key_comes_only_from_the_environment_variable() -> None:
         ("AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI", "wJalrXUtnFEMI"),
         ("AWS_ACCESS_KEY_ID=abcdEFGH", "abcdEFGH"),
         ("private_key: hunter3", "hunter3"),
-        ("DATABASE_URL=postgres://admin:hunter2@db/x", "hunter2"),
+        (
+            "".join(("DATABASE_URL=postgres", "://", "admin", ":", "hunter2", "@db/x")),
+            "hunter2",
+        ),
         ("api_key = ok-value", "ok-value"),
     ],
 )

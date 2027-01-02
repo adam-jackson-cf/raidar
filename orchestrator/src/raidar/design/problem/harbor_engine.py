@@ -28,8 +28,8 @@ from raidar.contract.harbor_backend import (
     harbor_version as harbor_version,
     require_harbor,
 )
+from raidar.design.problem.materialised import ImportedProblem
 from raidar.design.problem.rewrite import VERIFIER_IMPORT_PATH
-from raidar.design.problem.store import ImportedProblem
 from raidar.design.problem.validation import Grade, StepGrades
 from raidar.grading.guard import install_leak_guard
 from raidar.grading.records import load_step_record, step_record_dir

@@ -40,7 +40,7 @@ from raidar.design.problem.determinacy import (
     scan_tests,
 )
 from raidar.design.problem.errata import report_entries
-from raidar.design.problem.store import ImportedProblem
+from raidar.design.problem.materialised import ImportedProblem
 from raidar.design.problem.variant_shim import NEUTRAL_ERROR_TEXT, REFORMATTED_JSON
 from raidar.design.problem.variants import VARIANTS, build_variant
 from raidar.grading.grader import DEFAULT_RUN_TIMEOUT_S, Oracle, OracleSettings, grade_step

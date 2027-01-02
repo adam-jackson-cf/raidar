@@ -139,12 +139,12 @@ def _wrap(root: Path, commands: dict[str, list[str]], links: str) -> list[str]:
 
 
 def _normalise_modes(root: Path) -> None:
-    for directory, _names, files in os.walk(root):
-        os.chmod(directory, 0o755)
+    for directory, _names, files in os.walk(root, topdown=False):
         for name in files:
             path = os.path.join(directory, name)
             if stat.S_ISREG(os.lstat(path).st_mode):
                 os.chmod(path, 0o755 if os.lstat(path).st_mode & 0o111 else 0o644)
+        os.chmod(directory, 0o555)
 
 
 def install(spec: dict[str, Any]) -> dict[str, Any]:

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
+
+from raidar.contract.harbor_backend import is_harbor_available
 
 from ..config import Harness
 from .base import HarnessAdapter
@@ -12,6 +14,19 @@ from .opencode_cli import OpenCodeCliAdapter
 
 if TYPE_CHECKING:
     from ..config import AgentSpec
+
+
+_HARBOR_NATIVE_AGENTS: dict[Harness, type[Any]] = {}
+if is_harbor_available():
+    from .isolated_claude import IsolatedClaudeCode
+    from .isolated_codex import IsolatedCodex
+    from .isolated_opencode import IsolatedOpenCode
+
+    _HARBOR_NATIVE_AGENTS = {
+        Harness.CLAUDE_CODE: IsolatedClaudeCode,
+        Harness.CODEX_CLI: IsolatedCodex,
+        Harness.OPENCODE: IsolatedOpenCode,
+    }
 
 AdapterType = type[HarnessAdapter]
 

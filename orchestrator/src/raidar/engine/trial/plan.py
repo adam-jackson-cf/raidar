@@ -27,7 +27,7 @@ from raidar.design.problem.store import ProblemStore, ProblemStoreError
 from raidar.engine.trial.agent_config import AgentOverride, agent_digest
 from raidar.engine.trial.blueprint import ArmBlueprint, arm_blueprints
 from raidar.engine.trial.progression import progression_rule
-from raidar.grading.records import grading_execution_digest
+from raidar.grading.identity import grading_execution_digest
 from raidar.subject.environment.python.pack_definition import PackSpec
 from raidar_contract.canonical import digest_json
 

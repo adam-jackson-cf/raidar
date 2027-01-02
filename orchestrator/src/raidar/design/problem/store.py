@@ -31,26 +31,29 @@ import os
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import yaml
 from pydantic import ValidationError
 
 from raidar.contract.paths import problems_root, var_root
-from raidar.design.problem.content import content_digest, hidden_content_in_task
 from raidar.design.problem.errata import ERRATA_SUFFIX, ErrataError, LoadedErrata, load_errata
+from raidar.design.problem.materialised import (
+    ImportedProblem as ImportedProblem,
+    ProblemMaterialisationError,
+    check_bundle_dependencies,
+    deps_dir_for,
+    load_materialised_problem,
+)
 from raidar.design.problem.models import OPTIONAL_FIELDS, ProblemId, ProblemManifest, SourcePin
 from raidar.design.problem.validation import (
     ValidationRecord,
     ValidationRecordError,
     read_validation_record,
 )
-from raidar.grading.bundle import VerifierBundle, load_bundle
-from raidar.grading.dependency_pins import (
-    DEPENDENCY_DIR_SUFFIX,
-    DependencyLockError,
-    DependencyLocks,
-)
+
+if TYPE_CHECKING:
+    from raidar.grading.bundle import VerifierBundle
 
 ROOT_ENV = "RAIDAR_PROBLEMS_ROOT"
 STORE_DIR = Path("lab") / "problems"
@@ -80,25 +83,6 @@ def open_store(explicit: Path | None = None) -> ProblemStore:
     if root.name == STORE_DIR.name and root.parent.name == STORE_DIR.parent.name:
         return ProblemStore(root, data_root=var_root(root.parent.parent) / "problems")
     return ProblemStore(root)
-
-
-@dataclass(frozen=True)
-class ImportedProblem:
-    """A manifest whose materialised content was verified against its digests."""
-
-    manifest: ProblemManifest
-    task_dir: Path
-    bundle: VerifierBundle
-    references_dir: Path
-
-    def reference(self, step: str) -> Path:
-        return self.references_dir / step
-
-    @property
-    def locks(self) -> DependencyLocks | None:
-        """The pin's lock files as carried by the bundle (``None`` for a refused problem)."""
-        carried = self.bundle.dependencies
-        return None if carried is None else carried.locks
 
 
 @dataclass(frozen=True)
@@ -133,7 +117,7 @@ class ProblemStore:
 
     def deps_dir(self, problem: ProblemId) -> Path:
         """The generated dependency locks, committed beside the manifest."""
-        return self.root / "registry" / problem.name / f"{problem.version}{DEPENDENCY_DIR_SUFFIX}"
+        return deps_dir_for(self.root / "registry", problem)
 
     def validation_path(self, problem: ProblemId) -> Path:
         return self.root / "registry" / problem.name / f"{problem.version}.validation.json"
@@ -219,55 +203,23 @@ class ProblemStore:
         self, problem: ProblemId, manifest: ProblemManifest, bundle: VerifierBundle
     ) -> None:
         """The bundle carries exactly the pin's locks, and the registry still holds them."""
-        pins = manifest.dependencies
-        carried = bundle.dependencies
-        if pins is None:
-            if carried is not None:
-                raise ProblemStoreError(f"problem {problem} bundle carries unpinned dependencies")
-            return
-        if carried is None or carried.pins != pins:
-            raise ProblemStoreError(f"problem {problem} bundle dependencies differ from its pin")
         try:
-            DependencyLocks(self.deps_dir(problem)).read_pins(pins)
-        except DependencyLockError as exc:
-            raise ProblemStoreError(f"problem {problem}: {exc}") from exc
+            check_bundle_dependencies(problem, manifest, bundle, self.deps_dir(problem))
+        except ProblemMaterialisationError as exc:
+            raise ProblemStoreError(str(exc)) from exc
 
     def load(self, problem: ProblemId) -> ImportedProblem:
         """Load an imported problem, refusing content that drifted from its manifest."""
         manifest = self.load_manifest(problem)
-        content = self.content_dir(problem, manifest.content_key())
-        task_dir, bundle_dir, references = (
-            content / "task",
-            content / "oracle",
-            content / "references",
-        )
-        if not task_dir.is_dir() or not bundle_dir.is_dir():
-            raise ProblemStoreError(
-                f"problem {problem} is not materialised under {content}; "
-                "run `raidar problem import` to regenerate it from the pinned source"
+        try:
+            return load_materialised_problem(
+                problem,
+                manifest,
+                self.content_dir(problem, manifest.content_key()),
+                self.deps_dir(problem),
             )
-        observed = {
-            "task_sha256": content_digest(task_dir),
-            "bundle_sha256": content_digest(bundle_dir),
-            "references_sha256": content_digest(references),
-        }
-        drift = [
-            f"{key}: manifest {getattr(manifest, key)[:12]} != store {value[:12]}"
-            for key, value in observed.items()
-            if getattr(manifest, key) != value
-        ]
-        if drift:
-            raise ProblemStoreError(f"problem {problem} content drifted: {'; '.join(drift)}")
-        bundle = load_bundle(bundle_dir)
-        self._check_dependencies(problem, manifest, bundle)
-        leaked = hidden_content_in_task(task_dir, bundle)
-        if leaked:
-            raise ProblemStoreError(
-                f"problem {problem} task exposes hidden verifier content: {leaked}"
-            )
-        return ImportedProblem(
-            manifest=manifest, task_dir=task_dir, bundle=bundle, references_dir=references
-        )
+        except ProblemMaterialisationError as exc:
+            raise ProblemStoreError(str(exc)) from exc
 
     def require_validated(self, problem: ProblemId, manifest: ProblemManifest) -> ValidationRecord:
         """The recorded validation of ``manifest``, refusing any unusable verdict (F13)."""

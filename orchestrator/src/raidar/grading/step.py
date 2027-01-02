@@ -42,7 +42,7 @@ from raidar.grading.grader import DEFAULT_RUN_TIMEOUT_S, Oracle, OracleSettings,
 from raidar.grading.grader_image import ensure_grader_image, refuse_grader_mismatch
 from raidar.grading.leak import LeakReport, LeakScanError, scan_agent_environment
 from raidar.grading.models import INFRA_REWARD_KEY, VerifierGrade
-from raidar.grading.records import (
+from raidar.grading.record_assembly import (
     BundleRef,
     GraderRef,
     SnapshotRef,

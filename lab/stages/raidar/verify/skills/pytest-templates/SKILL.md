@@ -9,7 +9,7 @@ names and asserts the exact value the aspect states. Name each test after its
 aspect (`test_<criterion id>_<aspect number>_<slug>`).
 
 Shared helper for a command-line program, a fixture (put it in
-`tests/conftest.py` once; every test below takes `run` as a parameter):
+`<tests-dir>/conftest.py` once; every test below takes `run` as a parameter):
 
 ```python
 import subprocess, sys

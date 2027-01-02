@@ -33,12 +33,12 @@ from raidar.contract.job_layout import TRIAL_RECORDS_DIR
 from raidar.contract.snapshot import tree_digest
 from raidar.contract.trial import TrialRecord
 from raidar.grading.bundle import BundleError, VerifierBundle, load_bundle
+from raidar.grading.record_assembly import coverage_identity
 from raidar.grading.records import (
     FORK_EVIDENCE_FILE,
     RECORD_FILE,
     VERIFIER_RECORD_DIR,
     StepRecord,
-    coverage_identity,
     load_step_record,
     step_record_dir,
     stored_snapshot_path,

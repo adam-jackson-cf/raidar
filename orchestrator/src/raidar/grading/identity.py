@@ -12,6 +12,7 @@ from pathlib import Path
 from raidar.contract import source_imports
 from raidar.contract.source_digest import SOURCE_DIGEST_SCHEME, python_source_digest
 from raidar.grading.payload import DYNAMIC_IMPORTS, PLUGIN_ROOTS, SUBPROCESS_ROOTS, runtime_files
+from raidar_contract.canonical import digest_json
 
 GRADING_DIR = Path(__file__).resolve().parent
 _DYNAMIC_LOADERS = frozenset(
@@ -177,3 +178,8 @@ def grading_execution_inventory() -> dict[str, object]:
         },
         "host_runtime": _host_runtime(),
     }
+
+
+def grading_execution_digest() -> str:
+    """Complete grading import closure, exact shipped payload bytes and host dependencies."""
+    return digest_json(grading_execution_inventory())

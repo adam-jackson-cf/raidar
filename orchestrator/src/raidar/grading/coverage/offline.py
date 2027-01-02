@@ -59,7 +59,7 @@ from raidar.grading.models import (
 from raidar.grading.outcomes import RunOutcome, StepGrade
 from raidar.grading.parity import ineligible
 from raidar.grading.per_trial import per_trial
-from raidar.grading.records import (
+from raidar.grading.record_assembly import (
     EVIDENCE_FILE,
     FORK_EVIDENCE_FILE,
     RECORD_FILE,

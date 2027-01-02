@@ -13,6 +13,7 @@ fails, the canary is run again to attribute the failure (public contract: canary
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import shlex
@@ -193,7 +194,7 @@ async def _digest(site: PackageSite, path: str) -> str | None:
 
 async def _stage_state(site: PackageSite, host_state: Path, root: str) -> None:
     """Put the fixture's state and an empty outputs folder in the container, owned by UID 1000."""
-    if host_state.is_dir():
+    if await asyncio.to_thread(host_state.is_dir):
         await upload_state(site.environment, host_state, f"{root}/state")
     else:
         await make_state_dir(site.environment, f"{root}/state")

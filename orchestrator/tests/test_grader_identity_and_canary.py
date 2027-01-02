@@ -14,7 +14,7 @@ from raidar.design.problem.validation import (
 )
 from raidar.engine.trial.plan import PlanError, _pinned_grader
 from raidar.grading.grader_image import GraderIdentityError, refuse_grader_mismatch
-from raidar.grading.records import grading_execution_digest
+from raidar.grading.identity import grading_execution_digest
 
 ENVIRONMENT = "sha256:" + "a" * 64
 IMPLEMENTATION = "b" * 64

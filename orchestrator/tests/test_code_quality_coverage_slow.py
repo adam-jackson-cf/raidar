@@ -25,10 +25,10 @@ import pytest
 
 from raidar.grading.coverage.store import COVERAGE_KIND, SCHEMA_VERSION, coverage_path
 from raidar.grading.models import ParityVerdict
+from raidar.grading.record_assembly import coverage_identity
 from raidar.grading.records import (
     FORK_EVIDENCE_FILE,
     CoverageRef,
-    coverage_identity,
     load_step_record,
     write_step_record,
 )

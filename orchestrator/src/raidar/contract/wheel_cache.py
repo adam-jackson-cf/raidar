@@ -20,6 +20,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import BinaryIO, cast
 
+from raidar.contract.http import open_https
 from raidar.contract.paths import var_root
 from raidar.contract.wheels import (
     MAX_WHEEL_BYTES,
@@ -40,10 +41,12 @@ def default_cache_root() -> Path:
 
 def open_wheel(url: str) -> BinaryIO:
     """Open one wheel URL for reading. The single network seam of wheel acquisition."""
-    scheme = urllib.parse.urlparse(url).scheme
-    if scheme not in ALLOWED_SCHEMES:
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme == "file":
+        return Path(urllib.request.url2pathname(parsed.path)).open("rb")
+    if parsed.scheme != "https":
         raise ValueError(f"wheel url {url!r} is not one of {ALLOWED_SCHEMES}")
-    return cast(BinaryIO, urllib.request.urlopen(url, timeout=DOWNLOAD_TIMEOUT_S))  # noqa: S310
+    return cast(BinaryIO, open_https(url, label="wheel url", timeout=DOWNLOAD_TIMEOUT_S))
 
 
 def _filename(url: str) -> str:

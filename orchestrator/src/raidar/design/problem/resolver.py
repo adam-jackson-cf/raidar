@@ -39,7 +39,7 @@ from raidar.contract.references import (
 )
 from raidar.design.problem.models import ProblemId
 from raidar.design.problem.store import ProblemStoreError, open_store
-from raidar.grading.records import grading_execution_digest
+from raidar.grading.identity import grading_execution_digest
 
 
 @dataclass(frozen=True)
