@@ -50,7 +50,6 @@ ROOT_FILES = frozenset(
     {
         ".gitignore",
         ".mailmap",
-        ".pre-commit-config.yaml",
         ".python-version",
         "AGENTS.md",
         "CHANGELOG.md",
@@ -60,7 +59,6 @@ ROOT_FILES = frozenset(
         "README.md",
         "package.json",
         "package-lock.json",
-        "skills-lock.json",
     }
 )
 # The data trees the code loads at run time, each at one explicit path (contract/paths.py).

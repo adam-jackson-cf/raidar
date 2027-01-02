@@ -114,7 +114,7 @@ AGENT_SMOKE_EFFECTIVE_REASONING = $(if $(filter command line environment,$(origi
 	review-fixture-synthetic \
 	review-surface-data review-surface-build review-surface-serve review-surface-test \
 	review-surface-quality-data quality-fixture-synthetic \
-	toolchain-pin-check structure-check release-archive \
+	toolchain-pin-check structure-check repository-paths-check shell-check review-surface-typecheck release-archive \
 	test-fast test-slow test-quality test-docker \
 	quality gate-commit gate-ci version-release version-check analyzer-scope-check \
 	ruff-check ruff-suppressions-check mypy-check
@@ -151,6 +151,9 @@ help:
 	@echo "  make test-docker [TARGET=name]                         Docker tier (docker, not security/perf) on the target; fails, never skips, without Docker (not in make quality)"
 	@echo "  make toolchain-pin-check                               Check Python pins/interpreter and declared/locked/resolver uv alignment; first step of make quality"
 	@echo "  make structure-check                                   Check the repository layout (no versions in names, root and package allowlists, depth); part of make quality"
+	@echo "  make repository-paths-check                            Check path ownership, naming conventions, test placement/tiers, and AST import edges; part of make quality"
+	@echo "  make shell-check                                       Check standalone host shell scripts and hooks with ShellCheck and shfmt; part of make quality"
+	@echo "  make review-surface-typecheck                          Type-check review-surface with tsc --noEmit; part of make quality"
 	@echo "  make test-hygiene-check                                Check bounded test processes, skill metadata/support links, and registered stage evidence"
 	@echo "  make feature-map-check                                 Check feature-map documents, their links, and the review-surface journeys"
 	@echo "  make test-integrity-check                              Check tests use real code without skips or unseeded properties, and production has no test hooks"
@@ -207,7 +210,7 @@ help:
 	@echo "  make workflow-new NAME=<ns>/<name> [FROM=raidar/build-verify]  Copy a workflow template to lab/workflows/<ns>/<name> (never overwrites)"
 	@echo "  make workflow-import SRC=<dir> NAME=<ns>/<name> SHA256=<digest> SOURCE=<line>  Import exact workflow bytes and registered dependencies"
 	@echo "  make contract-build [CONTRACT_DIST_DIR=<new-dir>]       Build unpublished wheel/sdist artifacts and print SHA-256 hashes; refuse an existing output directory"
-	@echo "  make releases-check [RELEASES_BASE=<commit>]          Fail unless lab/releases.yaml registers each agent, workflow and stage at its current hash, agent pins equal the pack's, and no release in the base commit (default: merge base with main, or HEAD's parent on main) was removed or re-hashed; part of make quality"
+	@echo "  make releases-check [RELEASES_BASE=<commit>]          Fail unless lab/releases.yaml registers each agent, workflow and stage at its current hash, agent pins equal the pack's, and no release in the base commit (default: merge base with main, or HEAD's parent on main) was removed (in-place digest updates are allowed); part of make quality"
 	@echo "  make experiment-locks-check                           Fail unless every lab/experiments/*/*/*.lock.json is current (host Python patch aside); part of make quality"
 	@echo "  make ledger-check                                     Check lab/ledger/ (fault and remedy records, links, status transitions, README index); part of make quality"
 	@echo "  make ledger-index                                     Regenerate lab/ledger/README.md from the records"
@@ -222,10 +225,10 @@ help:
 	@echo "                                                        ALLOW_UNSMOKED=1 overrides and records it in job.json (admission)"
 	@echo "  make experiment-status JOB=<job-dir> [LOG_LINES=20]   A job's state (running, finished, failed, died), trials recorded of selected, log tail"
 	@echo "  make health JOB=<job-dir>                             Recompute every trial's health.json (V/H/L/P/T checks) and append fault-candidates.jsonl; exit 1 on a violation"
-	@echo "  make experiment-assess JOB=<job-dir> STORE=<assessment-store> SCORERS=\"correctness@5 ...\" [LOCK=] [ASSESSMENT_CONFIG=] [REPLAY=1] [CONCURRENCY=N] [ASSESS_OUT=report.json]"
+	@echo "  make experiment-assess JOB=<job-dir> STORE=<assessment-store> SCORERS=\"correctness@10 ...\" [LOCK=] [ASSESSMENT_CONFIG=] [REPLAY=1] [CONCURRENCY=N] [ASSESS_OUT=report.json]"
 	@echo "                                                        Score a job's stored trials into an Assessment store (never re-runs agents; AS1-gated)"
 	@echo "                                                        (with verification-effort@1 it first grades retained pre-fix trees into STORE, and with"
-	@echo "                                                        code-quality@6 it first makes deferred coverage runs (verifier_coverage: offline) into STORE: Docker target;"
+	@echo "                                                        code-quality@9 or sustainability@1 it first makes deferred coverage runs (verifier_coverage: offline) into STORE: Docker target;"
 	@echo "                                                        CONCURRENCY=N works on N trials at once, each trial's steps in order; default 1)"
 	@echo "  make assess-regrade JOB=<trial-or-job-dir> [VERIFIER_BUNDLE=<dir>] [STORE=<assessment-store>] [COVERAGE_CHECK=1 [CONCURRENCY=N]] [REGRADE_OUT=report.json]"
 	@echo "                                                        Rerun the verifier over stored step snapshots (and, with STORE, the stored pre-fix grades); fails if results differ;"
@@ -482,7 +485,7 @@ EXPERIMENT_LOCKS := $(sort $(wildcard lab/experiments/*/*/*.lock.json))
 
 experiment-locks-check:
 	@$(if $(EXPERIMENT_LOCKS),,$(error no experiment locks found under lab/experiments/))
-	@$(foreach lock,$(EXPERIMENT_LOCKS),$(RAIDAR) lock "$(patsubst %.lock.json,%.yaml,$(lock))" --check --ignore-host-python &&) true
+	@$(RAIDAR) lock $(patsubst %.lock.json,%.yaml,$(EXPERIMENT_LOCKS)) --check --ignore-host-python
 
 ledger-check:
 	@$(RAIDAR) ledger check
@@ -734,11 +737,24 @@ smoke-agents: docker-check pack-build
 
 # Align the project interpreter with byte-equal Python pins and declared/locked uv with registry resolvers.
 toolchain-pin-check:
-	@$(REPO_RUNTIME_ENV) uv run --project orchestrator python scripts/checks/check_toolchain_pins.py --repo-root "$(CURDIR)"
+	@$(REPO_RUNTIME_ENV) uv run --project orchestrator python scripts/checks/check-toolchain-parity.py pins --repo-root "$(CURDIR)"
 
 # Repository structure rules (no version in names, root and package allowlists, depth limit).
 structure-check:
 	@$(REPO_RUNTIME_ENV) uv run --project orchestrator python scripts/checks/check-structure.py --repo-root "$(CURDIR)"
+
+repository-paths-check:
+	@$(REPO_RUNTIME_ENV) uv run --project orchestrator --all-extras --locked python scripts/checks/check-repository-paths.py
+
+shell-check:
+	@scripts=$$(git ls-files --cached --others --exclude-standard -- 'scripts/*.sh' '.githooks/*' | while IFS= read -r f; do [ -f "$$f" ] && printf '%s\n' "$$f"; done); \
+		if [ -n "$$scripts" ]; then \
+			echo "$$scripts" | xargs shellcheck && \
+			echo "$$scripts" | xargs shfmt -i 4 -ci -d; \
+		fi
+
+review-surface-typecheck:
+	@cd review-surface && node_modules/.bin/tsc --noEmit
 
 ruff-check:
 	@$(REPO_RUNTIME_ENV) uv run --project orchestrator --all-extras python scripts/checks/check-ruff.py
@@ -767,7 +783,7 @@ contract-build:
 	@$(REPO_RUNTIME_ENV) sh -c 'uv build contract --wheel --sdist --out-dir "$(CONTRACT_DIST_DIR)" && cd "$(CONTRACT_DIST_DIR)" && shasum -a 256 *.whl *.tar.gz'
 
 # The step before editing a released scorer in place: pin the current state as
-# an annotated tag so its old behaviour stays recoverable (REF=<name>@<N>, e.g. code-quality@3).
+# an annotated tag so its old behaviour stays recoverable (REF=<name>@<N>, e.g. code-quality@9).
 REF ?=
 
 release-archive:
@@ -803,10 +819,13 @@ quality:
 	@$(MAKE) --no-print-directory prettier-check
 	@$(MAKE) --no-print-directory version-check
 	@$(MAKE) --no-print-directory structure-check
+	@$(MAKE) --no-print-directory repository-paths-check
 	@$(MAKE) --no-print-directory test-hygiene-check
 	@$(MAKE) --no-print-directory feature-map-check
 	@$(MAKE) --no-print-directory test-integrity-check
 	@$(MAKE) --no-print-directory analyzer-scope-check
+	@$(MAKE) --no-print-directory shell-check
+	@$(MAKE) --no-print-directory review-surface-typecheck
 	@$(MAKE) --no-print-directory smoke-dry-run-check
 	@$(MAKE) --no-print-directory releases-check
 	@$(MAKE) --no-print-directory experiment-locks-check

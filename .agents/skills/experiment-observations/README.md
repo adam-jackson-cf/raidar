@@ -29,28 +29,11 @@ rewards, ATIF trajectories, Assessment store and `analysis.json`.
 - [Reconcile observed faults](references/reconcile-faults-workflow.md)
 - [Finalise the report](references/finalize-report-workflow.md)
 
-## Refinement status (2026-10-02, research-loop iteration 1)
-
-Refined in the port:
-
-- Inputs are Raidar jobs and their lock, not an SCB lifecycle handoff payload;
-  the scoring authority is the Assessment store plus `make experiment-analyze`
-  under the lock's thresholds, not SCB's `load_verified_current_generation`.
-- The report is per arm over paired attempts and keeps the analysis verdict
-  (`improved`, `worse`, `inconclusive`, `insufficient`) as the only effect
-  claim; recomputed numbers are checks, not new verdicts.
-- Quality components use Raidar's names (C, V, E, H, R, G, I, S) and the
-  headline metric's own definition, read from the lock, instead of SCB's fixed
-  table of weights.
-
-Still needs refining:
+## Current limitations
 
 - **Report location.** `var/analysis/<experiment-id>/` is gitignored, so reports are
   local unless the user asks for a tracked copy.
-- **No public target computes the per-case failure matrix**; Step 1 uses ad hoc
-  reads of `record.json` and `grading.log`.
-- **Benchmark kind.** The template is written for ab-tests; the benchmark
-  ranking view (mean ± CI, pass@k, cost) needs its own table.
-- **Not exercised end to end.** Iteration 1 used the analysis steps of these
-  skills to write a fault catalog; the full observations report and concise
-  view have not yet been produced for a job.
+- **Per-case failure matrix.** No public `make` target computes the per-case failure
+  matrix; Step 1 reads `record.json` and `grading.log` directly.
+- **Benchmark kind.** The concise template is written for ab-tests; benchmark
+  reports should include the ranking view (mean ± CI, pass@k, cost) from `analysis.json`.

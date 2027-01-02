@@ -374,9 +374,7 @@ def _parse_stage_releases(
     return latest, registered, findings
 
 
-def _orphan_stage_evidence(
-    root: Path, inventory: Sequence[str], registered: set[str]
-) -> list[str]:
+def _orphan_stage_evidence(root: Path, inventory: Sequence[str], registered: set[str]) -> list[str]:
     findings: list[str] = []
     for relative in inventory:
         if not re.fullmatch(r"lab/stage-checks/[^/]+\.json", relative):

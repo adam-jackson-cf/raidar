@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "checks" / "check_toolchain_pins.py"
-spec = importlib.util.spec_from_file_location("check_toolchain_pins", SCRIPT)
+SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "checks" / "check-toolchain-parity.py"
+spec = importlib.util.spec_from_file_location("check_toolchain_parity_pins", SCRIPT)
 assert spec is not None
 assert spec.loader is not None
 checker = importlib.util.module_from_spec(spec)
@@ -130,7 +130,7 @@ def test_pin_check_accepts_only_equal_present_pins_and_the_exact_interpreter(
     monkeypatch.setattr(checker, "repo_paths", lambda root: [record])
     monkeypatch.setattr(checker.platform, "python_version", lambda: case.interpreter)
 
-    assert checker.main(["--repo-root", str(repo_root)]) == case.exit_code
+    assert checker.main(["pins", "--repo-root", str(repo_root)]) == case.exit_code
     captured = capsys.readouterr()
     if case.exit_code:
         assert case.source in captured.err

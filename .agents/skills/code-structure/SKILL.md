@@ -17,7 +17,7 @@ Read the [implementation roadmap](../../../docs/roadmap.md) before changing work
 
 Put stages under `lab/stages/` and compose them from Raidar-owned primitives. Keep generated data under `var/` or `RAIDAR_VAR`.
 
-Read the named [import-linter contracts](../../../orchestrator/.importlinter) before adding an import across capabilities. The configuration includes 22 contracts, including checks for environment packages, private agent adapters, and the standalone contract. Follow the configured dependency direction, including when moving a module.
+Read the named [import-linter contracts](../../../orchestrator/.importlinter) before adding an import across capabilities. The configuration includes 21 contracts, including checks for environment packages, private agent adapters, and the standalone contract. Follow the configured dependency direction, including when moving a module.
 
 Register new maintained files and their capabilities in [repository-owners.json](../../../scripts/checks/repository-owners.json). Review the file-level tier and affected seam mappings when adding or moving test coverage.
 

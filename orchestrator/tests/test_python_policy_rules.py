@@ -308,29 +308,6 @@ def test_snake_case_requires_a_leading_ascii_letter_after_underscores(
     _assert_refusal(checker.structure_diagnostics_for_relpath(refused), refused, rule)
 
 
-def test_analyzer_classes_need_an_approved_base(checker: PythonChecker) -> None:
-    path = f"{PRODUCT}scoring/probe.py"
-    assert (
-        checker.class_interface_diagnostics_for_source("class ProbeScorer:\n    pass\n", path) == []
-    )
-    source = "class ProbeAnalyzer:\n    pass\n"
-    assert checker.class_interface_diagnostics_for_source(source, f"{PRODUCT}cli/probe.py") == []
-    _assert_refusal(checker.class_interface_diagnostics_for_source(source, path), path, "PYQ210")
-
-
-def test_analyzer_classes_implement_their_base_entrypoint(
-    checker: PythonChecker, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(checker, "ANALYZER_BASES", frozenset({"BaseAnalyzer"}))
-    monkeypatch.setattr(checker, "ANALYZER_ENTRYPOINTS", {"BaseAnalyzer": "analyze"})
-    path = f"{PRODUCT}scoring/probe.py"
-    header = "from probe import base\n\nclass ProbeAnalyzer(base.BaseAnalyzer):\n"
-    accepted = header + "    def analyze(self):\n        return 1\n"
-    assert checker.class_interface_diagnostics_for_source(accepted, path) == []
-    refused = header + "    def run(self):\n        return 1\n"
-    _assert_refusal(checker.class_interface_diagnostics_for_source(refused, path), path, "PYQ211")
-
-
 @pytest.mark.parametrize("source", [b"\xff\xfeVALUE = 1\n", b"VALUE = 1\ndef broken(\n"])
 def test_unreadable_source_is_a_finding_not_a_crash(
     checker: PythonChecker, tmp_path: Path, source: bytes

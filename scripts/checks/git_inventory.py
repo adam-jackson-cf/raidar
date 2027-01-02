@@ -28,8 +28,7 @@ def _git_paths(repo_root: Path, options: list[str]) -> list[str]:
         {
             path
             for raw in result.stdout.split(b"\0")
-            if raw and (path := raw.decode(errors="surrogateescape"))
-            and _present(repo_root, path)
+            if raw and (path := raw.decode(errors="surrogateescape")) and _present(repo_root, path)
         }
     )
 

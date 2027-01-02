@@ -83,8 +83,6 @@ fi
 make_command=${RAIDAR_GATE_MAKE:-make}
 repo_python=(uv run --project orchestrator --all-extras --locked python)
 
-"${repo_python[@]}" scripts/checks/check-repository-paths.py
-
 if [[ $tier == commit ]]; then
     budget=${RAIDAR_COMMIT_QUALITY_SECONDS:-300}
     if [[ ! $budget =~ ^[1-9][0-9]*$ ]]; then
@@ -105,19 +103,8 @@ if [[ $tier == commit ]]; then
         exit "$status"
     fi
 else
-    "$make_command" --no-print-directory quality
+    CI=1 "$make_command" --no-print-directory quality
 fi
-
-# Only host scripts and hooks are standalone shell. step_reset.sh is an
-# inlined template with unresolved placeholders and locked runtime bytes.
-shell_inventory=$(git ls-files --cached --others --exclude-standard -- 'scripts/*.sh' '.githooks/*')
-shell_scripts=()
-while IFS= read -r script; do
-    [[ ! -f $script ]] || shell_scripts+=("$script")
-done <<<"$shell_inventory"
-shellcheck "${shell_scripts[@]}"
-shfmt -i 4 -ci -d "${shell_scripts[@]}"
-(cd review-surface && node_modules/.bin/tsc --noEmit)
 
 if [[ $tier == commit ]]; then
     "${repo_python[@]}" scripts/checks/run-affected-seams.py

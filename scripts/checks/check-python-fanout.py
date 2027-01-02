@@ -70,15 +70,10 @@ def _canonical_relpath(repo_root: Path, path: Path) -> str:
 
 
 def _is_excluded(relpath: str) -> bool:
-    return (
-        relpath.startswith(DEFAULT_EXCLUDED_PREFIXES)
-        or "/__pycache__/" in f"/{relpath}/"
-    )
+    return relpath.startswith(DEFAULT_EXCLUDED_PREFIXES) or "/__pycache__/" in f"/{relpath}/"
 
 
-def _normalise_source_roots(
-    repo_root: Path, values: list[str]
-) -> tuple[SourceRoot, ...]:
+def _normalise_source_roots(repo_root: Path, values: list[str]) -> tuple[SourceRoot, ...]:
     roots: list[SourceRoot] = []
     for value in values:
         root_path = (repo_root / value).resolve()
@@ -98,26 +93,21 @@ def discover_python_files(
 ) -> list[Path]:
     if source_roots is None:
         default_values = (
-            ["orchestrator/src"]
-            if (repo_root / "orchestrator" / "src").is_dir()
-            else ["."]
+            ["orchestrator/src"] if (repo_root / "orchestrator" / "src").is_dir() else ["."]
         )
         source_roots = _normalise_source_roots(repo_root.resolve(), default_values)
     return [
         repo_root / relpath
         for relpath in python_paths(repo_root)
         if any(
-            root.relpath == "." or relpath.startswith(root.relpath + "/")
-            for root in source_roots
+            root.relpath == "." or relpath.startswith(root.relpath + "/") for root in source_roots
         )
         and not _is_excluded(relpath)
         and (repo_root / relpath).is_file()
     ]
 
 
-def _module_for_path(
-    path: Path, source_roots: tuple[SourceRoot, ...]
-) -> tuple[str | None, bool]:
+def _module_for_path(path: Path, source_roots: tuple[SourceRoot, ...]) -> tuple[str | None, bool]:
     for source_root in source_roots:
         try:
             rel = path.resolve().relative_to(source_root.path)
@@ -138,9 +128,7 @@ def collect_python_files(
 ) -> list[PythonFile]:
     if source_roots is None:
         default_values = (
-            ["orchestrator/src"]
-            if (repo_root / "orchestrator" / "src").is_dir()
-            else ["."]
+            ["orchestrator/src"] if (repo_root / "orchestrator" / "src").is_dir() else ["."]
         )
         source_roots = _normalise_source_roots(repo_root.resolve(), default_values)
     files: list[PythonFile] = []
@@ -163,9 +151,7 @@ def _resolve_relative_import(current: PythonFile, node: ast.ImportFrom) -> str |
     if current.module is None:
         return None
     package_parts = (
-        current.module.split(".")
-        if current.is_package
-        else current.module.split(".")[:-1]
+        current.module.split(".") if current.is_package else current.module.split(".")[:-1]
     )
     if node.level > 1:
         package_parts = package_parts[: -(node.level - 1)]
@@ -294,9 +280,7 @@ def architectural_dependencies(imports: set[str]) -> set[str]:
 
 def source_nloc(source: str) -> int:
     return sum(
-        1
-        for line in source.splitlines()
-        if line.strip() and not line.lstrip().startswith("#")
+        1 for line in source.splitlines() if line.strip() and not line.lstrip().startswith("#")
     )
 
 
@@ -353,9 +337,7 @@ def _root_packages(values: list[str]) -> set[str]:
     for value in values:
         package = value.strip()
         if not package or PurePosixPath(package).parts != (package,):
-            raise SystemExit(
-                f"root package must be a single Python package name: {value}"
-            )
+            raise SystemExit(f"root package must be a single Python package name: {value}")
         packages.add(package)
     if not packages:
         raise SystemExit("at least one --root-package is required")
@@ -383,9 +365,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     repo_root = args.repo_root.resolve()
-    source_roots = _normalise_source_roots(
-        repo_root, args.source_root or ["orchestrator/src"]
-    )
+    source_roots = _normalise_source_roots(repo_root, args.source_root or ["orchestrator/src"])
     results = analyse_fanout(
         repo_root,
         source_roots=source_roots,

@@ -4,11 +4,9 @@ from __future__ import annotations
 
 import importlib.util
 import re
-import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType
-from typing import NoReturn
 
 import pytest
 
@@ -26,10 +24,6 @@ def _load_script(relative: str, name: str) -> ModuleType:
 
 
 paths = _load_script("scripts/checks/check-repository-paths.py", "repository_gate_paths")
-
-
-def _unexpected_run(*args: object, **kwargs: object) -> NoReturn:
-    raise AssertionError("This input must not launch a process")
 
 
 def _assert_finding(line: str, path: str, rule: str) -> None:
@@ -112,30 +106,9 @@ def test_stage_fixture_programs_are_not_tests(tmp_path: Path, relative: str) -> 
     assert paths.path_findings(tmp_path, [relative]) == []
 
 
-@pytest.mark.parametrize("returncode", [0, 17])
-def test_dependency_policy_attributes_import_failures_to_each_source(returncode: int) -> None:
-    sources = [
-        "orchestrator/src/raidar/engine/trial/probe.py",
-        "contract/src/raidar_contract/probe.py",
-    ]
-
-    def run(command: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
-        return subprocess.CompletedProcess(command, returncode)
-
-    found = paths.dependency_findings([*sources, "orchestrator/tests/test_probe.py"], run=run)
-    if returncode == 0:
-        assert found == []
-    else:
-        assert len(found) == len(sources)
-        for line, source in zip(found, sources, strict=True):
-            _assert_finding(line, source, "STRUCT.dependency-direction")
-
-
-def test_dependency_policy_does_not_launch_for_non_source_paths() -> None:
+def test_dependency_policy_skips_non_source_paths(tmp_path: Path) -> None:
     assert (
-        paths.dependency_findings(
-            ["README.md", "orchestrator/tests/test_probe.py"], run=_unexpected_run
-        )
+        paths.dependency_findings(["README.md", "orchestrator/tests/test_probe.py"], root=tmp_path)
         == []
     )
 

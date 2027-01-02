@@ -99,6 +99,7 @@ def _resolve_scan_inputs(argv: Sequence[str] | None = None) -> tuple[Path, Path,
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--config", type=Path)
+    parser.add_argument("--no-incremental", action="store_true")
     args = parser.parse_args(argv)
     root = _validated_root(args.root)
     config = _validated_config(args.config, root)
@@ -110,25 +111,27 @@ def _resolve_scan_inputs(argv: Sequence[str] | None = None) -> tuple[Path, Path,
 def main() -> int:
     try:
         root, config, targets = _resolve_scan_inputs()
+        no_incremental = bool(os.environ.get("CI")) or "--no-incremental" in sys.argv[1:]
         findings = coverage_findings(inventory(root), targets)
         if findings:
             print("\n".join(findings), file=sys.stderr)
             return 1
         # A declared root can be absent; independently discovered roots must still be covered.
         existing_targets = [path for path in targets if (root / path).exists()]
+        mypy_args = [
+            sys.executable,
+            "-m",
+            "mypy",
+            "--config-file",
+            str(config),
+            "--no-pretty",
+            "--no-color-output",
+        ]
+        if no_incremental:
+            mypy_args.append("--no-incremental")
+        mypy_args.extend(["--", *existing_targets])
         scan = subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "mypy",
-                "--config-file",
-                str(config),
-                "--no-incremental",
-                "--no-pretty",
-                "--no-color-output",
-                "--",
-                *existing_targets,
-            ],
+            mypy_args,
             cwd=root,
             capture_output=True,
             text=True,

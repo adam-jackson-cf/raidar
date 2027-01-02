@@ -5,8 +5,8 @@ Naming rules, each reported under its rule id:
 
 * ``NAME.conventions``: no directory or file stem is a catch-all word (the Python policy's
   ``GENERIC_NAME_PARTS``; maintained Python owns these as PYQ103/PYQ104), no child repeats its
-  parent folder's name, directories below a skill root are kebab-case, no path carries a version,
-  and Python symbols use PascalCase classes and snake_case functions;
+  parent folder's name, directories below a skill root are kebab-case, and no path carries a
+  version (Python symbol casing is enforced by Ruff ``N801``/``N802``);
 * ``NAME.test-files``: a test-like file matches ``TEST_FILE_PATTERNS`` (otherwise the runner
   skips it), and a test file's name carries no ticket, version, date or bare numbered token and
   names a behaviour or owner.
@@ -19,11 +19,10 @@ import fnmatch
 import importlib.util
 import json
 import re
-import subprocess
 import sys
 from collections.abc import Sequence
 from pathlib import Path, PurePosixPath
-from typing import Literal, Protocol, TypedDict, Unpack, cast
+from typing import Protocol, TypedDict, cast
 
 from git_inventory import is_fixture_program, repo_paths
 
@@ -37,7 +36,6 @@ class RepositoryOwners(TypedDict):
     source_directories: dict[str, str]
     test_tiers: dict[str, list[str]]
     seam_owners: dict[str, list[str]]
-    external_callback_names: dict[str, list[str]]
 
 
 class LayoutPolicy(Protocol):
@@ -66,29 +64,6 @@ class PythonPolicy(Protocol):
     def is_maintained_python_relpath(self, path: str) -> bool: ...
     def structure_diagnostics_for_relpath(self, path: str) -> Sequence[Diagnostic]: ...
     def placement_problems(self, path: str, tree: ast.Module) -> list[str]: ...
-
-
-class ImportResult(Protocol):
-    """Import-linter process status."""
-
-    @property
-    def returncode(self) -> int: ...
-
-
-class ImportOptions(TypedDict):
-    """Keyword-only arguments of the bounded import checker."""
-
-    cwd: Path
-    text: Literal[True]
-    capture_output: bool
-    check: bool
-    timeout: int
-
-
-class ImportRunner(Protocol):
-    """Injected bounded import-linter boundary."""
-
-    def __call__(self, command: list[str], /, **options: Unpack[ImportOptions]) -> ImportResult: ...
 
 
 def load_policy(name: str, filename: str) -> object:
@@ -338,27 +313,6 @@ def tier_findings(path: str, tree: ast.Module) -> list[str]:
     return []
 
 
-def symbol_findings(path: str, tree: ast.Module) -> list[str]:
-    """Enforce canonical Python callable and class names."""
-    found = []
-    for node in ast.walk(tree):
-        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            continue
-        if node.name in OWNERS["external_callback_names"].get(path, []):
-            continue
-        pattern = r"_*[A-Z][A-Za-z0-9]*" if isinstance(node, ast.ClassDef) else r"_*[a-z][a-z0-9_]*"
-        if not re.fullmatch(pattern, node.name):
-            found.append(
-                finding(
-                    path,
-                    "NAME.conventions",
-                    f"noncanonical symbol {node.name}",
-                    "use PascalCase classes and snake_case functions",
-                )
-            )
-    return found
-
-
 def normalized_path(root: Path, raw: str) -> str | None:
     """Resolve an inside-root absolute path, refusing traversal and foreign paths."""
     relative = PurePosixPath(raw)
@@ -390,7 +344,6 @@ def python_findings(root: Path, path: str) -> list[str]:
     except (OSError, UnicodeError, SyntaxError) as error:
         return [finding(path, "PYS000", str(error), "restore readable UTF-8 Python")]
     found.extend(tier_findings(path, tree))
-    found.extend(symbol_findings(path, tree))
     found.extend(
         finding(
             path,
@@ -512,46 +465,10 @@ def source_edge_findings(root: Path, path: str) -> list[str]:
     return found
 
 
-def dependency_findings(
-    paths: Sequence[str],
-    *,
-    root: Path = ROOT,
-    run: ImportRunner = subprocess.run,
-) -> list[str]:
-    """Reject unowned imports independently of the legacy import-linter graph."""
+def dependency_findings(paths: Sequence[str], *, root: Path = ROOT) -> list[str]:
+    """Reject unowned or upward cross-capability imports via AST (import-linter runs separately)."""
     sources = [path for path in paths if path.endswith(".py") and "/src/" in path]
-    found = [line for path in sources for line in source_edge_findings(root, path)]
-    if not sources:
-        return found
-    command = [
-        str(Path(sys.executable).with_name("lint-imports")),
-        "--config",
-        str(ROOT / "orchestrator/.importlinter"),
-        "--no-cache",
-    ]
-    try:
-        result = run(
-            command,
-            cwd=root / "orchestrator",
-            text=True,
-            capture_output=True,
-            check=False,
-            timeout=120,
-        )
-        if result.returncode == 0:
-            return found
-        problem = "repository import contracts failed"
-    except OSError as error:
-        problem = f"cannot launch import-linter: {error}"
-    return found + [
-        finding(
-            path,
-            "STRUCT.dependency-direction",
-            problem,
-            "run lint-imports with orchestrator/.importlinter and remove forbidden edges",
-        )
-        for path in sources
-    ]
+    return [line for path in sources for line in source_edge_findings(root, path)]
 
 
 def main(paths: Sequence[str], *, root: Path) -> int:

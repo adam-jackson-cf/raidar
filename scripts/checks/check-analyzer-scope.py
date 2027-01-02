@@ -3,8 +3,7 @@
 
 Every finding blocks: the check exits non-zero on any diagnostic, with no waived findings.
 
-The nominal analyzer rules PYQ210/PYQ211 live in check-python-quality.py. Scorers use a
-structural Protocol and are not ``*Analyzer`` classes, so those rules find nothing today.
+Scorers use a structural Protocol rather than a nominal ``*Analyzer`` inheritance hierarchy.
 See raidar@c673718f:docs/reboot/evidence/decide-analyzer-sol.md for the adopted architecture.
 """
 

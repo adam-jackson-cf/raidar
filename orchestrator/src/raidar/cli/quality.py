@@ -65,7 +65,7 @@ def assert_quality_gate_requirements() -> None:
 
 
 def run_ruff_quality_gates(*, fix: bool) -> None:
-    targets = [".", "../contract/src", *package_tool_sources()]
+    targets = [".", "../contract/src", "../scripts", *package_tool_sources()]
     options = ["--config", "pyproject.toml", "--force-exclude"]
     if fix:
         options.extend(

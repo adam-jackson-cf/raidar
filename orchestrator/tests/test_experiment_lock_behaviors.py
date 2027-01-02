@@ -365,6 +365,36 @@ def test_lock_command_write_and_check_cycle(
     assert "section execution does not match its digest" in tampered.output
 
 
+def test_lock_command_batches_multiple_experiments_only_with_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "raidar.design.experiment.lock.default_resolvers",
+        lambda policies: ResolverSet(
+            [*fixture_resolvers(), MetricResolver(policies)], entry_point_group=None
+        ),
+    )
+    first = write_experiment(tmp_path / "a", experiment_document())
+    second = write_experiment(tmp_path / "b", experiment_document())
+    runner = CliRunner()
+
+    assert runner.invoke(main, ["lock", str(first)]).exit_code == 0
+    assert runner.invoke(main, ["lock", str(second)]).exit_code == 0
+
+    batched = runner.invoke(main, ["lock", str(first), str(second), "--check"])
+    no_check = runner.invoke(main, ["lock", str(first), str(second)])
+    with_output = runner.invoke(
+        main, ["lock", str(first), str(second), "--check", "--output", str(tmp_path / "out.json")]
+    )
+
+    assert batched.exit_code == 0, batched.output
+    assert batched.output.count("Lock is current:") == 2
+    assert no_check.exit_code == 2
+    assert "only supported with --check" in no_check.output
+    assert with_output.exit_code == 2
+    assert "--output cannot be combined with multiple experiments" in with_output.output
+
+
 def test_draft_locks_keep_distinct_smoke_experiments_separate(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

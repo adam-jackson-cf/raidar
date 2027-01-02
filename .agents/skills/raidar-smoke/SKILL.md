@@ -9,14 +9,15 @@ description: "Use when validating Raidar agent health or run mechanics with smok
 
 - Check the selected Docker target and credentials through the public make targets.
 - Default single trial: `make orchestrator-smoke TARGET=<name>`.
-- Explicit agent: `make agent-smoke TARGET=<name> AGENT=codex PROVIDER=openai MODEL=gpt-6-luna REASONING_EFFORT=low`.
-- Claude Code: `make agent-smoke TARGET=<name> AGENT=claude-code`;
-  defaults to claude-haiku-4-5 with no reasoning effort. Explicit alternatives must pass
-  agent/model validation and follow the experiment design; Haiku is not a universal restriction.
-- Every pack agent: `make smoke-agents TARGET=<name>`; SMOKE_ARM=codex or claude selects one.
+- Explicit agent release: `make agent-smoke TARGET=<name> RELEASE=codex@3 MODEL=gpt-6-luna REASONING_EFFORT=low`
+  (`RELEASE` must be registered in `lab/releases.yaml` with a tool pin matching the Python pack;
+  an empty `REASONING_EFFORT=` unsets the field, while `''` is an empty string).
+- Validate any agent/provider/model pairing and host credentials first with
+  `make agent-validate AGENT=<agent> PROVIDER=<provider> MODEL=<model> [REASONING_EFFORT=<level>]`.
+- Every released smoke arm: `make smoke-agents TARGET=<name>` (`SMOKE_ARM=codex` selects the shipped arm).
 - Use the experiment-execution procedure for a directly executed multi-checkpoint mechanics smoke.
 - Do not set implementation environment variables to reproduce smoke-target internals.
-  Agent versions default to pack pins; an empty REASONING_EFFORT= unsets the field, while '' is an empty string.
+  Agent versions default to pack pins.
 
 ## Validation and output
 

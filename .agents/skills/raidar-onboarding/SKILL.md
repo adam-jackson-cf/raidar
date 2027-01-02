@@ -9,14 +9,15 @@ description: "Use when getting the Raidar repo up and running on a new machine o
 
 - Check `uv` and `docker compose` 2.40.1 or newer are installed; report a missing tool with its install hint and stop.
 - Run `make env-setup` to sync the orchestrator environment.
-- Secrets come from Infisical (`infisical run --env=dev`), else `orchestrator/.env`.
+- Secrets come from Infisical (`infisical run --env=dev`), else `orchestrator/.env` (created from `orchestrator/.env.example`).
 - The user runs `infisical login` themselves in a real terminal; it is interactive, so never run it for them.
 - Check secrets by presence or length only; never print a value.
 
 ## Agent credentials
 
-- Default: API keys in the secrets source, `OPENAI_API_KEY` for codex and `ANTHROPIC_API_KEY` for claude-code; check each is present.
+- Default: API keys in the secrets source, `OPENAI_API_KEY` for codex and `ANTHROPIC_API_KEY` (or `ANTHROPIC_AUTH_TOKEN` / `CLAUDE_CODE_OAUTH_TOKEN`) for claude-code; check each is present.
 - The user choosing Codex subscription auth selects `make codex-auth-setup` instead of `OPENAI_API_KEY`.
+- The user choosing Claude Code subscription OAuth may configure `CLAUDE_AUTH_MODE=oauth`, `CLAUDE_KEYCHAIN_AUTH=1`, and optional `CLAUDE_CONFIG_DIR`.
 
 ## Docker target
 

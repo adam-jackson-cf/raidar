@@ -23,7 +23,7 @@
    coverage, not correctness; a checkpoint is solved only when every graded case,
    including regressions, passed. A recomputed value that disagrees with
    `analysis.json` is a finding to report, not a value to substitute.
-6. Read quality components (C, V, E, H, R, G) and the headline S from the
+6. Read quality components (C, V, E, H, R, G, I, S) and the headline S from the
    Assessments and the analysis; take their direction and weights from the
    headline metric's definition in the lock (each component in [0, 1], 1 best,
    unless the metric says otherwise). Render a missing or ineligible component as

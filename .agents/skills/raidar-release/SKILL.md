@@ -42,14 +42,14 @@ description: "Use when changing a released Raidar agent, workflow, stage package
 - Generate tool dependencies with `make stage-lock NAME=<ns>/<name>`, never hand-edit `uv.lock`.
   ST1–ST7 refuse unsupported contracts/primitives, unavailable inputs, changed registered bytes,
   stale/non-wheel/incomplete closures, missing frame slots and colliding claims.
-- Run `make stage-check NAME=<ns>/<name> TARGET=mbp`: fixtures and replay execute offline as UID 1000
+- Run `make stage-check NAME=<ns>/<name> TARGET=<name>`: fixtures and replay execute offline as UID 1000
   in the pack container, never on the host. Preserve its exact package/pack/primitive check record.
 - Update the package's registered digest in `lab/releases.yaml` in place (checks print the line; no writer).
   Update dependent workflow digests the same way, then relock and rerun every affected experiment.
   Remove stage-check records whose digest is no longer registered. Fixtures are excluded
   from stage-tree/1; shipped prompts, source, skills and tool locks are not.
 - `make experiment-lock EXPERIMENT=<smoke-yaml> DRAFT=1` writes development locks under `var/tmp/`;
-  drafts never admit measured comparisons. Run `make security-gate TARGET=mbp` for primitive,
+  drafts never admit measured comparisons. Run `make security-gate TARGET=<name>` for primitive,
   runner or `engine/trial` changes, as well as `make quality`.
 
 ## Relock and verify

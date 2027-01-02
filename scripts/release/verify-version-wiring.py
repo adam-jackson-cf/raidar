@@ -65,8 +65,7 @@ def check_lock_version(pyproject_text: str, lock_text: str) -> str | None:
         packages = [
             package
             for package in tomllib.loads(lock_text).get("package", [])
-            if package.get("name") == "raidar"
-            and package.get("source") == {"editable": "."}
+            if package.get("name") == "raidar" and package.get("source") == {"editable": "."}
         ]
         if len(packages) == 1 and packages[0].get("version") == project_version:
             return None
@@ -81,10 +80,7 @@ def check_lock_version(pyproject_text: str, lock_text: str) -> str | None:
 def check_changelog_version(pyproject_text: str, changelog_text: str) -> str | None:
     try:
         heading = RELEASE_HEADING.search(changelog_text)
-        if (
-            heading
-            and heading.group(1) == tomllib.loads(pyproject_text)["project"]["version"]
-        ):
+        if heading and heading.group(1) == tomllib.loads(pyproject_text)["project"]["version"]:
             return None
     except (tomllib.TOMLDecodeError, KeyError):
         pass
@@ -94,9 +90,7 @@ def check_changelog_version(pyproject_text: str, changelog_text: str) -> str | N
     )
 
 
-def check_release_entry(
-    head_subject: str, changelog_text: str, expected_entry: str
-) -> str | None:
+def check_release_entry(head_subject: str, changelog_text: str, expected_entry: str) -> str | None:
     if not head_subject.startswith("chore(release):"):
         return None
     headings = list(RELEASE_HEADING.finditer(changelog_text))
@@ -121,21 +115,15 @@ def _expected_release_entry() -> str:
         "bump_version", Path(__file__).with_name("bump-version.py")
     )
     if spec is None or spec.loader is None:
-        raise ValueError(
-            "Release generator unavailable; restore scripts/release/bump-version.py."
-        )
+        raise ValueError("Release generator unavailable; restore scripts/release/bump-version.py.")
     bump = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(bump)
     parent_project = tomllib.loads(_git("show", "HEAD^:orchestrator/pyproject.toml"))
     commits = bump.get_commits_since_last_bump("HEAD^")
     bump_type, categorized = bump.analyze_commits(commits)
     if bump_type == "none":
-        raise ValueError(
-            "Release has no bump-worthy commits; use an ordinary non-release commit."
-        )
-    version = bump.calculate_new_version(
-        parent_project["project"]["version"], bump_type
-    )
+        raise ValueError("Release has no bump-worthy commits; use an ordinary non-release commit.")
+    version = bump.calculate_new_version(parent_project["project"]["version"], bump_type)
     return str(
         bump.generate_changelog_entry(
             version,
@@ -159,9 +147,7 @@ def main() -> int:
         ]
         subject = _git("show", "-s", "--format=%s", "HEAD")
         if subject.startswith("chore(release):"):
-            checks.append(
-                check_release_entry(subject, changelog, _expected_release_entry())
-            )
+            checks.append(check_release_entry(subject, changelog, _expected_release_entry()))
         for diagnostic in checks:
             if diagnostic is not None:
                 print(diagnostic)

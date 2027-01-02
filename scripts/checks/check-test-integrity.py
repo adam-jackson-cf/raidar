@@ -462,9 +462,7 @@ def waives(entry: Waiver, item: Finding) -> bool:
     )
 
 
-def exception_findings(
-    entries: Sequence[Waiver], found: Sequence[Finding]
-) -> list[Finding]:
+def exception_findings(entries: Sequence[Waiver], found: Sequence[Finding]) -> list[Finding]:
     """Entries with an unknown rule, a missing reason, or nothing to waive."""
     problems = []
     for index, entry in enumerate(entries, start=1):

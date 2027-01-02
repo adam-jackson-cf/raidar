@@ -136,11 +136,13 @@ def quality_children(monkeypatch: pytest.MonkeyPatch) -> InstallChildren:
     def install(
         *, measurements: CoverageReport | None = None, failure: str | None = None
     ) -> dict[str, bool]:
-        state = {"staged": False, "tested": False}
+        state = {"staged": False, "tested": False, "formatted_scripts": False}
 
         def run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[bytes]:
             if failure is not None and failure in command:
                 return subprocess.CompletedProcess(command, returncode=7)
+            if command[1:4] == ["-m", "ruff", "format"] and "../scripts" in command:
+                state["formatted_scripts"] = True
             if command[0] == "git":
                 state["staged"] = True
             elif command[1:3] == ["-m", "pytest"]:
@@ -174,7 +176,7 @@ def test_quality_gates_stage_only_after_success_when_explicitly_requested(
 
     assert result.exit_code == 0, result.output
     assert "[quality-gates] Completed successfully" in result.output
-    assert state == {"staged": staged, "tested": True}
+    assert state == {"staged": staged, "tested": True, "formatted_scripts": True}
     assert (quality_workspace / "tests" / "coverage" / "coverage.json").is_file()
 
 

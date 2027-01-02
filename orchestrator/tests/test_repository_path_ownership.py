@@ -13,27 +13,12 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 
 
-class ImportResult(Protocol):
-    """Result fields consumed by the import-contract shell."""
-
-    @property
-    def returncode(self) -> int: ...
-
-
-class ImportRunner(Protocol):
-    """Bounded import checker process boundary."""
-
-    def __call__(self, args: Sequence[str], **kwargs: object) -> ImportResult: ...
-
-
 class PathPolicy(Protocol):
     """Public path decisions; root permits isolated source-edge fixtures."""
 
     def path_findings(self, root: Path, paths: Sequence[str]) -> list[str]: ...
 
-    def dependency_findings(
-        self, paths: Sequence[str], *, root: Path, run: ImportRunner
-    ) -> list[str]: ...
+    def dependency_findings(self, paths: Sequence[str], *, root: Path) -> list[str]: ...
 
 
 @pytest.fixture
@@ -65,15 +50,6 @@ def _assert_actionable(findings: list[str], relative: str, rule: str) -> None:
         assert separator
         assert repair.strip()
         assert "\n" not in line
-
-
-class SuccessfulImportCheck:
-    """A passing legacy layer checker cannot mask unmapped source edges."""
-
-    returncode = 0
-
-    def __call__(self, args: Sequence[str], **kwargs: object) -> ImportResult:
-        return self
 
 
 @pytest.mark.parametrize(
@@ -110,28 +86,6 @@ def test_allowed_top_level_directory_does_not_own_arbitrary_descendants(
     _assert_actionable(
         policy.path_findings(tmp_path, [relative]), relative, "STRUCT.folder-placement"
     )
-
-
-@pytest.mark.parametrize(
-    ("source", "accepted"),
-    [
-        ("def run_probe() -> None:\n    pass\n", True),
-        ("class ProbeResult:\n    pass\n", True),
-        ("def RunProbe() -> None:\n    pass\n", False),
-        ("class probe_result:\n    pass\n", False),
-    ],
-)
-def test_symbol_names_obey_the_owning_python_convention(
-    policy: PathPolicy, tmp_path: Path, source: str, *, accepted: bool
-) -> None:
-    """NAME.conventions: valid module placement must not bypass symbol names."""
-    relative = "orchestrator/src/raidar/engine/trial/probe.py"
-    _source(tmp_path, relative, source)
-    found = policy.path_findings(tmp_path, [relative])
-    if accepted:
-        assert found == []
-    else:
-        _assert_actionable(found, relative, "NAME.conventions")
 
 
 @pytest.mark.parametrize(
@@ -187,9 +141,9 @@ def test_test_directory_alone_does_not_establish_behavior_ownership(
 def test_dependency_edges_require_a_declared_source_and_destination_owner(
     policy: PathPolicy, tmp_path: Path, relative: str, source: str, *, accepted: bool
 ) -> None:
-    """STRUCT.dependency-direction: even a green legacy checker fails unknown edges."""
+    """STRUCT.dependency-direction: AST edge checks refuse unknown or upward edges."""
     _source(tmp_path, relative, source)
-    found = policy.dependency_findings([relative], root=tmp_path, run=SuccessfulImportCheck())
+    found = policy.dependency_findings([relative], root=tmp_path)
     if accepted:
         assert found == []
     else:

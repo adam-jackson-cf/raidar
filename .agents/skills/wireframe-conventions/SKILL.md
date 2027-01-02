@@ -7,7 +7,7 @@ description: "Use when prototyping or migrating Raidar review-surface layouts th
 
 ## Rules
 
-- Keep wireframe work in `review-surface/src/pages/WireframeExperimentsPage.tsx` (and any directly related assets used only by that page).
+- Keep wireframe work in `review-surface/src/pages/WireframeExperimentsPage.tsx`, `review-surface/src/pages/WireframeRunsPage.tsx`, and `review-surface/src/pages/wireframe-components/` (plus any directly related assets used only by those pages).
 - Treat the wireframe as the dedicated surface for testing interaction and layout hypotheses before any approved migration.
 - Keep wireframe changes independent from live review-surface pages and components.
 - Never edit or refactor existing components while proving a wireframe change.
@@ -28,9 +28,9 @@ For any migration from existing non wireframe implementation to a new component:
 - After each approved update, save the edit and run from repo root:
   - `make review-surface-build`
   - `make review-surface-serve`
-- Verify fresh runtime output at `http://127.0.0.1:5950/wireframe`.
+- Verify fresh runtime output at `http://127.0.0.1:5950/wireframe` (and `/wireframe/runs` / `/wireframe/runs/:runId` when editing trial detail).
 - Use Playwright installed under the review-surface app for the browser check.
-- Confirm `/wireframe` renders content, is not blank, and has no console `Error:` output.
+- Confirm `/wireframe` (and `/wireframe/runs` if modified) renders content, is not blank, and has no console `Error:` output.
 - Stop and fix any console exception before reporting completion.
 
 ## Presentation

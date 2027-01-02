@@ -51,8 +51,7 @@ def file_markers(tree: ast.Module) -> set[str]:
     markers: set[str] = set()
     for node in tree.body:
         if isinstance(node, ast.Assign) and any(
-            isinstance(target, ast.Name) and target.id == "pytestmark"
-            for target in node.targets
+            isinstance(target, ast.Name) and target.id == "pytestmark" for target in node.targets
         ):
             markers.update(
                 item.attr

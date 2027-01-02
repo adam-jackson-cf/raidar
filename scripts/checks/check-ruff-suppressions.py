@@ -90,9 +90,7 @@ def _config_entries(path: str, source: str) -> list[tuple[str, int]]:
     config = document.get("tool", {}).get("ruff", {}) if name == "pyproject.toml" else document
     entries: list[tuple[str, str]] = []
     for section in (config, config.get("lint", {})):
-        entries.extend(
-            (f"extend-ignore:{code}", code) for code in section.get("extend-ignore", [])
-        )
+        entries.extend((f"extend-ignore:{code}", code) for code in section.get("extend-ignore", []))
         entries.extend(_per_file_entries(section.get("per-file-ignores", {})))
     # TOML strings retain their spelling-independent identity in the parsed document.
     # Locate each rule in its setting, including multiline arrays and inline tables.
@@ -137,12 +135,16 @@ def main() -> int:
     parser.add_argument("--base-ref", default="origin/main")
     args = parser.parse_args()
     try:
-        changed = subprocess.run(
-            ["git", "diff", "--name-only", "-z", "--diff-filter=ACMR", args.base_ref, "--"],
-            cwd=ROOT,
-            capture_output=True,
-            check=True,
-        ).stdout.decode(errors="surrogateescape").split("\0")
+        changed = (
+            subprocess.run(
+                ["git", "diff", "--name-only", "-z", "--diff-filter=ACMR", args.base_ref, "--"],
+                cwd=ROOT,
+                capture_output=True,
+                check=True,
+            )
+            .stdout.decode(errors="surrogateescape")
+            .split("\0")
+        )
         paths = sorted((set(changed) | set(untracked_paths(ROOT))) & set(repo_paths(ROOT)))
         base = {}
         head = {}

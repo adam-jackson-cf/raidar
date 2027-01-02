@@ -25,9 +25,7 @@ LOCKFILE_PATH = PYPROJECT_PATH.with_name("uv.lock")
 CHANGELOG_PATH = REPO_ROOT / "CHANGELOG.md"
 
 VERSION_PATTERN = re.compile(r'(?m)^version = "([^"]+)"$')
-PROJECT_TABLE_PATTERN = re.compile(
-    r"(?ms)^\[project\]\n(?P<body>.*?)(?=^\[[^\n]+\]\n|\Z)"
-)
+PROJECT_TABLE_PATTERN = re.compile(r"(?ms)^\[project\]\n(?P<body>.*?)(?=^\[[^\n]+\]\n|\Z)")
 COMMIT_TYPE_PATTERN = re.compile(r"^(\w+)(?:\([^)]*\))?(!)?:")
 BREAKING_CHANGE_PATTERN = re.compile(r"(?im)^BREAKING[ -]CHANGE:")
 
@@ -130,15 +128,11 @@ def get_commits_since_last_bump(revision: str = "HEAD") -> list[str]:
         check=True,
     )
 
-    commits = [
-        record.strip() for record in result.stdout.split("\x1e") if record.strip()
-    ]
+    commits = [record.strip() for record in result.stdout.split("\x1e") if record.strip()]
     filtered: list[str] = []
     for commit in commits:
         subject = commit.splitlines()[0]
-        if subject.startswith("chore: bump version") or subject.startswith(
-            "chore(release):"
-        ):
+        if subject.startswith("chore: bump version") or subject.startswith("chore(release):"):
             break
         filtered.append(commit)
 
@@ -178,9 +172,7 @@ def release_refusal(head: str, origin_main: str, commits: list[str]) -> str | No
     if head != origin_main:
         return "Release requires HEAD at origin/main; fetch origin and use its main revision."
     if analyze_commits(commits)[0] == "none":
-        return (
-            "No release bump is needed; use a history containing a bump-worthy commit."
-        )
+        return "No release bump is needed; use a history containing a bump-worthy commit."
     return None
 
 
@@ -208,9 +200,7 @@ def render_pyproject_update(new_version: str) -> str:
         f'version = "{new_version}"', project_block, count=1
     )
     if replacements != 1:
-        raise ValueError(
-            f"Could not replace exactly one [project].version in {PYPROJECT_PATH}"
-        )
+        raise ValueError(f"Could not replace exactly one [project].version in {PYPROJECT_PATH}")
     return (
         content[: project_match.start("body")]
         + updated_block
@@ -313,9 +303,7 @@ def update_changelog(entry: str) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Bump version and update changelog")
-    parser.add_argument(
-        "--dry-run", action="store_true", help="Show changes without writing"
-    )
+    parser.add_argument("--dry-run", action="store_true", help="Show changes without writing")
     args = parser.parse_args()
 
     commits = get_commits_since_last_bump()

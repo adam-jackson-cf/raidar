@@ -45,61 +45,98 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import posixpath
+import platform
 import re
 import shlex
 import subprocess
+import sys
 import tomllib
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Iterator, Mapping, Sequence
 from datetime import date
 from pathlib import Path, PurePosixPath
-from typing import Any, Protocol
+from typing import Any
 
 from git_inventory import is_fixture_program, repo_paths
 from osv_report import (
-    MALICIOUS_CWE as MALICIOUS_CWE,
-    TOKEN as TOKEN,
-    Advisory as Advisory,
-    AuditError as AuditError,
-    checked as checked,
-    group_advisory as _group_advisory,
+    ADVISORY_LINE as ADVISORY_LINE,
+    AUDITOR_PACKAGE as AUDITOR_PACKAGE,
+    AUDITORS,
+    EXCEPTIONS,
+    FAILURE_LINE as FAILURE_LINE,
+    MANIFESTS,
+    AuditError,
+    AuditRunner,
+    LockReport,
+    advisory_finding,
+    audit_lock,
+    coverage_findings,
+    exception_findings,
+    failure,
+    lock_ecosystem,
     malicious_aliases as malicious_aliases,
-    osv_report_packages as _osv_report_packages,
-    package_key as package_key,
 )
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
 ROOT = Path(__file__).resolve().parents[2]
 LOCK = "orchestrator/uv.lock"
-AUDIT = "SECURITY.dependency-audit"
-EXCEPTIONS = "scripts/checks/dependency-audit-exceptions.json"
-EXCEPTION_FIELDS = frozenset(
-    {"advisory", "package", "version", "lock", "reason", "exposure", "expires"}
-)
-ADVISORY_LINE = re.compile(
-    r"SECURITY\.dependency-audit lock=(?P<lock>\S+) ecosystem=(?P<ecosystem>\S+)"
-    r" package=(?P<package>\S+) version=(?P<version>\S+) advisory=(?P<advisory>\S+)"
-    r" aliases=(?P<aliases>\S*) fix=(?P<fix>\S*)"
-)
-FAILURE_KINDS = ("unknown-lock-format", "manifest-without-lock", "exception", "auditor")
-FAILURE_LINE = re.compile(
-    r"SECURITY\.dependency-audit failure=(?P<kind>" + "|".join(FAILURE_KINDS) + r")"
-    r" path=(?P<path>\S+) reason=(?P<reason>\S[^\r\n]*)"
-)
 PRETTIER = "3.6.2"
 
 
-class AuditRunner(Protocol):
-    def __call__(
-        self, command: list[str], *, stdin: str | None = None, timeout: float
-    ) -> subprocess.CompletedProcess[str]: ...
+def audit_pin_findings(project_toml: str, lock_toml: str) -> list[str]:
+    dev = tomllib.loads(project_toml)["project"].get("optional-dependencies", {}).get("dev", [])
+    pins = [
+        Requirement(i) for i in dev if canonicalize_name(Requirement(i).name) == AUDITOR_PACKAGE
+    ]
+    if len(pins) != 1 or not re.fullmatch(r"==[^*,]+", str(pins[0].specifier)):
+        msg = f"{AUDITOR_PACKAGE} lacks an exact dev pin: add {AUDITOR_PACKAGE}==VERSION to dev"
+        return [failure("auditor", "orchestrator/pyproject.toml", msg)]
+    versions = [
+        p["version"]
+        for p in tomllib.loads(lock_toml).get("package", [])
+        if canonicalize_name(p["name"]) == AUDITOR_PACKAGE
+    ]
+    if not versions or any(v not in pins[0].specifier for v in versions):
+        msg = f"locked {AUDITOR_PACKAGE} differs from the dev pin: regenerate uv.lock to match it"
+        return [failure("auditor", LOCK, msg)]
+    return []
 
 
-def failure(kind: str, path: str, reason: str) -> str:
-    """One non-advisory audit line; ``reason`` is collapsed onto the line."""
-    return f"{AUDIT} failure={kind} path={path} reason={' '.join(reason.split())}"
+def _run_lock_auditors(
+    root: Path, locks: Sequence[str], run: AuditRunner
+) -> tuple[dict[str, LockReport], list[str]]:
+    reports: dict[str, LockReport] = {}
+    findings: list[str] = []
+    for lock in locks:
+        name = PurePosixPath(lock).name
+        if name not in AUDITORS and not name.startswith("requirements"):
+            findings.append(failure("unknown-lock-format", lock, f"no auditor for {name}: add one"))
+            continue
+        try:
+            reports[lock] = audit_lock(root, lock, run)
+        except AuditError as problem:
+            findings.append(failure("auditor", lock, str(problem)))
+    return reports, findings
+
+
+def _read_exceptions_text(root: Path) -> str:
+    try:
+        return (root / EXCEPTIONS).read_text()
+    except OSError:
+        return ""
+
+
+def audit_findings(root: Path, paths: Sequence[str], *, run: AuditRunner, today: date) -> list[str]:
+    """Audit every discovered lock; see the module docstring for the finding format."""
+    maintained = [path for path in paths if not is_fixture_program(path)]
+    locks = sorted(path for path in maintained if lock_ecosystem(path))
+    manifests = sorted(path for path in maintained if PurePosixPath(path).name in MANIFESTS)
+    findings = coverage_findings(root, locks, manifests)
+    reports, auditor_findings = _run_lock_auditors(root, locks, run)
+    findings.extend(auditor_findings)
+    advisories = [item for report in reports.values() for item in report.advisories]
+    remaining, invalid = exception_findings(advisories, reports, _read_exceptions_text(root), today)
+    return [*sorted(findings), *map(advisory_finding, remaining), *invalid]
 
 
 def finding(path: str, rule: str, reason: str, fix: str) -> str:
@@ -281,411 +318,6 @@ def prettier_paths(tracked_paths: Sequence[str]) -> list[str]:
     )
 
 
-AUDITOR_PACKAGE = "py-osv-scanner"
-
-
-def audit_pin_findings(project_toml: str, lock_toml: str) -> list[str]:
-    dev = tomllib.loads(project_toml)["project"].get("optional-dependencies", {}).get("dev", [])
-    pins = [
-        Requirement(i) for i in dev if canonicalize_name(Requirement(i).name) == AUDITOR_PACKAGE
-    ]
-    if len(pins) != 1 or not re.fullmatch(r"==[^*,]+", str(pins[0].specifier)):
-        msg = f"{AUDITOR_PACKAGE} lacks an exact dev pin: add {AUDITOR_PACKAGE}==VERSION to dev"
-        return [failure("auditor", "orchestrator/pyproject.toml", msg)]
-    versions = [
-        p["version"]
-        for p in tomllib.loads(lock_toml).get("package", [])
-        if canonicalize_name(p["name"]) == AUDITOR_PACKAGE
-    ]
-    if not versions or any(v not in pins[0].specifier for v in versions):
-        msg = f"locked {AUDITOR_PACKAGE} differs from the dev pin: regenerate uv.lock to match it"
-        return [failure("auditor", LOCK, msg)]
-    return []
-
-
-LOCAL_SOURCES = frozenset({"editable", "directory", "virtual"})
-LOCK_ECOSYSTEMS = {
-    "uv.lock": "PyPI",
-    "poetry.lock": "PyPI",
-    "Pipfile.lock": "PyPI",
-    "package-lock.json": "npm",
-    "npm-shrinkwrap.json": "npm",
-    "pnpm-lock.yaml": "npm",
-    "yarn.lock": "npm",
-    "bun.lock": "npm",
-    "bun.lockb": "npm",
-    "Cargo.lock": "crates.io",
-    "go.sum": "Go",
-    "Gemfile.lock": "RubyGems",
-    "composer.lock": "Packagist",
-}
-MANIFESTS = {
-    "pyproject.toml": "PyPI",
-    "package.json": "npm",
-    "Cargo.toml": "crates.io",
-    "go.mod": "Go",
-    "Gemfile": "RubyGems",
-    "composer.json": "Packagist",
-}
-NPM_LOCKS = frozenset({"package-lock.json", "npm-shrinkwrap.json"})
-NPM_DEPENDENCY_KEYS = (
-    "dependencies",
-    "devDependencies",
-    "optionalDependencies",
-    "peerDependencies",
-)
-
-
-@dataclass(frozen=True)
-class LockReport:
-    inventory: dict[str, set[str]]
-    advisories: list[Advisory]
-
-
-def lock_ecosystem(path: str) -> str | None:
-    name = PurePosixPath(path).name
-    if name.startswith("requirements") and name.endswith(".txt"):
-        return "PyPI"
-    return LOCK_ECOSYSTEMS.get(name)
-
-
-def parent(path: str) -> str:
-    return PurePosixPath(path).parent.as_posix()
-
-
-def _toml_declares_dependencies(name: str, text: str) -> bool:
-    data = tomllib.loads(text)
-    if name == "Cargo.toml":
-        tables = [data, data.get("workspace", {}), *data.get("target", {}).values()]
-        return any(v for table in tables for k, v in table.items() if k.endswith("dependencies"))
-    project = data.get("project", {})
-    poetry = data.get("tool", {}).get("poetry", {})
-    return any(
-        [
-            project.get("dependencies"),
-            *project.get("optional-dependencies", {}).values(),
-            *data.get("dependency-groups", {}).values(),
-            set(poetry.get("dependencies", {})) - {"python"},
-            *(group.get("dependencies") for group in poetry.get("group", {}).values()),
-        ]
-    )
-
-
-def declares_dependencies(name: str, text: str) -> bool:
-    if name in {"package.json", "composer.json"}:
-        data = json.loads(text)
-        keys = ("require", "require-dev") if name == "composer.json" else NPM_DEPENDENCY_KEYS
-        return any(data.get(key) for key in keys)
-    if name == "go.mod":
-        return re.search(r"^\s*require\b", text, re.MULTILINE) is not None
-    if name == "Gemfile":
-        return re.search(r"^\s*gem\s", text, re.MULTILINE) is not None
-    return _toml_declares_dependencies(name, text)
-
-
-def local_paths(source: Mapping[str, str]) -> list[str]:
-    return [source[kind] for kind in sorted(LOCAL_SOURCES.intersection(source))]
-
-
-def _uv_lock_members(text: str) -> list[str]:
-    packages = tomllib.loads(text).get("package", [])
-    return [path for package in packages for path in local_paths(package.get("source", {}))]
-
-
-def lock_members(lock: str, text: str) -> set[str]:
-    """Other directories whose manifests a lock pins: uv path sources and npm workspaces."""
-    name = PurePosixPath(lock).name
-    if name == "uv.lock":
-        relative = _uv_lock_members(text)
-    elif name in NPM_LOCKS:
-        relative = [
-            key
-            for key in json.loads(text).get("packages", {})
-            if key and "node_modules/" not in key
-        ]
-    else:
-        return set()
-    return {posixpath.normpath(posixpath.join(parent(lock), path)) for path in relative}
-
-
-def coverage_findings(root: Path, locks: Sequence[str], manifests: Sequence[str]) -> list[str]:
-    """Manifests with dependencies that no lock of their ecosystem pins."""
-    covered = {(parent(lock), lock_ecosystem(lock)) for lock in locks}
-    for lock in locks:
-        try:
-            members = lock_members(lock, (root / lock).read_text())
-        except (OSError, ValueError, AttributeError, TypeError):
-            continue  # The lock's own audit reports why it cannot be read.
-        covered |= {(member, lock_ecosystem(lock)) for member in members}
-    findings = []
-    for path in manifests:
-        if (parent(path), MANIFESTS[PurePosixPath(path).name]) in covered:
-            continue
-        try:
-            declared = declares_dependencies(PurePosixPath(path).name, (root / path).read_text())
-        except (OSError, ValueError, AttributeError, TypeError):
-            findings.append(
-                failure(
-                    "manifest-without-lock",
-                    path,
-                    "unreadable manifest with no lock of its ecosystem: repair the manifest",
-                )
-            )
-            continue
-        if declared:
-            findings.append(
-                failure(
-                    "manifest-without-lock",
-                    path,
-                    "dependencies are declared with no lock of their ecosystem: commit a lock "
-                    "file beside the manifest or pin it from a workspace lock",
-                )
-            )
-    return findings
-
-
-def checked_exit(result: subprocess.CompletedProcess[str], advisories: list[Advisory]) -> None:
-    if result.returncode not in (0, 1) or (result.returncode and not advisories):
-        detail = result.stderr.strip()
-        raise AuditError(
-            "auditor returned a nonzero exit status" + (": " + detail if detail else "")
-        )
-
-
-def osv_audit(
-    lock: str, spec: str, ecosystem: str, expected: dict[str, set[str]], run: AuditRunner
-) -> LockReport:
-    if not expected:
-        return LockReport({}, [])
-    base = f"uv run --project orchestrator --extra dev --locked {AUDITOR_PACKAGE} scan"
-    cmd = [*shlex.split(base), "--format", "json", "--all-packages", "--lockfile", spec]
-    audited = run(cmd, timeout=300)
-    if "Skipping malformed" in audited.stderr or "error:" in audited.stderr:
-        raise AuditError("auditor reported malformed lockfile or scan error")
-    entries = _osv_report_packages(audited.stdout, ecosystem)
-    advisories: list[Advisory] = []
-    inventory: dict[str, set[str]] = {}
-    for entry in entries:
-        pkg = entry["package"]
-        inventory.setdefault(package_key(ecosystem, pkg["name"]), set()).add(pkg["version"])
-        vulns_by_id = {v["id"]: v for v in entry.get("vulnerabilities", [])}
-        advisories.extend(
-            _group_advisory(lock, ecosystem, pkg, g, vulns_by_id) for g in entry.get("groups", [])
-        )
-    checked_exit(audited, advisories)
-    if inventory != expected:
-        raise AuditError(f"auditor inventory for {lock} differs from lockfile")
-    return LockReport(inventory, advisories)
-
-
-def uv_inventory(packages: object) -> dict[str, set[str]]:
-    if not isinstance(packages, list) or not all(isinstance(p, dict) for p in packages):
-        raise AuditError("uv.lock has a malformed package list")
-    inventory: dict[str, set[str]] = {}
-    for pkg in packages:
-        if not LOCAL_SOURCES.intersection(pkg.get("source", {})):
-            inventory.setdefault(package_key("PyPI", pkg["name"]), set()).add(str(pkg["version"]))
-    return inventory
-
-
-def requirements_inventory(lock: str, text: str) -> dict[str, set[str]]:
-    inventory: dict[str, set[str]] = {}
-    for raw_line in text.replace("\\\n", " ").splitlines():
-        line = re.sub(r"(?:^|\s)#.*$", "", raw_line).strip()
-        if not line:
-            continue
-        if line.startswith("-"):
-            raise AuditError(f"{lock} has unsupported requirement option {line.split()[0]}")
-        req = Requirement(re.sub(r"\s+--hash(?:=|\s+)\S+", "", line).strip())
-        if req.url or not re.fullmatch(r"===?[^*,;\s]+", str(req.specifier)):
-            raise AuditError(f"{lock} requirement {req.name} lacks an exact version pin")
-        ver = next(iter(req.specifier)).version
-        inventory.setdefault(package_key("PyPI", req.name), set()).add(ver)
-    return inventory
-
-
-def audit_uv(root: Path, lock: str, run: AuditRunner) -> LockReport:
-    expected = uv_inventory(tomllib.loads((root / lock).read_text()).get("package", []))
-    return osv_audit(lock, lock, "PyPI", expected, run)
-
-
-def audit_requirements(root: Path, lock: str, run: AuditRunner) -> LockReport:
-    expected = requirements_inventory(lock, (root / lock).read_text())
-    return osv_audit(lock, lock, "PyPI", expected, run)
-
-
-def npm_inventory(lock: str, packages: object) -> dict[str, set[str]]:
-    if not isinstance(packages, dict):
-        raise AuditError(f"{lock} has no packages map (lockfileVersion 2 or later)")
-    inventory: dict[str, set[str]] = {}
-    for key, entry in packages.items():
-        if "node_modules/" in key and isinstance(entry, dict) and "version" in entry:
-            name = entry.get("name") or key.rsplit("node_modules/", 1)[1]
-            inventory.setdefault(str(name), set()).add(str(entry["version"]))
-    return inventory
-
-
-def audit_npm(root: Path, lock: str, run: AuditRunner) -> LockReport:
-    expected = npm_inventory(lock, json.loads((root / lock).read_text()).get("packages"))
-    spec = (
-        f"package-lock.json:{lock}" if PurePosixPath(lock).name == "npm-shrinkwrap.json" else lock
-    )
-    return osv_audit(lock, spec, "npm", expected, run)
-
-
-AUDITORS = {
-    "uv.lock": audit_uv,
-    "package-lock.json": audit_npm,
-    "npm-shrinkwrap.json": audit_npm,
-}
-
-
-def audit_lock(root: Path, lock: str, run: AuditRunner) -> LockReport:
-    name = PurePosixPath(lock).name
-    auditor = AUDITORS.get(name) or audit_requirements
-    try:
-        return auditor(root, lock, run)
-    except (OSError, subprocess.TimeoutExpired) as error:
-        raise AuditError(f"audit tool failed ({type(error).__name__})") from None
-    except (ValueError, KeyError, TypeError, AttributeError) as error:
-        raise AuditError(f"unreadable lock or report ({type(error).__name__})") from None
-
-
-def advisory_finding(item: Advisory) -> str:
-    return (
-        f"{AUDIT} lock={item.lock} ecosystem={item.ecosystem} package={item.package}"
-        f" version={item.version} advisory={item.advisory}"
-        f" aliases={','.join(item.aliases)} fix={','.join(item.fixes)}"
-    )
-
-
-def exception_problem(entry: object, today: date) -> str:
-    if not isinstance(entry, dict):
-        return "is not an object"
-    missing = sorted(EXCEPTION_FIELDS - set(entry))
-    extra = sorted(set(entry) - EXCEPTION_FIELDS)
-    if missing or extra:
-        return f"fields differ: missing {missing or 'none'} extra {extra or 'none'}"
-    if not all(isinstance(value, str) and value.strip() for value in entry.values()):
-        return "fields must be non-empty strings"
-    try:
-        expires = date.fromisoformat(entry["expires"])
-    except ValueError:
-        return f"expires {entry['expires']} is not an ISO date"
-    return f"expired on {expires.isoformat()}" if expires < today else ""
-
-
-def _parse_exceptions_document(text: str) -> tuple[list[Any] | None, str]:
-    try:
-        data = json.loads(text)
-    except ValueError:
-        return None, "exceptions file is not valid JSON"
-    if (
-        not isinstance(data, dict)
-        or set(data) != {"schemaVersion", "exceptions"}
-        or data["schemaVersion"] != 1
-        or not isinstance(data["exceptions"], list)
-    ):
-        return None, "exceptions file must hold schemaVersion 1 and an exceptions list"
-    return data["exceptions"], ""
-
-
-def exception_findings(
-    advisories: list[Advisory],
-    reports: Mapping[str, LockReport],
-    text: str,
-    today: date,
-) -> tuple[list[Advisory], list[str]]:
-    """Suppress advisories that a valid owner-approved exception names; report invalid ones."""
-    entries, parse_error = _parse_exceptions_document(text)
-    if entries is None:
-        return advisories, [failure("exception", EXCEPTIONS, parse_error)]
-    suppressed: set[Advisory] = set()
-    findings = []
-    for index, entry in enumerate(entries):
-        problem = exception_problem(entry, today)
-        if not problem:
-            problem, matched = exception_match(entry, advisories, reports, suppressed)
-            suppressed |= matched
-        if problem:
-            findings.append(failure("exception", EXCEPTIONS, f"exception {index} {problem}"))
-    return [item for item in advisories if item not in suppressed], findings
-
-
-def _matching_advisories(
-    entry: Mapping[str, str], advisories: Sequence[Advisory], key: str
-) -> set[Advisory]:
-    lock, version, advisory = entry["lock"], entry["version"], entry["advisory"]
-    return {
-        item
-        for item in advisories
-        if item.lock == lock
-        and package_key(item.ecosystem, item.package) == key
-        and item.version == version
-        and advisory in (item.advisory, *item.aliases)
-    }
-
-
-def exception_match(
-    entry: Mapping[str, str],
-    advisories: Sequence[Advisory],
-    reports: Mapping[str, LockReport],
-    suppressed: set[Advisory],
-) -> tuple[str, set[Advisory]]:
-    lock, version = entry["lock"], entry["version"]
-    if lock not in reports:
-        return f"names {lock}, which has no completed audit", set()
-    key = package_key(lock_ecosystem(lock) or "", entry["package"])
-    if version not in reports[lock].inventory.get(key, set()):
-        return f"version {entry['package']}=={version} no longer matches {lock}", set()
-    matched = _matching_advisories(entry, advisories, key)
-    if not matched:
-        return f"{entry['advisory']} matches no current finding", set()
-    fixed = sorted({fix for item in matched for fix in item.fixes})
-    if fixed:
-        return f"{entry['advisory']} now has a fix ({', '.join(fixed)})", set()
-    if matched & suppressed:
-        return f"{entry['advisory']} duplicates another exception", set()
-    return "", matched
-
-
-def _run_lock_auditors(
-    root: Path, locks: Sequence[str], run: AuditRunner
-) -> tuple[dict[str, LockReport], list[str]]:
-    reports: dict[str, LockReport] = {}
-    findings: list[str] = []
-    for lock in locks:
-        name = PurePosixPath(lock).name
-        if name not in AUDITORS and not name.startswith("requirements"):
-            findings.append(failure("unknown-lock-format", lock, f"no auditor for {name}: add one"))
-            continue
-        try:
-            reports[lock] = audit_lock(root, lock, run)
-        except AuditError as problem:
-            findings.append(failure("auditor", lock, str(problem)))
-    return reports, findings
-
-
-def _read_exceptions_text(root: Path) -> str:
-    try:
-        return (root / EXCEPTIONS).read_text()
-    except OSError:
-        return ""
-
-
-def audit_findings(root: Path, paths: Sequence[str], *, run: AuditRunner, today: date) -> list[str]:
-    """Audit every discovered lock; see the module docstring for the finding format."""
-    maintained = [path for path in paths if not is_fixture_program(path)]
-    locks = sorted(path for path in maintained if lock_ecosystem(path))
-    manifests = sorted(path for path in maintained if PurePosixPath(path).name in MANIFESTS)
-    findings = coverage_findings(root, locks, manifests)
-    reports, auditor_findings = _run_lock_auditors(root, locks, run)
-    findings.extend(auditor_findings)
-    advisories = [item for report in reports.values() for item in report.advisories]
-    remaining, invalid = exception_findings(advisories, reports, _read_exceptions_text(root), today)
-    return [*sorted(findings), *map(advisory_finding, remaining), *invalid]
-
-
 def run_process(
     command: list[str], *, stdin: str | None = None, timeout: float
 ) -> subprocess.CompletedProcess[str]:
@@ -829,10 +461,109 @@ def formatter_findings(paths: Sequence[str]) -> list[str]:
     ]
 
 
-def main() -> int:
+def pin_violations(
+    root_pin: bytes | None, project_pin: bytes | None, interpreter: str
+) -> list[str]:
+    found = []
+    if root_pin is None:
+        found.append("missing .python-version")
+    if project_pin is None:
+        found.append("missing orchestrator/.python-version")
+    if root_pin is not None and project_pin is not None and root_pin != project_pin:
+        found.append(".python-version and orchestrator/.python-version are not byte-equal")
+    pin = root_pin if root_pin is not None else project_pin
+    if pin is not None and interpreter != pin.decode().strip():
+        found.append(f"running Python {interpreter} differs from pin {pin.decode().strip()}")
+    return found
+
+
+def _resolvers(record: object) -> Iterator[object]:
+    if isinstance(record, dict):
+        for key, value in record.items():
+            if key == "resolver":
+                yield value
+            yield from _resolvers(value)
+    elif isinstance(record, list):
+        for value in record:
+            yield from _resolvers(value)
+
+
+def _declared_uv_version(dependencies: list[str]) -> str | None:
+    declarations = [
+        dependency
+        for dependency in dependencies
+        if re.match(r"uv(?=[\s\[<>=!~;@]|$)", dependency, re.IGNORECASE)
+    ]
+    if len(declarations) != 1:
+        return None
+    exact = re.fullmatch(r"uv==(\d+\.\d+\.\d+)", declarations[0])
+    return exact.group(1) if exact is not None else None
+
+
+def _registry_resolver_violations(repo_root: Path, pin: str) -> list[str]:
+    found: list[str] = []
+    for relative in repo_paths(repo_root):
+        if relative.startswith("lab/problems/registry/") and relative.endswith(".json"):
+            record = json.loads((repo_root / relative).read_text(encoding="utf-8"))
+            found.extend(
+                f"{relative}: resolver {resolver!r} differs from declared uv@{pin}"
+                for resolver in _resolvers(record)
+                if resolver != f"uv@{pin}"
+            )
+    return found
+
+
+def _uv_pin_violations(repo_root: Path) -> list[str]:
+    project = tomllib.loads((repo_root / "orchestrator/pyproject.toml").read_text(encoding="utf-8"))
+    pin = _declared_uv_version(project.get("project", {}).get("dependencies", []))
+    if pin is None:
+        return [
+            "orchestrator/pyproject.toml [project].dependencies must declare exactly one "
+            "exact uv==X.Y.Z pin"
+        ]
+    lock = tomllib.loads((repo_root / "orchestrator/uv.lock").read_text(encoding="utf-8"))
+    locked = [
+        package.get("version") for package in lock.get("package", []) if package.get("name") == "uv"
+    ]
+    found = []
+    if locked != [pin]:
+        found.append(f"orchestrator/uv.lock: uv versions {locked!r} differ from declared uv {pin}")
+    found.extend(_registry_resolver_violations(repo_root, pin))
+    return found
+
+
+def _run_pins_mode(repo_root: Path) -> int:
+    pins: list[bytes | None] = []
+    for relative in (".python-version", "orchestrator/.python-version"):
+        try:
+            pins.append((repo_root / relative).read_bytes())
+        except FileNotFoundError:
+            pins.append(None)
+    found = pin_violations(pins[0], pins[1], platform.python_version())
+    found.extend(_uv_pin_violations(repo_root))
+    if not found:
+        print("toolchain-pin-check: ok")
+        return 0
+    print("toolchain-pin-check: toolchain pin rule violated:", file=sys.stderr)
+    for line in found:
+        print(f"  {line}", file=sys.stderr)
+    pin = next((value.decode().strip() for value in pins if value is not None), "<pin>")
+    print(
+        "Restore byte-equal pin files, then run:\n"
+        f"  uv python install {pin}\n"
+        "  uv sync --project orchestrator --all-extras --frozen",
+        file=sys.stderr,
+    )
+    return 1
+
+
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("static", "prettier", "audit"))
-    args = parser.parse_args()
+    parser.add_argument("mode", choices=("pins", "static", "prettier", "audit"))
+    parser.add_argument("--repo-root", type=Path, default=ROOT)
+    args = parser.parse_args(argv)
+    if args.mode == "pins":
+        return _run_pins_mode(args.repo_root)
     try:
         paths = repo_paths(ROOT)
         if args.mode == "static":

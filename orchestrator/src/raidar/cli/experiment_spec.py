@@ -91,7 +91,7 @@ def validate_command(
 
 
 class _LockOptions(TypedDict):
-    experiment: Path
+    experiments: tuple[Path, ...]
     attempts: int | None
     seed: int | None
     assignments: tuple[str, ...]
@@ -102,7 +102,21 @@ class _LockOptions(TypedDict):
 
 
 @click.command("lock")
-@_override_options
+@click.argument(
+    "experiments",
+    nargs=-1,
+    required=True,
+    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+)
+@click.option("--attempts", type=int, default=None, help="Override analysis.attempts.")
+@click.option("--seed", type=int, default=None, help="Override analysis.seed.")
+@click.option(
+    "--set",
+    "assignments",
+    multiple=True,
+    metavar="KEY=VALUE",
+    help="Dotted-path override; wins over flags, which win over the file.",
+)
 @click.option(
     "--output",
     type=click.Path(dir_okay=False, path_type=Path),
@@ -126,19 +140,30 @@ class _LockOptions(TypedDict):
     "tree and write the lock under var/tmp/drafts (a dev job; never admits a measured run).",
 )
 def lock_command(**options: Unpack[_LockOptions]) -> None:
-    """Resolve an experiment to content hashes and pinned versions.
+    """Resolve one or more experiments to content hashes and pinned versions.
 
     ``lock_sha256`` is the digest of the execution section only: relocking
     after a scorer, metric, threshold or toolchain change keeps it, so jobs
     executed under the earlier lock still match.
     """
+    experiments = options["experiments"]
     check = options["check"]
     draft = options["draft"]
     output = options["output"]
-    _reject_combinations(check, draft, options["ignore_host_python"], output)
+    _reject_combinations(
+        check, draft, options["ignore_host_python"], output, count=len(experiments)
+    )
+    for experiment in experiments:
+        _lock_one(experiment, options)
+
+
+def _lock_one(experiment: Path, options: _LockOptions) -> None:
+    check = options["check"]
+    draft = options["draft"]
+    output = options["output"]
     with draft_resolution(draft):
         loaded = load_cli_experiment(
-            options["experiment"], options["attempts"], options["seed"], options["assignments"]
+            experiment, options["attempts"], options["seed"], options["assignments"]
         )
     lock_path = output or _default_target(loaded, draft)
     lock, note = _resolve(loaded, lock_path, draft, check, options["ignore_host_python"])
@@ -156,8 +181,17 @@ def lock_command(**options: Unpack[_LockOptions]) -> None:
 
 
 def _reject_combinations(
-    check: bool, draft: bool, ignore_host_python: bool, output: Path | None
+    check: bool,
+    draft: bool,
+    ignore_host_python: bool,
+    output: Path | None,
+    *,
+    count: int = 1,
 ) -> None:
+    if count > 1 and not check:
+        raise click.UsageError("Multiple experiments are only supported with --check")
+    if count > 1 and output is not None:
+        raise click.UsageError("--output cannot be combined with multiple experiments")
     if ignore_host_python and not check:
         raise click.UsageError("--ignore-host-python needs --check")
     if draft and check:

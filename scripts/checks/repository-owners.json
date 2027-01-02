@@ -1,6 +1,5 @@
 {
   "files": {
-    ".agents/skills/autoresearch-branch-sync/SKILL.md": ".agents/skills/autoresearch-branch-sync",
     ".agents/skills/code-structure/SKILL.md": ".agents/skills/code-structure",
     ".agents/skills/experiment-assessment/SKILL.md": ".agents/skills/experiment-assessment",
     ".agents/skills/experiment-design/SKILL.md": ".agents/skills/experiment-design",
@@ -37,7 +36,6 @@
     ".github/workflows/perf-fixture.yml": ".github/workflows",
     ".gitignore": "repository",
     ".mailmap": "repository",
-    ".pre-commit-config.yaml": "repository",
     ".python-version": "repository",
     "AGENTS.md": "repository",
     "CHANGELOG.md": "repository",
@@ -1184,7 +1182,6 @@
     "scripts/checks/check-test-hygiene.py": "repository test hygiene",
     "scripts/checks/check-test-integrity.py": "test integrity",
     "scripts/checks/check-toolchain-parity.py": "toolchain parity policy",
-    "scripts/checks/check_toolchain_pins.py": "scripts/checks",
     "scripts/checks/dependency-audit-exceptions.json": "dependency audit exceptions",
     "scripts/checks/git_inventory.py": "repository file inventory",
     "scripts/checks/osv_report.py": "toolchain parity policy",
@@ -1195,8 +1192,7 @@
     "scripts/release/verify-version-wiring.py": "scripts/release",
     "scripts/run-ci-quality-gates.sh": "repository tiered gates",
     "scripts/setup/install-pre-commit.sh": "scripts/setup",
-    "scripts/surface/lever.mjs": "scripts/surface",
-    "skills-lock.json": "repository"
+    "scripts/surface/lever.mjs": "scripts/surface"
   },
   "source_directories": {
     "contract/src/raidar_contract/": "contract/src/raidar_contract",
@@ -1737,40 +1733,6 @@
       "orchestrator/tests/test_release_bump_version.py",
       "orchestrator/tests/test_release_register_quality.py",
       "orchestrator/tests/test_release_register_slow.py"
-    ]
-  },
-  "external_callback_names": {
-    "scripts/checks/check-analyzer-scope.py": [
-      "visit_Import",
-      "visit_ImportFrom",
-      "visit_Assign",
-      "visit_AnnAssign",
-      "visit_FunctionDef",
-      "visit_AsyncFunctionDef",
-      "visit_ClassDef",
-      "visit_Call",
-      "visit_Attribute",
-      "visit_Name"
-    ],
-    "scripts/checks/check-test-hygiene.py": [
-      "visit_Import",
-      "visit_ImportFrom",
-      "visit_FunctionDef",
-      "visit_AsyncFunctionDef",
-      "visit_AnnAssign",
-      "visit_Assign",
-      "visit_With",
-      "visit_Call"
-    ],
-    "orchestrator/src/raidar/scoring/judge/codebase.py": [
-      "visit_Module",
-      "visit_ClassDef",
-      "visit_Call",
-      "visit_Attribute",
-      "visit_Name"
-    ],
-    "orchestrator/tests/test_jev_client_and_cache_slow.py": [
-      "do_POST"
     ]
   }
 }

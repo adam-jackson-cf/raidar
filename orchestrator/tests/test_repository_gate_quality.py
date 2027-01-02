@@ -14,20 +14,25 @@ from textwrap import dedent
 from typing import Any, cast
 
 import pytest
-import yaml
 
 pytestmark = pytest.mark.quality
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def _hook_entry_prefix() -> list[str]:
-    """The repository-gate hook entry without its trailing `make gate-commit`."""
-    config = yaml.safe_load((ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
-    hooks = [hook for repo in config["repos"] for hook in repo["hooks"]]
-    entry = shlex.split(next(hook["entry"] for hook in hooks if hook["id"] == "repository-gate"))
-    assert entry[-2:] == ["make", "gate-commit"]
-    return entry[:-2]
+def _githook_unset_snippet() -> str:
+    """Assert .githooks/pre-commit delegates to the gate script and return its git-env cleanup."""
+    hook_text = (ROOT / ".githooks/pre-commit").read_text(encoding="utf-8")
+    assert "scripts/run-ci-quality-gates.sh --tier commit" in hook_text
+    gate_text = (ROOT / "scripts/run-ci-quality-gates.sh").read_text(encoding="utf-8")
+    assert "git_local_vars=$(git rev-parse --local-env-vars)" in gate_text
+    assert 'unset "$variable"' in gate_text
+    return (
+        "git_local_vars=$(git rev-parse --local-env-vars)\n"
+        "while IFS= read -r variable; do\n"
+        '    unset "$variable"\n'
+        'done <<<"$git_local_vars"\n'
+    )
 
 
 def test_hook_entry_keeps_linked_worktree_repository_non_bare(tmp_path: Path) -> None:
@@ -78,8 +83,10 @@ def test_hook_entry_keeps_linked_worktree_repository_non_bare(tmp_path: Path) ->
     )
     hook = repository / ".git/hooks/pre-commit"
     hook.write_text(
-        "#!/bin/sh\nexec "
-        + shlex.join([*_hook_entry_prefix(), sys.executable, "-c", scratch_init])
+        "#!/usr/bin/env bash\nset -euo pipefail\n"
+        + _githook_unset_snippet()
+        + "exec "
+        + shlex.join([sys.executable, "-c", scratch_init])
         + "\n"
     )
     hook.chmod(0o755)
@@ -305,7 +312,7 @@ def _observe_inventory_checkers(repository: Path) -> dict[str, Any]:
         result["structure"] = capture(structure.main, ["--repo-root", str(root)])
         paths = load("check-repository-paths.py")
         result["paths"] = capture(paths.main, [], root=root)
-        pins = load("check_toolchain_pins.py")
+        pins = load("check-toolchain-parity.py")
         result["pins"] = pins._registry_resolver_violations(root, "1.0")
         hygiene = load("check-test-hygiene.py")
         sys.argv = ["check-test-hygiene", "--repo-root", str(root)]
@@ -439,7 +446,7 @@ def test_checker_inventory_ignores_external_symlinks_and_checks_git_files(tmp_pa
         assert f"unexpected top-level directory: {name}/" in "".join(observed["structure"][1:])
     assert observed["paths"][0] == 1
     for relative in paths:
-        assert f"{relative}: NAME.conventions: noncanonical symbol BadName;" in observed["paths"][2]
+        assert f"{relative}: STRUCT.folder-placement:" in observed["paths"][2]
         assert (
             f"{relative}:2: RUFF.IGNORES added suppression; "
             "remove the new suppression and fix the finding"

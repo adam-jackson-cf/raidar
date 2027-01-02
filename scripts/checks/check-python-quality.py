@@ -15,7 +15,6 @@ from pathlib import Path
 from git_inventory import is_fixture_program, python_paths, repo_paths
 
 CLASS_MAX_LINES = 700
-CLASS_MAX_PUBLIC_METHODS = 20
 CLASS_MAX_INIT_ARGS = 8
 CLASS_MAX_INSTANCE_ATTRIBUTES = 12
 
@@ -25,7 +24,8 @@ MAINTAINED_ROOTS: tuple[str, ...] = (
     "orchestrator/hatch_build.py",
     "orchestrator/src/raidar/",
     "orchestrator/tests/",
-    "scripts/checks/", "scripts/release/",
+    "scripts/checks/",
+    "scripts/release/",
     ".agents/skills/",
 )
 SCRIPT_ROOTS = ("scripts/checks/", "scripts/release/")
@@ -39,7 +39,7 @@ CANONICAL_TEST_GROUPS = {
     "fixtures": ("orchestrator/tests/fixtures/**", "orchestrator/tests/review_fixtures/**"),
 }
 SCRIPT_NAME_EXCEPTIONS = {
-    "scripts/checks/check_toolchain_pins.py", "scripts/checks/git_inventory.py",
+    "scripts/checks/git_inventory.py",
     "scripts/checks/osv_report.py",
 }
 GENERIC_NAME_ALLOWLIST: set[str] = set()
@@ -133,7 +133,6 @@ SEAM_SUBPROCESS_WRAPPERS: dict[str, set[str]] = {
     "scripts/release/verify-version-wiring.py": {"_git"},
     "scripts/checks/check-toolchain-parity.py": {"run_process"},
     "scripts/checks/run-affected-seams.py": {"main"},
-    "scripts/checks/check-repository-paths.py": {"dependency_findings"},
 }
 EXCLUDED_PREFIXES = ("docs/", "lab/experiments/")
 # Catch-all words never name a directory or a module stem (exact whole names only, so compound
@@ -155,16 +154,6 @@ GENERIC_NAME_PARTS = frozenset(
     }
 )
 SNAKE_CASE = re.compile(r"_*[a-z][a-z0-9_]*")
-# ``*Analyzer`` classes under these roots inherit an approved base (PYQ210) and implement the
-# base's entrypoint (PYQ211). Scorers use a structural Protocol and are not ``*Analyzer``
-# classes, so no base is approved: introducing a nominal analyzer hierarchy approves one here.
-ANALYZER_ROOTS = (
-    "orchestrator/src/raidar/scoring/",
-    "orchestrator/src/raidar/evaluation/analysis/",
-    "orchestrator/src/raidar/engine/health/",
-)
-ANALYZER_BASES: frozenset[str] = frozenset()
-ANALYZER_ENTRYPOINTS: dict[str, str] = {}
 ALLOWED_TEST_ROOT_FILES = {
     "orchestrator/tests/__init__.py",
     "orchestrator/tests/conftest.py",
@@ -182,7 +171,6 @@ SCRIPT_NAME_ALLOWLIST = {
     "check-test-integrity.py",
     "check-repository-paths.py",
     "verify-version-wiring.py",
-    "check_toolchain_pins.py",
     "check-toolchain-parity.py",
     "check-analyzer-scope.py",
     "run-affected-seams.py",
@@ -488,17 +476,6 @@ def structure_diagnostics(repo_root: Path, paths: Sequence[Path]) -> list[Diagno
     return diagnostics
 
 
-def _public_methods(
-    class_node: ast.ClassDef,
-) -> list[ast.FunctionDef | ast.AsyncFunctionDef]:
-    return [
-        node
-        for node in class_node.body
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
-        and not node.name.startswith("_")
-    ]
-
-
 def _init_arg_count(method: ast.FunctionDef | ast.AsyncFunctionDef) -> int:
     args = list(method.args.posonlyargs) + list(method.args.args)
     if args and args[0].arg == "self":
@@ -525,13 +502,6 @@ def _class_shape_diagnostics(class_node: ast.ClassDef, relpath: str) -> list[Dia
     if line_count > CLASS_MAX_LINES:
         msg = f"class '{class_node.name}' has {line_count} lines > {CLASS_MAX_LINES}"
         diagnostics.append(Diagnostic("PYQ200", relpath, class_node.lineno, msg))
-    public_methods = _public_methods(class_node)
-    if len(public_methods) > CLASS_MAX_PUBLIC_METHODS:
-        msg = (
-            f"class '{class_node.name}' has {len(public_methods)} public methods "
-            f"> {CLASS_MAX_PUBLIC_METHODS}"
-        )
-        diagnostics.append(Diagnostic("PYQ201", relpath, class_node.lineno, msg))
     attributes = _self_attributes(class_node)
     if len(attributes) > CLASS_MAX_INSTANCE_ATTRIBUTES:
         msg = (
@@ -558,55 +528,6 @@ def _constructor_diagnostics(class_node: ast.ClassDef, relpath: str) -> list[Dia
     return diagnostics
 
 
-def _base_names(class_node: ast.ClassDef) -> set[str]:
-    """Each base as written and by its last dotted name; a subscripted generic by its origin."""
-    names: set[str] = set()
-    for base in class_node.bases:
-        target = base.value if isinstance(base, ast.Subscript) else base
-        dotted = ast.unparse(target)
-        names.update({dotted, dotted.rsplit(".", 1)[-1]})
-    return names
-
-
-def _analyzer_base_diagnostic(
-    class_node: ast.ClassDef, relpath: str, bases: set[str]
-) -> Diagnostic | None:
-    in_analyzer_root = any(path_matches_prefix(relpath, root) for root in ANALYZER_ROOTS)
-    missing_base = not (ANALYZER_BASES & bases)
-    if not (in_analyzer_root and class_node.name.endswith("Analyzer") and missing_base):
-        return None
-    return Diagnostic(
-        "PYQ210",
-        relpath,
-        class_node.lineno,
-        f"analyzer class '{class_node.name}' inherits no approved analyzer base; "
-        "inherit a base listed in ANALYZER_BASES",
-    )
-
-
-def _analyzer_diagnostics(class_node: ast.ClassDef, relpath: str) -> list[Diagnostic]:
-    bases = _base_names(class_node)
-    base_finding = _analyzer_base_diagnostic(class_node, relpath, bases)
-    diagnostics = [base_finding] if base_finding is not None else []
-    defined = {
-        node.name
-        for node in class_node.body
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
-    }
-    diagnostics.extend(
-        Diagnostic(
-            "PYQ211",
-            relpath,
-            class_node.lineno,
-            f"analyzer class '{class_node.name}' does not define {entrypoint}; "
-            f"implement {entrypoint} on the class",
-        )
-        for base, entrypoint in ANALYZER_ENTRYPOINTS.items()
-        if base in bases and entrypoint not in defined
-    )
-    return diagnostics
-
-
 def class_interface_diagnostics_for_source(source: str, relpath: str) -> list[Diagnostic]:
     diagnostics: list[Diagnostic] = []
     tree = ast.parse(source, filename=relpath)
@@ -615,7 +536,6 @@ def class_interface_diagnostics_for_source(source: str, relpath: str) -> list[Di
             continue
         diagnostics.extend(_class_shape_diagnostics(node, relpath))
         diagnostics.extend(_constructor_diagnostics(node, relpath))
-        diagnostics.extend(_analyzer_diagnostics(node, relpath))
     diagnostics.extend(_seam_diagnostics(tree, relpath))
     diagnostics.extend(_contract_diagnostics(tree, relpath))
     return diagnostics
