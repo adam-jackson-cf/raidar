@@ -30,7 +30,7 @@ export function SensitivityPanel({ sensitivity }: { sensitivity: Sensitivity }) 
             No trial has an eligible headline score yet.
           </p>
         )}
-        <ul hidden={sensitivity.n === 0}>
+        <ul aria-label="Weight ablation" hidden={sensitivity.n === 0}>
           {components.map((component) => {
             const loss = sensitivity.ablation[component] ?? 0;
             return (
@@ -56,7 +56,7 @@ export function SensitivityPanel({ sensitivity }: { sensitivity: Sensitivity }) 
         <figcaption className="mb-1 text-[11px] font-semibold" style={{ color: C.fg3 }}>
           Component correlation <span className="font-normal" style={{ color: C.fg1 }}>(Pearson r over trials)</span>
         </figcaption>
-        <table className="border-collapse" data-testid="correlation-matrix">
+        <table aria-label="Component correlation" className="border-collapse" data-testid="correlation-matrix">
           <thead>
             <tr>
               <th />

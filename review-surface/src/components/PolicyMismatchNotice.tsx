@@ -74,6 +74,7 @@ export function PolicyMismatchNotice({ mismatch }: { mismatch: PolicyMismatch | 
   return (
     <div
       role="note"
+      aria-label="Headline policy mismatch"
       data-testid="policy-mismatch"
       className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md px-2.5 py-1.5 text-[11px]"
       style={{ color: C.fg3, background: `${C.orange}12`, border: `1px solid ${C.orange}40` }}

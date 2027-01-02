@@ -9,11 +9,12 @@ from __future__ import annotations
 
 import json
 import os
+import select
 import shutil
 import signal
 import subprocess
 import sys
-import time
+import threading
 from pathlib import Path
 
 import pytest
@@ -39,11 +40,19 @@ pytestmark = pytest.mark.slow
 EXPERIMENT_ID = "python__toy__detach"
 # Stands in for `make experiment-execute DETACH=0 ...`: writes the job like raidar run does.
 FAKE_JOB = """
-import json, os, sys, time
+import json, os, signal, sys
 job_id = sys.argv[-1].split("=", 1)[1]
 job_dir = os.path.join(sys.argv[1], job_id)
+ready_fifo, gate_mode, code = sys.argv[2], sys.argv[3], int(sys.argv[4])
 print("fake job", job_id, "session", os.getsid(0), flush=True)
-time.sleep(float(sys.argv[2]))
+if ready_fifo:
+    with open(ready_fifo, "w", encoding="utf-8") as handle:
+        handle.write("ready\\n")
+if gate_mode == "pause":
+    signal.pause()
+elif gate_mode:
+    with open(gate_mode, encoding="utf-8") as handle:
+        handle.readline()
 os.makedirs(os.path.join(job_dir, "trial-records"), exist_ok=True)
 open(os.path.join(job_dir, "trial-records", "t1.json"), "w").write("{}")
 json.dump(
@@ -51,7 +60,7 @@ json.dump(
      "summary": {"trials": 1, "valid": 1}},
     open(os.path.join(job_dir, "job.json"), "w"),
 )
-raise SystemExit(int(sys.argv[3]))
+raise SystemExit(code)
 """
 
 
@@ -61,37 +70,67 @@ def _experiment(tmp_path: Path) -> Path:
     return path
 
 
-def _command(tmp_path: Path, *, sleep: float = 0.2, code: int = 0) -> list[str]:
+def _command(tmp_path: Path, *, ready_fifo: str = "", gate: str = "", code: int = 0) -> list[str]:
     script = tmp_path / "fake_job.py"
     script.write_text(FAKE_JOB)
     jobs = tmp_path / "jobs" / EXPERIMENT_ID
-    return [sys.executable, str(script), str(jobs), str(sleep), str(code)]
+    return [sys.executable, str(script), str(jobs), ready_fifo, gate, str(code)]
 
 
-def _wait_for(path: Path, timeout: float = 30.0) -> None:
-    deadline = time.monotonic() + timeout
-    while not path.exists():
-        assert time.monotonic() < deadline, f"{path} never appeared"
-        time.sleep(0.05)
+def _wait_fifo_ready(fd: int, timeout: float = 30.0) -> None:
+    readable, _, _ = select.select([fd], [], [], timeout)
+    assert readable, f"fifo fd {fd} was not signaled within {timeout}s"
+    assert os.read(fd, 64), "fifo closed before ready signal"
+
+
+def _wait_supervisor(pid: int, timeout: float = 30.0) -> None:
+    done = threading.Event()
+    errors: list[BaseException] = []
+
+    def _reap() -> None:
+        try:
+            os.waitpid(pid, 0)
+        except ChildProcessError:
+            pass
+        except OSError as exc:
+            errors.append(exc)
+        finally:
+            done.set()
+
+    threading.Thread(target=_reap, daemon=True).start()
+    assert done.wait(timeout), f"supervisor pid {pid} did not exit within {timeout}s"
+    if errors:
+        raise errors[0]
 
 
 def test_a_detached_job_runs_in_its_own_session_and_records_how_it_ended(
     tmp_path: Path,
 ) -> None:
-    launched = launch(
-        _command(tmp_path, sleep=0.5),
-        experiment=_experiment(tmp_path),
-        jobs_dir=tmp_path / "jobs",
-        job_id="main-02",
-        cwd=tmp_path,
-    )
+    ready_fifo = tmp_path / "ready.fifo"
+    gate_fifo = tmp_path / "gate.fifo"
+    os.mkfifo(ready_fifo)
+    os.mkfifo(gate_fifo)
+    ready_r = os.open(ready_fifo, os.O_RDONLY | os.O_NONBLOCK)
+    gate_rw = os.open(gate_fifo, os.O_RDWR)
+    try:
+        launched = launch(
+            _command(tmp_path, ready_fifo=str(ready_fifo), gate=str(gate_fifo)),
+            experiment=_experiment(tmp_path),
+            jobs_dir=tmp_path / "jobs",
+            job_id="main-02",
+            cwd=tmp_path,
+        )
 
-    detach = launched.job_dir / DETACH_DIR
-    record = json.loads((detach / LAUNCH_FILE).read_text())
-    assert set(record["git"]) == {"commit", "dirty", "error"}
-    _wait_for(detach / PID_FILE)
-    assert status(launched.job_dir).state in {"running", "finished"}
-    _wait_for(detach / EXIT_FILE)
+        detach = launched.job_dir / DETACH_DIR
+        record = json.loads((detach / LAUNCH_FILE).read_text())
+        assert set(record["git"]) == {"commit", "dirty", "error"}
+        _wait_fifo_ready(ready_r)
+        assert status(launched.job_dir).state == "running"
+        os.write(gate_rw, b"go\n")
+        _wait_supervisor(launched.pid)
+    finally:
+        os.close(ready_r)
+        os.close(gate_rw)
     assert json.loads((detach / EXIT_FILE).read_text())["exit_code"] == 0
     log = (detach / LOG_FILE).read_text()
     job_session = int(log.split("session ")[1].split()[0])
@@ -109,7 +148,7 @@ def test_a_failing_command_reads_failed_with_its_exit_code(tmp_path: Path) -> No
         job_id="j",
         cwd=tmp_path,
     )
-    _wait_for(launched.job_dir / DETACH_DIR / EXIT_FILE)
+    _wait_supervisor(launched.pid)
 
     found = status(launched.job_dir)
 
@@ -130,23 +169,25 @@ def test_a_recycled_pid_is_not_a_running_supervisor(tmp_path: Path) -> None:
 def test_a_terminate_sent_to_the_supervisor_ends_the_job_and_leaves_an_exit_record(
     tmp_path: Path,
 ) -> None:
-    launched = launch(
-        _command(tmp_path, sleep=60),
-        experiment=_experiment(tmp_path),
-        jobs_dir=tmp_path / "jobs",
-        job_id="stopped",
-        cwd=tmp_path,
-    )
-    detach = launched.job_dir / DETACH_DIR
-    _wait_for(detach / PID_FILE)
-    _wait_for(detach / LOG_FILE)
-    deadline = time.monotonic() + 30
-    while "fake job" not in (detach / LOG_FILE).read_text():
-        assert time.monotonic() < deadline, "detached child never became ready"
-        time.sleep(0.05)
+    ready_fifo = tmp_path / "ready.fifo"
+    os.mkfifo(ready_fifo)
+    ready_r = os.open(ready_fifo, os.O_RDONLY | os.O_NONBLOCK)
+    try:
+        launched = launch(
+            _command(tmp_path, ready_fifo=str(ready_fifo), gate="pause"),
+            experiment=_experiment(tmp_path),
+            jobs_dir=tmp_path / "jobs",
+            job_id="stopped",
+            cwd=tmp_path,
+        )
+        detach = launched.job_dir / DETACH_DIR
+        _wait_fifo_ready(ready_r)
+        assert "fake job" in (detach / LOG_FILE).read_text()
 
-    os.kill(int((detach / PID_FILE).read_text()), signal.SIGTERM)
-    _wait_for(detach / EXIT_FILE)
+        os.kill(int((detach / PID_FILE).read_text()), signal.SIGTERM)
+        _wait_supervisor(launched.pid)
+    finally:
+        os.close(ready_r)
 
     assert json.loads((detach / EXIT_FILE).read_text())["exit_code"] != 0
     assert status(launched.job_dir).state == "failed"
@@ -201,7 +242,7 @@ def test_a_launch_persists_its_record_and_never_reuses_a_job_dir(tmp_path: Path)
     record = json.loads((detach / LAUNCH_FILE).read_text())
     assert record["command"][-1] == f"JOB_ID={launched.job_id}"
     assert launched.job_dir.parent == (tmp_path / "jobs" / EXPERIMENT_ID).resolve()
-    _wait_for(detach / EXIT_FILE)
+    _wait_supervisor(launched.pid)
 
 
 def test_raidar_run_accepts_a_detached_job_dir_but_never_a_used_one(tmp_path: Path) -> None:
@@ -288,7 +329,7 @@ def test_a_command_that_cannot_start_leaves_an_exit_record_of_127(
         cwd=tmp_path,
     )
     detach = launched.job_dir / DETACH_DIR
-    _wait_for(detach / EXIT_FILE)
+    _wait_supervisor(launched.pid)
 
     ended = json.loads((detach / EXIT_FILE).read_text())
 

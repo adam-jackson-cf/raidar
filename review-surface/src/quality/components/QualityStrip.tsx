@@ -8,6 +8,7 @@ import {
   cellColor,
   cellTitle,
   fmtComponent,
+  statusLabel,
   unitValue,
 } from '@/quality/format';
 import {
@@ -45,6 +46,8 @@ export function StatusBadge({ cell }: { cell: Cell }) {
   if (cell.status === 'ok') return null;
   return (
     <span
+      role="status"
+      aria-label={statusLabel(cell.status)}
       data-testid="eligibility-badge"
       data-status={cell.status}
       title={cell.reason ?? undefined}
@@ -123,7 +126,7 @@ export function QualityStrip({
 }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full border-collapse text-left" data-testid="quality-strip">
+      <table aria-label="Checkpoint quality strip" className="w-full border-collapse text-left" data-testid="quality-strip">
         <thead>
           <tr style={{ borderBottom: `1px solid ${C.border}` }}>
             <th className="px-2 py-1.5 text-[10px] font-medium" style={{ color: C.fg1 }}>
@@ -157,7 +160,7 @@ export function QualityStrip({
           {rows.map((row) => (
             <tr key={row.checkpoint} data-testid="strip-row" style={{ borderBottom: `1px solid ${C.rowBorder}` }}>
               <th scope="row" className="whitespace-nowrap px-2 py-1 text-[11px] font-normal" style={{ color: C.fg3 }}>
-                {row.checkpoint.replace('checkpoint_', 'cp ')}
+                {row.checkpoint.replace('checkpoint_', 'cp ')}{' '}
                 <span className="ml-1.5 text-[9px]" style={{ color: C.fg0 }}>
                   {row.state.replace(/_/g, ' ')}
                 </span>
@@ -176,7 +179,7 @@ export function QualityStrip({
           ))}
           <tr data-testid="strip-problem" style={{ borderTop: `1px solid ${C.borderLight}` }}>
             <th scope="row" className="whitespace-nowrap px-2 py-1.5 text-[11px] font-semibold" style={{ color: C.fg4 }}>
-              Problem
+              Problem{' '}
               <span className="ml-1.5 text-[9px] font-normal" style={{ color: C.fg0 }}>
                 {policyRef}
               </span>

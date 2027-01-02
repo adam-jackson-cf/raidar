@@ -19,7 +19,7 @@ import '@/quality/styles.css';
 function PrimaryOutcome({ experiment }: { experiment: QualityExperiment }) {
   if (!experiment.primary_outcome) return null;
   return (
-    <p data-testid="primary-outcome" className="mb-3 text-xs" style={{ color: C.fg2 }}>
+    <p role="status" aria-label="Primary outcome" data-testid="primary-outcome" className="mb-3 text-xs" style={{ color: C.fg2 }}>
       Primary outcome:{' '}
       <code style={{ color: C.fg4 }}>{experiment.primary_outcome}</code>
       {experiment.primary_source && <span style={{ color: C.fg1 }}> ({experiment.primary_source})</span>}
@@ -63,7 +63,7 @@ export function QualityPage() {
     );
   } else if (!current && explicitTarget) {
     body = (
-      <p className="text-xs" style={{ color: C.orange }} data-testid="quality-target-not-found">
+      <p role="alert" className="text-xs" style={{ color: C.orange }} data-testid="quality-target-not-found">
         The requested experiment or lock is not available in this projection. Choose an available experiment.
       </p>
     );
@@ -91,7 +91,7 @@ export function QualityPage() {
   }
 
   return (
-    <main className="min-h-0 flex-1 overflow-y-auto px-6 py-4" data-testid="quality-page">
+    <main aria-label="Quality" className="min-h-0 flex-1 overflow-y-auto px-6 py-4" data-testid="quality-page">
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <h1 className="text-sm font-semibold" style={{ color: C.fg5 }}>
           Quality

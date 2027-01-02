@@ -61,6 +61,8 @@ function QualityPanelHeader({
         </span>
       </button>
       <span
+        role="group"
+        aria-label="Headline score"
         className="inline-flex items-center gap-1.5"
         data-testid="run-quality-score"
         title="Headline S for this problem"
@@ -141,7 +143,7 @@ function QualityPanelBody({
             onSelect={(selection) => onSelect(qualityRunHref(qualityId, selection))}
           />
           {data.policy_reasons.length > 0 && (
-            <ul className="px-2 text-[10px]" style={{ color: C.fg2 }} data-testid="policy-reasons">
+            <ul aria-label="Policy eligibility reasons" className="px-2 text-[10px]" style={{ color: C.fg2 }} data-testid="policy-reasons">
               {data.policy_reasons.map((reason) => (
                 <li key={reason}>Headline S not eligible: {reason}</li>
               ))}

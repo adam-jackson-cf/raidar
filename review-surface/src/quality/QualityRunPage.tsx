@@ -51,7 +51,7 @@ export function QualityRunPage() {
   const run = data.run;
   const back = qualityExperimentHref(index.targetOf(run));
   return (
-    <main className="min-h-0 flex-1 overflow-y-auto px-6 py-4" data-testid="quality-run-page">
+    <main aria-label="Trial quality" className="min-h-0 flex-1 overflow-y-auto px-6 py-4" data-testid="quality-run-page">
       <Link to={back} className="q-focus mb-3 inline-flex items-center gap-1 text-[11px]" style={{ color: C.fg2 }}>
         <ArrowLeft className="size-3" /> Quality
       </Link>
@@ -84,7 +84,7 @@ export function QualityRunPage() {
           onSelect={setSelection}
         />
         {data.policy_reasons.length > 0 && (
-          <ul className="mt-2 px-2 text-[10px]" style={{ color: C.fg2 }} data-testid="policy-reasons">
+          <ul aria-label="Policy eligibility reasons" className="mt-2 px-2 text-[10px]" style={{ color: C.fg2 }} data-testid="policy-reasons">
             {data.policy_reasons.map((reason) => (
               <li key={reason}>Headline S not eligible: {reason}</li>
             ))}

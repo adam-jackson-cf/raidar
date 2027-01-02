@@ -11,7 +11,7 @@ import type { ProblemQuality, QualityExperiment, QualityRunSummary } from '@/qua
 
 function TrialList({ runs }: { runs: QualityRunSummary[] }) {
   return (
-    <table className="w-full border-collapse text-left" data-testid="quality-trials">
+    <table aria-label="Quality trials" className="w-full border-collapse text-left" data-testid="quality-trials">
       <thead>
         <tr style={{ borderBottom: `1px solid ${C.border}` }}>
           {['Trial', 'Arm', 'Attempt', 'Job', 'S'].map((heading) => (
@@ -97,7 +97,7 @@ export function ProblemQualityView({
         <FamilyPolicyMismatch problem={problem.problem} quality={experiments} />
       </div>
       {(problem.notes.length > 0 || problem.excluded.length > 0) && (
-        <ul className="mb-2 text-[10px]" style={{ color: C.orange }} data-testid="quality-exclusions">
+        <ul aria-label="Quality exclusions" className="mb-2 text-[10px]" style={{ color: C.orange }} data-testid="quality-exclusions">
           {problem.notes.map((note) => (
             <li key={note}>{note}</li>
           ))}

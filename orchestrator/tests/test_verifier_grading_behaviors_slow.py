@@ -45,11 +45,11 @@ print("wrong answer")
 """
 
 SLOW_TESTS = """
-import time
+import threading
 
 
 def test_first():
-    time.sleep(2)
+    threading.Event().wait(2.0)
 
 
 def test_second():

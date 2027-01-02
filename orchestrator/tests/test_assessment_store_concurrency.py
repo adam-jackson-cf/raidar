@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import json
 import multiprocessing
+import os
 import re
-import time
+import select
 from pathlib import Path
 from unittest.mock import patch
 
@@ -57,7 +60,27 @@ from tests.verifier_support import copy_grading_sources
 pytestmark = pytest.mark.slow
 
 
-def _promote(root: Path, value: int, writer: int, start: Path) -> None:
+def _signal_fifo(path: Path) -> None:
+    fd = os.open(path, os.O_WRONLY | os.O_NONBLOCK)
+    try:
+        os.write(fd, b"go\n")
+    finally:
+        os.close(fd)
+
+
+def _wait_fifo(fd: int, timeout: float, message: str) -> None:
+    readable, _, _ = select.select([fd], [], [], timeout)
+    if not readable or not os.read(fd, 64):
+        raise TimeoutError(message)
+
+
+def _promote(
+    root: Path,
+    value: int,
+    writer: int,
+    in_supersede_fifo: Path,
+    release_supersede_fifo: Path,
+) -> None:
     store = AssessmentStore(root)
     provisional = store.get("a" * 64)
     assert provisional is not None
@@ -70,19 +93,35 @@ def _promote(root: Path, value: int, writer: int, start: Path) -> None:
         }
     )
     original = AssessmentStore._supersede
+    is_first = writer == 0
 
     def delayed(self: AssessmentStore, path: Path, stored: bytes, data: bytes, key: str) -> None:
-        # Enlarge the real read/replace race; the store must serialize this window.
-        time.sleep(0.2)
+        # Hold the real read/replace window open until the competing writer contends.
+        if is_first:
+            release_r = os.open(release_supersede_fifo, os.O_RDONLY | os.O_NONBLOCK)
+            try:
+                _signal_fifo(in_supersede_fifo)
+                _wait_fifo(release_r, timeout=30.0, message="competing writer did not contend")
+            finally:
+                os.close(release_r)
+        else:
+            with contextlib.suppress(OSError):
+                _signal_fifo(release_supersede_fifo)
         original(self, path, stored, data, key)
 
-    (root / f"ready-{writer}").touch()
-    deadline = time.monotonic() + 5
-    while not start.exists():
-        if time.monotonic() > deadline:
-            raise TimeoutError("writers were not started")
-        time.sleep(0.01)
-    with patch.object(AssessmentStore, "_supersede", delayed):
+    real_flock = fcntl.flock
+
+    def signal_then_flock(fd: int, op: int) -> None:
+        if op == fcntl.LOCK_EX:
+            with pytest.raises(BlockingIOError):
+                real_flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            _signal_fifo(release_supersede_fifo)
+        real_flock(fd, op)
+
+    with contextlib.ExitStack() as stack:
+        stack.enter_context(patch.object(AssessmentStore, "_supersede", delayed))
+        if not is_first:
+            stack.enter_context(patch.object(fcntl, "flock", signal_then_flock))
         try:
             outcome = store.put(complete).value
         except AssessmentConflictError:
@@ -105,28 +144,33 @@ def test_competing_promotions_preserve_one_complete_result_and_detect_divergence
         provisional=True,
     )
     store.put(provisional)
-    start = store.root / "start"
+    in_fifo = tmp_path / "in_supersede.fifo"
+    release_fifo = tmp_path / "release_supersede.fifo"
+    os.mkfifo(in_fifo)
+    os.mkfifo(release_fifo)
+    in_rw = os.open(in_fifo, os.O_RDWR | os.O_NONBLOCK)
+    release_rw = os.open(release_fifo, os.O_RDWR | os.O_NONBLOCK)
     context = multiprocessing.get_context("spawn")
     writers = [
-        context.Process(target=_promote, args=(store.root, value, writer, start))
+        context.Process(target=_promote, args=(store.root, value, writer, in_fifo, release_fifo))
         for writer, value in enumerate(values)
     ]
     try:
+        writers[0].start()
+        _wait_fifo(in_rw, timeout=30.0, message="first writer did not reach _supersede")
+        writers[1].start()
         for writer in writers:
-            writer.start()
-        deadline = time.monotonic() + 10
-        while not all((store.root / f"ready-{writer}").exists() for writer in range(2)):
-            assert time.monotonic() < deadline, "writers failed to become ready"
-            time.sleep(0.01)
-        start.touch()
-        for writer in writers:
-            writer.join(timeout=10)
+            writer.join(timeout=30.0)
             assert writer.exitcode == 0
     finally:
+        with contextlib.suppress(OSError):
+            os.write(release_rw, b"go\n")
         for writer in writers:
             if writer.is_alive():
                 writer.terminate()
-                writer.join(timeout=5)
+                writer.join(timeout=5.0)
+        os.close(in_rw)
+        os.close(release_rw)
     results = [
         json.loads((store.root / f"result-{writer}.json").read_text()) for writer in range(2)
     ]

@@ -31,7 +31,7 @@ export function JevLabelPanel({ runId, decisions }: { runId: string; decisions: 
     );
   }
   return (
-    <ul data-testid="jev-decisions">
+    <ul aria-label="Jev decisions (labelling)" data-testid="jev-decisions">
       {decisions.map((decision) => {
         const saved = pending.get(`${decision.policy}/${decision.request_id}`);
         return (

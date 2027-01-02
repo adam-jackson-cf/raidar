@@ -191,22 +191,31 @@ test.describe('span tree', () => {
 });
 
 test.describe('annotations', () => {
+  const NOTE = 'E2E-deterministic-run-annotation';
   // The annotation create form: the innermost div wrapping the textarea also
   // holds the issue/good/note kind toggles, so scope kind clicks to it.
   const formOf = (page: Page) =>
     page.locator('div', { has: page.getByPlaceholder('What did you notice?') }).last();
 
+  test.afterEach(async ({ page }) => {
+    const items = await (await page.request.get(`/api/annotations?run_id=${PASSING_RUN}`)).json();
+    for (const item of items) {
+      if (item.note === NOTE) {
+        await page.request.delete(`/api/annotations/${encodeURIComponent(item.id)}`);
+      }
+    }
+  });
+
   test('create then delete a run annotation', async ({ page }) => {
     await page.goto(`/runs/${PASSING_RUN}`);
     const form = formOf(page);
     await expect(page.getByPlaceholder('What did you notice?')).toBeVisible();
-    const note = `E2E-${Date.now()}`;
     await form.getByRole('button', { name: 'note' }).click();
-    await page.getByPlaceholder('What did you notice?').fill(note);
+    await page.getByPlaceholder('What did you notice?').fill(NOTE);
     await page.getByRole('button', { name: /Annotate trial/ }).click();
-    await expect(page.getByText(note)).toBeVisible();
+    await expect(page.getByText(NOTE)).toBeVisible();
     await page.locator('button[title="Delete annotation"]').last().click();
-    await expect(page.getByText(note)).toHaveCount(0);
+    await expect(page.getByText(NOTE)).toHaveCount(0);
   });
 
   test('kind toggle switches the submit affordance', async ({ page }) => {

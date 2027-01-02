@@ -80,7 +80,7 @@ export function EvidenceDrilldown({
         </button>
       </header>
       {!complete && (
-        <div className="px-3 py-2 text-[11px]" style={{ color: C.orange }} data-testid="evidence-measurement-status">
+        <div role="status" aria-label="Measurement status" className="px-3 py-2 text-[11px]" style={{ color: C.orange }} data-testid="evidence-measurement-status">
           <p>Measurement is incomplete for this selection.</p>
           {measurements.length === 0 ? (
             <p>No checkpoint measurement is available.</p>
@@ -103,7 +103,7 @@ export function EvidenceDrilldown({
           {clean ? EMPTY_HINT[selection.component] : 'No located findings were retained in the available evidence.'}
         </p>
       ) : (
-        <ul className="max-h-80 overflow-y-auto">
+        <ul aria-label="Evidence items" className="max-h-80 overflow-y-auto">
           {items.map((item, index) => (
             <li
               key={`${item.subject}-${item.path}-${index}`}

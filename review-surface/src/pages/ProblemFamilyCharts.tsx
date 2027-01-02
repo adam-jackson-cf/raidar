@@ -20,7 +20,7 @@ export function ProblemFamilySection({
   const familyRunIds = new Set(arms.flatMap((exp) => exp.run_ids));
   const familyRuns = (runs.data ?? []).filter((run) => familyRunIds.has(run.id));
   return (
-    <div id={`family-${family}`} className="flex scroll-mt-4 flex-col gap-3">
+    <section id={`family-${family}`} aria-label={family} className="flex scroll-mt-4 flex-col gap-3">
       <PolicyMismatchNotice mismatch={familyMismatch(arms)} />
       {children}
       <div className="grid items-start gap-3 xl:grid-cols-2">
@@ -28,6 +28,6 @@ export function ProblemFamilySection({
         <FailurePatterns runs={familyRuns} />
       </div>
       <ArmMovement experiments={arms} />
-    </div>
+    </section>
   );
 }

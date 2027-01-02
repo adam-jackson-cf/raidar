@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import shlex
+import threading
 import time
 from pathlib import Path
 
@@ -80,9 +81,16 @@ def test_a_session_log_only_appended_to_is_clean_and_a_write_then_restore_is_see
     assert keep(original) == []
     assert keep(original + b'{"a": 2}\n') == []  # appended
     appended = original + b'{"a": 2}\n'
-    time.sleep(0.05)  # a file system's ctime is coarse
-    (source / "sessions" / "r.jsonl").write_bytes(b"tampered\n")  # a write ...
-    (source / "sessions" / "r.jsonl").write_bytes(appended)  # ... and a restore
+    before_ctime = (source / "sessions" / "r.jsonl").stat().st_ctime_ns
+    wait = threading.Event()
+    deadline = time.monotonic() + 2.0
+    while True:
+        (source / "sessions" / "r.jsonl").write_bytes(b"tampered\n")  # a write ...
+        (source / "sessions" / "r.jsonl").write_bytes(appended)  # ... and a restore
+        if (source / "sessions" / "r.jsonl").stat().st_ctime_ns != before_ctime:
+            break
+        assert time.monotonic() < deadline, "filesystem ctime did not advance after rewrite"
+        wait.wait(0.005)
     (staged / "sessions" / "r.jsonl").write_bytes(appended)
     found = watch.observe(staged, remote(), ("sessions",), grew_expected=True)
     assert [item["name"] for item in found] == ["session_log_touched"]

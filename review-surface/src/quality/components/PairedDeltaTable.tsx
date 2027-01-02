@@ -34,7 +34,7 @@ export function PairedDeltaTable({ paired, baseline, arms }: { paired: PairedDel
   }
   const pairedArms = [...new Set(paired.map((item) => item.arm))];
   return (
-    <table className="w-full border-collapse text-left" data-testid="paired-delta">
+    <table aria-label="Paired delta" className="w-full border-collapse text-left" data-testid="paired-delta">
       <thead>
         <tr style={{ borderBottom: `1px solid ${C.border}` }}>
           <th className="px-2 py-1 text-[10px] font-medium" style={{ color: C.fg1 }}>

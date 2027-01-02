@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import base64
 import os
+import select
 import subprocess
 import sys
 import time
@@ -107,40 +108,48 @@ def test_a_flood_on_stdout_is_cut_at_the_cap_and_flagged(tmp_path: Path) -> None
     assert result["stdout_bytes"] > 1000
 
 
-def _is_gone(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return True
-    try:
-        return ") Z" in Path(f"/proc/{pid}/stat").read_text()
-    except OSError:
-        return False
-
-
 def test_a_backgrounded_descendant_holding_the_pipes_does_not_outlive_the_call(
     tmp_path: Path,
 ) -> None:
-    pidfile = tmp_path / "pid"
-    code = (
-        "import subprocess, sys\n"
-        "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
-        f"open({str(pidfile)!r}, 'w').write(str(p.pid))\n"
+    alive_fifo = tmp_path / "descendant.fifo"
+    os.mkfifo(alive_fifo)
+    grandchild = (
+        "import os, signal, sys\n"
+        "w = os.open(sys.argv[1], os.O_WRONLY)\n"
+        "os.write(w, f'{os.getpid()}\\n'.encode())\n"
+        "os.close(int(sys.argv[2]))\n"
+        "signal.pause()\n"
     )
-    started = time.monotonic()
+    code = (
+        "import os, subprocess, sys\n"
+        "ready_r, ready_w = os.pipe()\n"
+        f"subprocess.Popen([sys.executable, '-c', {grandchild!r}, {str(alive_fifo)!r}, "
+        "str(ready_w)], pass_fds=(ready_w,))\n"
+        "os.close(ready_w)\n"
+        "os.read(ready_r, 1)\n"
+    )
+    alive_r = os.open(alive_fifo, os.O_RDONLY | os.O_NONBLOCK)
+    try:
+        started = time.monotonic()
+        result = supervise.supervise(_spec(tmp_path, code))
 
-    result = supervise.supervise(_spec(tmp_path, code))
+        assert result["exit_code"] == 0
+        assert not result["timed_out"]
+        assert time.monotonic() - started < 15
 
-    assert result["exit_code"] == 0
-    assert not result["timed_out"]
-    assert time.monotonic() - started < 15
-    pid = int(pidfile.read_text())
-    for _ in range(100):  # init may take a moment to reap the orphan
-        if _is_gone(pid):
-            break
-        time.sleep(0.05)
-    else:
-        pytest.fail("the descendant survived the call")
+        chunks = bytearray()
+        deadline = time.monotonic() + 5.0
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or not select.select([alive_r], [], [], remaining)[0]:
+                pytest.fail("the descendant survived the call")
+            chunk = os.read(alive_r, 64)
+            if not chunk:
+                break
+            chunks.extend(chunk)
+        assert int(chunks.decode().strip()) > 0
+    finally:
+        os.close(alive_r)
 
 
 @pytest.mark.parametrize(

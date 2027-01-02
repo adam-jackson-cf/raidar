@@ -149,7 +149,7 @@ export function GatePanel({ gate }: { gate: GateView | null | undefined }) {
           {gate.scorer ?? 'verification-effort@1'} · rounds, first-pass clean and failed blocking checks
         </span>
       </div>
-      <dl data-testid="gate-totals" className="flex flex-wrap gap-x-4 gap-y-1">
+      <dl role="group" aria-label="Verification effort totals" data-testid="gate-totals" className="flex flex-wrap gap-x-4 gap-y-1">
         {TOTALS.map(([metric, label, format]) => (
           <div key={metric} className="flex items-baseline gap-1">
             <dt style={{ color: C.fg1 }}>{label}</dt>
